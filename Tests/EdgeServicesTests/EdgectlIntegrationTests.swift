@@ -106,13 +106,14 @@ private final class Fixture {
     let socket: String
     let store = StateStore()
     let pages = RecordingPages()
+    let media = FakeMedia()
     private let server: SocketServer
 
     init() throws {
         folder = try makeTemporaryDirectory()
         socket = folder + "/edge.sock"
         let pages = self.pages
-        let runner = ActionRunner(workspace: RecordingWorkspace(), keys: FakeKeys(), commands: FakeCommands(), pages: { pages })
+        let runner = ActionRunner(workspace: RecordingWorkspace(), keys: FakeKeys(), commands: FakeCommands(), media: media, pages: { pages })
         let handler = EdgeRequestHandler(store: store, runner: runner, reload: {}, claude: ClaudeSessionService(store: store))
         server = SocketServer(path: socket, handler: handler)
         try server.start()
@@ -295,6 +296,24 @@ private final class Fixture {
         #expect(try fixture.run(["page", "Work"]).status == 0)
         let pages = fixture.pages
         #expect(await MainActor.run { pages.targets } == [.next, .name("Work")])
+    }
+
+    // Checks the media command through the real binary.
+    @Test func mediaRuns() throws {
+        let fixture = try Fixture()
+        defer { fixture.stop() }
+
+        // A media command exits with 0, prints nothing, and reaches the controller.
+        let result = try fixture.run(["media", "next"])
+        #expect(result.status == 0)
+        #expect(result.stdout.isEmpty)
+        #expect(result.stderr.isEmpty)
+        #expect(fixture.media.commands == [.next])
+
+        // An unknown media command is a usage error with exit code 1 and sends nothing.
+        let bad = try fixture.run(["media", "stop"])
+        #expect(bad.status == 1)
+        #expect(fixture.media.commands == [.next])
     }
 
     // Checks two publishers at the same instant (Review Focus 1).

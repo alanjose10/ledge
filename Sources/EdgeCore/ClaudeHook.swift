@@ -52,7 +52,8 @@ public struct ClaudeHookEvent: Sendable, Equatable, Codable {
 
     /// At most `limit` characters and at most `4 * limit` UTF-8 bytes, cut on a character boundary.
     /// The byte bound matters because one character can hold any number of combining scalars.
-    private static func cut(_ text: String, _ limit: Int) -> String {
+    /// `NowPlayingInfo` uses it too.
+    static func cut(_ text: String, _ limit: Int) -> String {
         var end = text.startIndex
         var count = 0
         while end < text.endIndex, count < limit {

@@ -31,6 +31,9 @@ private func entry(_ name: String, _ value: JSONValue) -> StateEntry {
         #expect(parsed(["page", "Work"]) == .page(.name("Work")))
         #expect(parsed(["page", "next"]) == .page(.next))
         #expect(parsed(["page", "previous"]) == .page(.previous))
+        #expect(parsed(["media", "toggle"]) == .media(.toggle))
+        #expect(parsed(["media", "next"]) == .media(.next))
+        #expect(parsed(["media", "previous"]) == .media(.previous))
         #expect(parsed(["reload"]) == .reload)
         #expect(parsed(["help"]) == .help)
         #expect(parsed(["--help"]) == .help)
@@ -48,7 +51,7 @@ private func entry(_ name: String, _ value: JSONValue) -> StateEntry {
             ["publish", "a.b", "1", "--ttl", "5", "--ttl", "6"], ["publish", "a.b", "1", "--other"],
             ["ping", "x"], ["reload", "x"], ["help", "x"], ["page", "a", "b"], ["state", "list", "a", "b"],
             ["publish", "a.b", "1", "--ttl", "315360001"], ["publish", "a.b", "1", "--ttl", "1e19"],
-            ["publish", "a.b", "1", "--ttl", "1e300"],
+            ["publish", "a.b", "1", "--ttl", "1e300"], ["media"], ["media", "stop"], ["media", "next", "x"],
         ]
         for arguments in bad {
             #expect(isUsageError(arguments), "\(arguments)")
@@ -108,6 +111,8 @@ private func entry(_ name: String, _ value: JSONValue) -> StateEntry {
             == .send(.action(.object(["kind": .string("page"), "to": .string("previous")]))))
         #expect(CLICommand.page(.name("Work")).step(readStdin: noInput)
             == .send(.action(.object(["kind": .string("page"), "name": .string("Work")]))))
+        #expect(CLICommand.media(.next).step(readStdin: noInput)
+            == .send(.action(.object(["kind": .string("media"), "command": .string("next")]))))
         #expect(CLICommand.reload.step(readStdin: noInput) == .send(.reload))
         #expect(CLICommand.help.step(readStdin: noInput) == .finish(CLIOutput(stdout: [CLICommand.usage], stderr: [], status: 0)))
     }
@@ -127,6 +132,7 @@ private func entry(_ name: String, _ value: JSONValue) -> StateEntry {
         #expect(CLICommand.publish(topic: "a.b", value: .stdin, ttl: nil).output(for: .ok) == silent)
         #expect(CLICommand.stateDelete("a.b").output(for: .ok) == silent)
         #expect(CLICommand.page(.next).output(for: .ok) == silent)
+        #expect(CLICommand.media(.toggle).output(for: .ok) == silent)
         #expect(CLICommand.reload.output(for: .ok) == silent)
         #expect(CLICommand.stateWatch("a.*").output(for: .ok) == silent)
 

@@ -14,6 +14,7 @@ public enum CLICommand: Sendable, Equatable {
     case publish(topic: String, value: ValueSource, ttl: Double?)
     case stateGet(String), stateList(String?), stateDelete(String), stateWatch(String)
     case page(PageTarget)
+    case media(MediaCommand)
     case reload
     case help
     /// `edgectl` handles these three in `main.swift` before the parse, so that every form ends silently.
@@ -30,6 +31,7 @@ public enum CLICommand: Sendable, Equatable {
           edgectl state delete <topic>
           edgectl state watch <pattern>
           edgectl page <name|next|previous>
+          edgectl media <toggle|next|previous>
           edgectl reload
           edgectl claude-hook
           edgectl claude-hook --print-settings
@@ -69,6 +71,11 @@ public enum CLICommand: Sendable, Equatable {
             case "previous": return .success(.page(.previous))
             default: return .success(.page(.name(rest[0])))
             }
+        case "media":
+            guard rest.count == 1, let command = MediaCommand(rawValue: rest[0]) else {
+                return failure("media needs toggle, next or previous")
+            }
+            return .success(.media(command))
         default:
             return failure("unknown command: \(word)")
         }
@@ -218,6 +225,8 @@ extension CLICommand {
             case .index(let index): action["index"] = .number(Double(index))
             }
             return .send(.action(.object(action)))
+        case .media(let command):
+            return .send(.action(.object(["kind": .string("media"), "command": .string(command.rawValue)])))
         case .reload:
             return .send(.reload)
         case .claudeHook, .claudeHookPrintSettings, .claudeHookIgnored:
@@ -234,7 +243,7 @@ extension CLICommand {
         switch (self, reply) {
         case (.ping, .version), (.ping, .ok):
             return CLIOutput(stdout: ["ok"], stderr: [], status: 0)
-        case (.publish, .ok), (.stateDelete, .ok), (.stateWatch, .ok), (.page, .ok), (.reload, .ok), (.claudeHook, .ok):
+        case (.publish, .ok), (.stateDelete, .ok), (.stateWatch, .ok), (.page, .ok), (.media, .ok), (.reload, .ok), (.claudeHook, .ok):
             return .success
         case (.stateGet, .entry(let entry)):
             return CLIOutput(stdout: [CLICommand.json(entry.value)], stderr: [], status: 0)

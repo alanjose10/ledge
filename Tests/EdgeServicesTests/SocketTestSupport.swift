@@ -82,6 +82,21 @@ final class FakeCommands: CommandRunning {
     }
 }
 
+/// Records each media command. Throws `error` after the record when it is set.
+final class FakeMedia: MediaControlling {
+    private let recorded = Mutex<[MediaCommand]>([])
+    let error: (any Error)?
+
+    init(error: (any Error)? = nil) { self.error = error }
+
+    var commands: [MediaCommand] { recorded.withLock { $0 } }
+
+    func send(_ command: MediaCommand) async throws {
+        recorded.withLock { $0.append(command) }
+        if let error { throw error }
+    }
+}
+
 @MainActor final class RecordingPages: PageSwitching {
     var targets: [PageTarget] = []
 
