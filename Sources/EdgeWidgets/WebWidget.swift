@@ -107,6 +107,37 @@ public enum WebWidget: BuiltInWidget {
         return !onHome
     }
 
+    /// The clock of the return to home. Times are seconds of system uptime. An input and a return both count as
+    /// activity, so after a return the next one is at least `returnHomeIdleSeconds` later, also when the home load
+    /// fails and the page stays off the site.
+    struct HomeWatch: Equatable {
+        private(set) var lastActivity: TimeInterval
+
+        init(now: TimeInterval) {
+            lastActivity = now
+        }
+
+        mutating func noteInput(at time: TimeInterval) {
+            lastActivity = max(lastActivity, time)
+        }
+
+        /// True when the tile must go back to the config URL now.
+        mutating func tick(now: TimeInterval, current: URL?, config: URL, landed: URL?) -> Bool {
+            guard
+                WebWidget.shouldReturnHome(
+                    current: current, config: config, landed: landed, idleSeconds: now - lastActivity)
+            else { return false }
+            lastActivity = now
+            return true
+        }
+    }
+
+    /// True when an event is in the window of the web view and inside its bounds. `point` is in view coordinates.
+    static func countsAsInput(eventWindowNumber: Int, viewWindowNumber: Int?, point: CGPoint, bounds: CGRect) -> Bool {
+        guard let viewWindowNumber, eventWindowNumber == viewWindowNumber else { return false }
+        return bounds.contains(point)
+    }
+
     private static func isSameHost(_ a: URL, _ b: URL) -> Bool {
         guard let first = a.host(percentEncoded: false)?.lowercased(), !first.isEmpty,
             let second = b.host(percentEncoded: false)?.lowercased()
@@ -193,46 +224,12 @@ private struct WebTile: View {
 }
 
 private final class WidgetWebView: WKWebView {
-    /// System uptime of the last click, drag, scroll or key press in the page.
-    private var lastInput = ProcessInfo.processInfo.systemUptime
-
-    var idleSeconds: TimeInterval { ProcessInfo.processInfo.systemUptime - lastInput }
-
     /// The panel is never key, so without this the first click on the page would only try to focus the panel.
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     /// The default menu has Share, Services and Look Up, which give text that the page chose to other apps.
     override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
         menu.removeAllItems()
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        noteInput()
-        super.mouseDown(with: event)
-    }
-
-    override func rightMouseDown(with event: NSEvent) {
-        noteInput()
-        super.rightMouseDown(with: event)
-    }
-
-    override func mouseDragged(with event: NSEvent) {
-        noteInput()
-        super.mouseDragged(with: event)
-    }
-
-    override func scrollWheel(with event: NSEvent) {
-        noteInput()
-        super.scrollWheel(with: event)
-    }
-
-    override func keyDown(with event: NSEvent) {
-        noteInput()
-        super.keyDown(with: event)
-    }
-
-    private func noteInput() {
-        lastInput = ProcessInfo.processInfo.systemUptime
     }
 }
 
@@ -262,6 +259,7 @@ private struct WebPageView: NSViewRepresentable {
         context.coordinator.loadConfigURL()
         context.coordinator.startRefresh()
         context.coordinator.startHomeWatch()
+        context.coordinator.startInputMonitor()
         return view
     }
 
@@ -282,7 +280,7 @@ private struct WebPageView: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ view: WidgetWebView, coordinator: WebPageCoordinator) {
-        coordinator.stopTimers()
+        coordinator.stop()
         view.stopLoading()
         view.navigationDelegate = nil
         view.uiDelegate = nil
@@ -301,7 +299,18 @@ private struct WebPageView: NSViewRepresentable {
     private var pendingHome: WKNavigation?
     private var refreshTask: Task<Void, Never>?
     private var homeWatchTask: Task<Void, Never>?
+    private var homeWatch = WebWidget.HomeWatch(now: WebPageCoordinator.uptime)
+    /// The local event monitor; it holds the coordinator weakly.
+    private var inputMonitor: Any?
     private static let homeCheckSeconds: Double = 5
+    // WebKit draws the page in its own subviews, so an override in `WidgetWebView` can miss an event;
+    // a local monitor sees each event of the app before hit testing.
+    private static let inputEvents: NSEvent.EventTypeMask = [
+        .leftMouseDown, .leftMouseDragged, .rightMouseDown, .otherMouseDown, .scrollWheel, .magnify, .swipe,
+        .directTouch,
+    ]
+
+    private static var uptime: TimeInterval { ProcessInfo.processInfo.systemUptime }
 
     init(config: WebWidget.Config, failed: Binding<Bool>, retryToken: Int) {
         self.config = config
@@ -348,17 +357,37 @@ private struct WebPageView: NSViewRepresentable {
         }
     }
 
-    func stopTimers() {
+    func startInputMonitor() {
+        guard inputMonitor == nil else { return }
+        inputMonitor = NSEvent.addLocalMonitorForEvents(matching: Self.inputEvents) { [weak self] event in
+            MainActor.assumeIsolated { self?.noteInputIfInside(event) }
+            return event
+        }
+    }
+
+    /// Stops the timers and removes the event monitor.
+    func stop() {
         stopRefresh()
         homeWatchTask?.cancel()
         homeWatchTask = nil
+        if let inputMonitor { NSEvent.removeMonitor(inputMonitor) }
+        inputMonitor = nil
+    }
+
+    private func noteInputIfInside(_ event: NSEvent) {
+        guard let webView else { return }
+        let point = webView.convert(event.locationInWindow, from: nil)
+        if WebWidget.countsAsInput(
+            eventWindowNumber: event.windowNumber, viewWindowNumber: webView.window?.windowNumber, point: point,
+            bounds: webView.bounds)
+        {
+            homeWatch.noteInput(at: Self.uptime)
+        }
     }
 
     private func returnHomeIfIdle() {
         guard let webView, !webView.isLoading else { return }
-        if WebWidget.shouldReturnHome(
-            current: webView.url, config: config.url, landed: landed, idleSeconds: webView.idleSeconds)
-        {
+        if homeWatch.tick(now: Self.uptime, current: webView.url, config: config.url, landed: landed) {
             loadConfigURL()
         }
     }
@@ -434,6 +463,11 @@ private struct WebPageView: NSViewRepresentable {
         } else {
             completionHandler(.rejectProtectionSpace, nil)
         }
+    }
+
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        // A newer navigation replaces the config load, so a later refusal is not about the config URL.
+        if let navigation, navigation !== pendingHome { pendingHome = nil }
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {

@@ -13,6 +13,11 @@ private func url(_ text: String) -> URL { URL(string: text)! }
 private let webConfig = url("https://example.com/x")
 private let fileConfig = url("file:///Users/x/site/page.html")
 
+/// `#expect` cannot hold a mutating call, so each tick goes through this.
+private func tick(_ watch: inout WebWidget.HomeWatch, at now: TimeInterval, _ current: URL) -> Bool {
+    watch.tick(now: now, current: current, config: webConfig, landed: nil)
+}
+
 @MainActor @Suite struct WebWidgetTests {
     // A web or file URL decodes, with zoom 1 and no refresh as the defaults.
     @Test func configDecodes() throws {
@@ -116,10 +121,10 @@ private let fileConfig = url("file:///Users/x/site/page.html")
 
     // A symbolic link inside the folder that points outside it is denied; a link to a place inside is allowed.
     @Test func navigationPolicyResolvesSymlinks() throws {
-        var template = Array("/tmp/ewXXXXXX".utf8CString)
-        let root = try #require(mkdtemp(&template).map { String(cString: $0) })
-        defer { try? FileManager.default.removeItem(atPath: root) }
         let files = FileManager.default
+        let root = files.temporaryDirectory.appending(path: "ew-" + UUID().uuidString).path(percentEncoded: false)
+        try files.createDirectory(atPath: root, withIntermediateDirectories: false)
+        defer { try? files.removeItem(atPath: root) }
         try files.createDirectory(atPath: root + "/site/sub", withIntermediateDirectories: true)
         try files.createDirectory(atPath: root + "/outside", withIntermediateDirectories: true)
         try Data().write(to: URL(filePath: root + "/site/page.html"))
@@ -170,6 +175,50 @@ private let fileConfig = url("file:///Users/x/site/page.html")
         #expect(WebWidget.shouldReturnHome(current: url("https://example.com"), config: fileConfig, idleSeconds: 1000))
         #expect(WebWidget.shouldReturnHome(current: url("file:///Users/x/other.html"), config: fileConfig, idleSeconds: 1000))
         #expect(!WebWidget.shouldReturnHome(current: url("https://example.com"), config: fileConfig, idleSeconds: 60))
+    }
+
+    // After a return whose home load fails, ticks at 5 to 115 s give no return, and the tick at 120 s gives one.
+    @Test func homeWatchWaitsAfterAReturn() {
+        let offSite = url("https://other.example/a")
+        var watch = WebWidget.HomeWatch(now: -200)
+        #expect(tick(&watch, at: 0, offSite))
+        for second in stride(from: 5.0, through: 115, by: 5) {
+            #expect(!tick(&watch, at: second, offSite), "\(second)")
+        }
+        #expect(tick(&watch, at: 120, offSite))
+        #expect(!tick(&watch, at: 125, offSite))
+    }
+
+    // An input delays the return until 120 s after the input; an older input time changes nothing.
+    @Test func homeWatchCountsInput() {
+        let offSite = url("https://other.example/a")
+        var watch = WebWidget.HomeWatch(now: 0)
+        watch.noteInput(at: 50)
+        watch.noteInput(at: 10)
+        #expect(watch.lastActivity == 50)
+        #expect(!tick(&watch, at: 120, offSite))
+        #expect(!tick(&watch, at: 169, offSite))
+        #expect(tick(&watch, at: 170, offSite))
+    }
+
+    // A tick on the config host never returns and does not count as activity.
+    @Test func homeWatchStaysOnHome() {
+        var watch = WebWidget.HomeWatch(now: 0)
+        #expect(!tick(&watch, at: 10_000, url("https://example.com/y")))
+        #expect(watch.lastActivity == 0)
+    }
+
+    // An event counts as input only in the window of the web view and inside its bounds.
+    @Test func inputMustBeInsideTheWebView() {
+        let bounds = CGRect(x: 0, y: 0, width: 400, height: 200)
+        #expect(WebWidget.countsAsInput(eventWindowNumber: 7, viewWindowNumber: 7, point: CGPoint(x: 10, y: 10), bounds: bounds))
+        #expect(WebWidget.countsAsInput(eventWindowNumber: 7, viewWindowNumber: 7, point: .zero, bounds: bounds))
+        #expect(!WebWidget.countsAsInput(eventWindowNumber: 7, viewWindowNumber: 7, point: CGPoint(x: 400, y: 10), bounds: bounds))
+        #expect(!WebWidget.countsAsInput(eventWindowNumber: 7, viewWindowNumber: 7, point: CGPoint(x: -1, y: 10), bounds: bounds))
+        #expect(!WebWidget.countsAsInput(eventWindowNumber: 7, viewWindowNumber: 7, point: CGPoint(x: 10, y: 250), bounds: bounds))
+        #expect(!WebWidget.countsAsInput(eventWindowNumber: 8, viewWindowNumber: 7, point: CGPoint(x: 10, y: 10), bounds: bounds))
+        #expect(!WebWidget.countsAsInput(eventWindowNumber: 7, viewWindowNumber: nil, point: CGPoint(x: 10, y: 10), bounds: bounds))
+        #expect(!WebWidget.countsAsInput(eventWindowNumber: 7, viewWindowNumber: 7, point: .zero, bounds: .zero))
     }
 
     // A refused main-frame load or redirect of the config URL shows the error; a refused tap does not.
