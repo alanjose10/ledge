@@ -135,7 +135,7 @@ Xcode project exists. The reason is that all build steps then run from the comma
 
 ### 5.3 Concurrency model
 
-- UI types and the `WidgetRegistry` are `@MainActor`.
+- UI types and the `WidgetRegistry` are `@MainActor`. The layout store gets a copy of the size rules.
 - `StateStore` is an actor. A subscriber gets an `AsyncStream`.
 - `SocketServer` runs each connection as a task. It talks to the `StateStore` and to the
   `ActionRunner` only.
@@ -167,7 +167,7 @@ The dashboard is one borderless `NSPanel` that covers the full `frame` of the ta
    `CGDirectDisplayID` itself is not stable after a reconnect.
 2. A display whose localized name contains `XENEON EDGE` **[verify: actual name]**.
 3. A display whose pixel size is 2560×720.
-4. No target. The app shows no panel. The simulator opens if the user enabled it.
+4. No target. The app shows no panel. The simulator opens if `Show Simulator` is on; it is on until the user sets it to off.
 
 The app never puts the panel on the main display automatically, because the panel covers
 the full screen above all windows.
@@ -362,7 +362,7 @@ tests use fakes.
 | `shortcut` | `name` | `/usr/bin/shortcuts run <name>` | none |
 | `shell` | `command`, optional `cwd` | `/bin/zsh -lc <command>`, timeout 30 s, output to the log | none |
 | `media` | `command`: `toggle`, `next`, `previous` | `NowPlayingService` | Automation |
-| `page` | `name` or `index` or `"next"` / `"previous"` | Grid | none |
+| `page` | one of `name`, `index`, or `to` (`"next"` or `"previous"`) | Grid | none |
 | `multi` | `actions`, optional `delayMs` between them | Runs them in sequence; stops at the first failure | per action |
 
 - **Keys format.** Modifiers `cmd`, `shift`, `opt`, `ctrl`, `fn` plus one key: a
@@ -688,3 +688,6 @@ A handoff document for each milestone goes in `../plans/handoff-m<N>.md`.
 - 2026-12-10: After the builder check: the panel never becomes key; the canvas is always
   32:9; `SizeRule` replaces the size list; hook events carry a time and `needs-you` has a
   clear rule.
+- 2026-12-10: After the plan review: the `page` action has the fields `name`, `index` or `to`;
+  `Show Simulator` is on by default; the default layout of each milestone has only the
+  widget types of that milestone, and the app never writes it over an existing file.

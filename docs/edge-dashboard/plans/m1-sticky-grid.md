@@ -19,6 +19,7 @@
 - Bundle identifier and log subsystem: `io.github.alanjose10.EdgeDashboard`.
 - Config folder: `~/Library/Application Support/EdgeDashboard/`, mode `0700`. Layout file: `layout.json` in that folder.
 - `EdgeCore` imports Foundation only. No AppKit, no SwiftUI.
+- Each public struct has a public memberwise `init` with the property names as labels, also where an Interfaces block does not show it. Other targets and the tests make these values directly.
 - A widget never uses a fixed pixel size. All sizes are multiples of `GridMetrics.unit` (§6.4).
 - A widget works with tap only. No hover, no right click, no keyboard (§3).
 - The panel never becomes key (§6.1).
@@ -218,13 +219,13 @@ public enum LayoutFileError: Error, Sendable, Equatable {
     case duplicateID(String)
     public var message: String { get } // one short sentence for the menu bar item
 }
-public enum WidgetProblem: Sendable, Equatable {
+public enum WidgetProblem: Sendable, Hashable {
     case unknownType(String), outOfBounds, unsupportedSize, overlaps(String), badConfig(String)
     public var message: String { get }
 }
 public struct PlacedWidget: Sendable, Hashable { public var spec: WidgetSpec; public var problem: WidgetProblem? }
-public struct ValidatedPage: Sendable { public var name: String; public var widgets: [PlacedWidget] }
-public struct ValidatedLayout: Sendable { public var grid: GridSize; public var pages: [ValidatedPage] }
+public struct ValidatedPage: Sendable, Equatable { public var name: String; public var widgets: [PlacedWidget] }
+public struct ValidatedLayout: Sendable, Equatable { public var grid: GridSize; public var pages: [ValidatedPage] }
 
 public enum LayoutLoader {
     /// `sizeRule` returns nil for a type that is not registered.
@@ -239,10 +240,11 @@ Rules, from §7.3. File errors, in this order: parse, version ≠ 1, a grid dime
 ```swift
 @Suite struct LayoutValidatorTests {
     @Test func fileErrors() {
-        #expect(load("not json") == .failure(.unparseable))              // compare the case only
-        #expect(load(#"{"version":2,"grid":{"columns":16,"rows":4},"pages":[{"name":"a","widgets":[]}]}"#) == .failure(.unsupportedVersion(2)))
-        #expect(load(#"{"version":1,"grid":{"columns":0,"rows":4},"pages":[{"name":"a","widgets":[]}]}"#) == .failure(.invalidGrid))
-        #expect(load(#"{"version":1,"grid":{"columns":16,"rows":4},"pages":[]}"#) == .failure(.noPages))
+        // fileError(_ text: String) -> LayoutFileError? returns the failure, or nil on success
+        if case .unparseable = fileError("not json") {} else { Issue.record("expected .unparseable") }
+        #expect(fileError(#"{"version":2,"grid":{"columns":16,"rows":4},"pages":[{"name":"a","widgets":[]}]}"#) == .unsupportedVersion(2))
+        #expect(fileError(#"{"version":1,"grid":{"columns":0,"rows":4},"pages":[{"name":"a","widgets":[]}]}"#) == .invalidGrid)
+        #expect(fileError(#"{"version":1,"grid":{"columns":16,"rows":4},"pages":[]}"#) == .noPages)
         // two widgets with id "a" on two different pages -> .duplicateID("a")
     }
     @Test func emptyDataIsUnparseable() { /* Data() -> .unparseable */ }
@@ -281,7 +283,7 @@ Rules, from §7.3. File errors, in this order: parse, version ≠ 1, a grid dime
 ```swift
 // EdgeCore
 public enum PageTarget: Sendable, Hashable { case name(String), index(Int), next, previous }
-public enum Action: Sendable, Hashable, Codable {
+public enum Action: Sendable, Hashable, Decodable {     // manual init(from:); no Encodable
     case openApp(bundleID: String?, path: String?)     // {"kind":"open-app","bundleId":…} or "path"
     case openURL(URL)                                  // {"kind":"open-url","url":…}
     case page(PageTarget)                              // {"kind":"page","name":…} | "index": n | "to":"next"|"previous"
@@ -315,7 +317,7 @@ public enum EdgeLog {   // Logger(subsystem: "io.github.alanjose10.EdgeDashboard
 }
 ```
 
-Rules. The origin rule of §9.3: from `.socket`, only `page` runs (and `media` when it exists); all other kinds give `.forbidden(kind:)`. `open-url` decode accepts only the schemes `http`, `https` and `file`; a different scheme or a text that is not a URL makes a decode error. `open-app` needs `bundleId` or `path`; neither makes a decode error. A known kind of §9.2 that milestone 1 does not build (`keystroke`, `shortcut`, `shell`, `media`, `multi`) and any unknown kind decode to `.unsupported(kind:)`, so a layout from a later version still loads. `run` logs the kind and the cause of a failure, never the fields.
+Rules. The origin rule of §9.3: from `.socket`, only `page` runs (and `media` when it exists); all other kinds give `.forbidden(kind:)`. `open-url` decode accepts each URL that has a scheme, for example `https://…`, `file:///…` or `obsidian://…`; a text with no scheme makes a decode error. `open-app` needs `bundleId` or `path`; neither makes a decode error. A known kind of §9.2 that milestone 1 does not build (`keystroke`, `shortcut`, `shell`, `media`, `multi`) and any unknown kind decode to `.unsupported(kind:)`, so a layout from a later version still loads. `run` logs the kind and the cause of a failure, never the fields.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -324,6 +326,7 @@ Rules. The origin rule of §9.3: from `.socket`, only `page` runs (and `media` w
     @Test func decodesKinds() throws {
         #expect(try decode(#"{"kind":"open-app","bundleId":"com.apple.Safari"}"#) == .openApp(bundleID: "com.apple.Safari", path: nil))
         #expect(try decode(#"{"kind":"open-url","url":"https://example.com"}"#) == .openURL(URL(string: "https://example.com")!))
+        #expect(try decode(#"{"kind":"open-url","url":"obsidian://open?vault=a"}"#) == .openURL(URL(string: "obsidian://open?vault=a")!))
         #expect(try decode(#"{"kind":"page","name":"Work"}"#) == .page(.name("Work")))
         #expect(try decode(#"{"kind":"page","index":1}"#) == .page(.index(1)))
         #expect(try decode(#"{"kind":"page","to":"next"}"#) == .page(.next))
@@ -331,13 +334,14 @@ Rules. The origin rule of §9.3: from `.socket`, only `page` runs (and `media` w
         #expect(try decode(#"{"kind":"warp"}"#) == .unsupported(kind: "warp"))
     }
     @Test func rejectsBadFields() {
-        // each throws DecodingError: {"kind":"open-app"}, {"kind":"open-url","url":"javascript:1"},
+        // each throws DecodingError: {"kind":"open-app"}, {"kind":"open-url","url":"no scheme here"},
         // {"kind":"open-url","url":""}, {"kind":"page"}, {"url":"https://example.com"} (no kind)
     }
 }
 
 @Suite struct ActionRunnerTests {
     // FakeWorkspace records calls and can throw. FakePages records targets.
+    // Result<Void, ActionError> is not Equatable; use `if case` or a helper `failure(_:) -> ActionError?`.
     @Test func layoutOriginRunsOpenURL() async { /* result success; fake got the URL */ }
     @Test func socketOriginIsLimitedToPage() async {
         // .openURL from .socket -> .failure(.forbidden(kind: "open-url")), the fake got no call
@@ -432,7 +436,7 @@ Rules. The canvas is the largest 32:9 rectangle that fits in the container, in t
 - Create: `Sources/EdgeCore/DefaultLayout.swift`, `Sources/EdgeServices/LayoutStore.swift`
 - Test: `Tests/EdgeServicesTests/LayoutStoreTests.swift`, `Tests/EdgeCoreTests/DefaultLayoutTests.swift`
 
-**Interfaces — consumes:** `LayoutLoader`, `SizeRule`. **Produces:**
+**Interfaces — consumes:** `LayoutLoader`, `SizeRule`, `EdgeLog.layout`. **Produces:**
 
 ```swift
 // EdgeCore
@@ -458,12 +462,12 @@ public final class LayoutStore: @unchecked Sendable {
 
 Rules (§7.2–7.4). The default layout has one page `Main` with: `core.clock` at `[0,0,4,2]`; `core.button` at `[4,0,1,1]` that opens `com.apple.Safari` with the icon `safari`; `core.button` at `[5,0,1,1]` that opens `com.apple.Terminal` with the icon `terminal`. It uses only widget types and action kinds of milestone 1. The store writes the default file only inside `start`, and only when no file exists. The watcher watches the folder, not the file, because editors save with an atomic rename. It waits for `debounce` after the last event. A failed load keeps `layout` and sets `error`. A good load clears `error`. A file that is absent after the start gives `.unreadable`.
 
-- [ ] **Step 1: Write the failing tests.** Each test uses a new temporary folder and `debounce: .milliseconds(20)`. A helper `nextSnapshot()` waits for the next `onChange` call with a timeout of 2 s.
+- [ ] **Step 1: Write the failing tests.** Each test uses a new temporary folder and `debounce: .milliseconds(20)`. `onChange` puts each snapshot in a buffered `AsyncStream`, made before `start`, so no call is lost. A helper `nextSnapshot()` reads the next element with a timeout of 2 s. `LayoutFileError` cases with a text are compared with `if case`, not with `==`.
 
 ```swift
 @Suite struct DefaultLayoutTests {
     @Test func defaultLayoutIsValid() throws {
-        // LayoutLoader.load(DefaultLayout.json, sizeRule: { _ in .any }) succeeds and no widget has a problem
+        // LayoutLoader.load(Data(DefaultLayout.json.utf8), sizeRule: { _ in .any }) succeeds and no widget has a problem
         // each button config decodes an Action that is not .unsupported
     }
 }
@@ -479,6 +483,11 @@ Rules (§7.2–7.4). The default layout has one page `Main` with: `core.clock` a
     // Checks a reload after an atomic save.
     @Test func atomicSaveReloads() async throws {
         // Data.write(to:options:.atomic) with a 2-page layout -> the next snapshot has 2 pages
+    }
+    // Checks a reload after a save in place (no rename).
+    @Test func inPlaceSaveReloads() async throws {
+        // FileHandle(forWritingTo:) + truncate + write a 2-page layout -> the next snapshot has 2 pages
+        // then an atomic save of a 3-page layout, then a save in place of a 1-page layout -> 3 pages, then 1 page
     }
     // Checks that a bad save keeps the last good layout.
     @Test func badSaveKeepsLastGood() async throws {
@@ -499,8 +508,8 @@ Rules (§7.2–7.4). The default layout has one page `Main` with: `core.clock` a
 ```
 
 - [ ] **Step 2: Run `swift test --filter "LayoutStoreTests|DefaultLayoutTests"`.** Expected: a build failure.
-- [ ] **Step 3: Write `DefaultLayout` and `LayoutStore`.** Use a `DispatchSource.makeFileSystemObjectSource` on the folder descriptor with the `.write` event mask, on a private serial queue; this reports a rename into the folder. Guard the mutable state with that queue.
-- [ ] **Step 4: Run the suites 5 times** (`for i in 1 2 3 4 5; do swift test --filter LayoutStoreTests || break; done`). Expected: 8 tests pass each time. A failure in one run is a timing fault to fix, not to retry.
+- [ ] **Step 3: Write `DefaultLayout` and `LayoutStore`.** Use two `DispatchSource.makeFileSystemObjectSource` sources on a private serial queue. The folder source (event mask `.write`) reports a create, a delete and a rename in the folder; this covers an atomic save. The file source on the `layout.json` descriptor (event mask `[.write, .extend, .delete, .rename]`) reports a save in place. After each folder event, close the file source and open it again on the current file, because an atomic save replaces the inode. Both sources start the same debounce timer. Guard the mutable state with the queue. Log a failed load with `EdgeLog.layout` (Task 4).
+- [ ] **Step 4: Run the suites 5 times** (`for i in 1 2 3 4 5; do swift test --filter "LayoutStoreTests|DefaultLayoutTests" || break; done`). Expected: 9 tests pass each time. A failure in one run is a timing fault to fix, not to retry.
 - [ ] **Step 5: Commit** with the message `Add the layout store with hot reload`.
 
 ---
@@ -525,7 +534,7 @@ public struct WidgetDescriptor: Sendable {
     public let type: String, displayName: String, sizeRule: SizeRule
     public let make: @MainActor @Sendable (WidgetContext) throws -> AnyView
 }
-public protocol BuiltInWidget {
+public protocol BuiltInWidget: Sendable {
     associatedtype Config: Decodable & Sendable
     associatedtype Body: View
     static var type: String { get }
@@ -533,12 +542,13 @@ public protocol BuiltInWidget {
     static var sizeRule: SizeRule { get }
     @MainActor static func body(config: Config, context: WidgetContext) -> Body
 }
-public final class WidgetRegistry: @unchecked Sendable {     // filled at start, read only after that
+@MainActor public final class WidgetRegistry {
     public init()
     public func register(_ descriptor: WidgetDescriptor)     // a second registration of a type replaces the first
     public func register<W: BuiltInWidget>(_ widget: W.Type)
     public func sizeRule(for type: String) -> SizeRule?
-    @MainActor public func makeView(for widget: PlacedWidget, metrics: GridMetrics,
+    public var sizeRules: [String: SizeRule] { get }         // a Sendable copy for the LayoutStore closure
+    public func makeView(for widget: PlacedWidget, metrics: GridMetrics,
                                     actions: any ActionDispatching) -> Result<AnyView, WidgetProblem>
 }
 
@@ -630,7 +640,7 @@ public enum ButtonWidget: BuiltInWidget {         // type "core.button"; sizes f
     }
     static func symbolName(_ icon: String?) -> String?    // nil when absent or not a system symbol
 }
-public func registerBuiltIns(_ registry: WidgetRegistry)   // registers both
+@MainActor public func registerBuiltIns(_ registry: WidgetRegistry)   // registers both
 ```
 
 Rules.
@@ -687,7 +697,7 @@ Verify the weekday of the test date with `date -u -r 1797000000` before the test
 - Create: `Sources/EdgeShell/DashboardPanel.swift`, `Sources/EdgeShell/SimulatorWindow.swift`, `Sources/EdgeShell/DisplayManager.swift`
 - Modify: `Sources/EdgeShell/main.swift` (a temporary start that shows the simulator and the panel with a fixed test layout; Task 10 replaces it)
 
-**Interfaces — consumes:** `GridView`, `DisplayPicker`, `DisplayInfo`, `EdgeLog`. **Produces:**
+**Interfaces — consumes:** `GridView`, `DashboardModel`, `WidgetRegistry`, `registerBuiltIns`, `ActionRunner`, `SystemWorkspace`, `DisplayPicker`, `DisplayInfo`, `EdgeLog`. **Produces:**
 
 ```swift
 final class DashboardPanel: NSPanel {
@@ -714,17 +724,18 @@ Panel properties (§6.1), all set in `init`:
 - style mask `[.borderless, .nonactivatingPanel]`; `canBecomeKey` and `canBecomeMain` return `false`
 - `level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 1)`
 - `collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]`
-- `hidesOnDeactivate = false`, `isFloatingPanel = true`, `backgroundColor = .black`, `hasShadow = false`, `isMovable = false`
+- `hidesOnDeactivate = false`, `backgroundColor = .black`, `hasShadow = false`, `isMovable = false`
+- do not set `isFloatingPanel`; it sets the level to `.floating` again. Set `level` as the last property.
 - the content view is an `NSHostingView` subclass whose `acceptsFirstMouse(for:)` returns `true`
 
-`DisplayInfo` for a screen: `uuid` from `CGDisplayCreateUUIDFromDisplayID` with the `NSScreenNumber` of the screen; `name` from `localizedName`; `pixelSize` from `CGDisplayPixelsWide` and `CGDisplayPixelsHigh`; `isMain` from `CGDisplayIsMain`. `refresh()` logs the target name in the `display` category.
+`DisplayInfo` for a screen: `uuid` from `CGDisplayCreateUUIDFromDisplayID(id)?.takeRetainedValue()` as a string, with the `NSScreenNumber` of the screen as `id`; `name` from `localizedName`; `pixelSize` from `CGDisplayCopyDisplayMode(id)` with `pixelWidth` and `pixelHeight` (`CGDisplayPixelsWide` gives points in a HiDPI mode); `isMain` from `CGDisplayIsMain`. `refresh()` logs each display name and UUID and the target name in the `display` category at the `info` level with `privacy: .public`. Read them with `log stream --predicate 'subsystem == "io.github.alanjose10.EdgeDashboard"' --level info`.
 
 This task has no automatic tests; the logic it uses has tests in Task 5. It ends with manual checks.
 
 - [ ] **Step 1: Write the three files and the temporary `main.swift`.** The temporary start sets `NSApp.setActivationPolicy(.accessory)`.
 - [ ] **Step 2: Run `swift build`.** Expected: success with no warnings from these files.
 - [ ] **Step 3: Check the simulator.** Run `swift run EdgeShell`. Expected: the simulator window shows the test layout; a resize keeps the 32:9 ratio; a button reacts to the first click when a different app is active.
-- [ ] **Step 4: Check the panel on a second display.** Run `swift run EdgeShell -targetDisplayUUID <uuid>` with the UUID that the log prints for the second display. `UserDefaults` reads this argument. If no second display is available, record that these checks are open and continue. Expected:
+- [ ] **Step 4: Check the panel on a second display.** Run `swift run EdgeShell -targetDisplayUUID <uuid>` with the UUID that the log stream shows for the second display. `UserDefaults` reads this argument. If no second display is available, record that these checks are open and continue. Expected:
   - the panel covers the full display, also the menu bar strip
   - the panel is on all Spaces and does not move in a Space change
   - Mission Control shows no tile for it; Cmd-Tab has no entry; the Dock has no icon
@@ -738,7 +749,7 @@ This task has no automatic tests; the logic it uses has tests in Task 5. It ends
 
 **Files:**
 - Create: `Sources/EdgeShell/AppDelegate.swift`, `Sources/EdgeShell/StatusItemController.swift`, `Resources/Info.plist`, `scripts/make-app.sh`, `Makefile`, `README.md`
-- Modify: `Sources/EdgeShell/main.swift` (the final start: make the `AppDelegate` and run)
+- Modify: `Sources/EdgeShell/main.swift` (the final start: make the `AppDelegate`, call `setActivationPolicy(.accessory)`, and run; `swift run` then behaves as the bundle does)
 
 **Interfaces — consumes:** all earlier tasks.
 
@@ -748,8 +759,8 @@ Wiring in `AppDelegate.applicationDidFinishLaunching`, in this order:
 3. Make the `ActionRunner` with `SystemWorkspace()` and `pages: { model }`. The widgets get `runner.dispatcher(origin: .layout)`.
 4. Make one `GridView` for the panel and one for the simulator, both on the same model.
 5. Make the `DashboardPanel`, the `DisplayManager` and the `StatusItemController`. Call `displayManager.start()`.
-6. Make the `LayoutStore` with `LayoutStore.defaultDirectory` and `registry.sizeRule(for:)`. Call `start` with an `onChange` that calls `model.apply(layout:error:)`. If `start` throws, show the error in the menu bar item and continue.
-7. If no target display exists, or `UserDefaults` has `showSimulator == true`, show the simulator.
+6. Copy `registry.sizeRules` to a constant and make the `LayoutStore` with `LayoutStore.defaultDirectory` and a `sizeRule` closure that reads that copy. Call `start` with an `onChange` that calls `model.apply(layout:error:)` and then `statusItem.refresh()`, which sets the button image. If `start` throws, show the error in the menu bar item and continue.
+7. Register the default `showSimulator = true` with `UserDefaults.register(defaults:)`. Show the simulator when `showSimulator` is true. A close of the simulator window sets `showSimulator` to false.
 
 Menu bar item (§6.5). The button image is the system symbol `rectangle.split.3x1`. With a layout error, the image is `exclamationmark.triangle`. The menu is built again each time it opens. Items, in order:
 - the layout error text, disabled, and a separator; only when an error exists
@@ -772,7 +783,7 @@ Menu bar item (§6.5). The button image is the system symbol `rectangle.split.3x
 `README.md` sections: what the app is (3 sentences); build and run; the layout file with the example of §7.2 limited to milestone 1 types; the menu bar item; the manual panel checklist of §13 as a checkbox list (all Spaces, Mission Control, Cmd-Tab, a full-screen app on a different display, sleep and wake, unplug and replug, the menu bar on the target display, focus after a button tap).
 
 - [ ] **Step 1: Write the files.**
-- [ ] **Step 2: Run `make test`.** Expected: all suites pass (61 tests).
+- [ ] **Step 2: Run `make test`.** Expected: all suites pass (62 tests).
 - [ ] **Step 3: Run `make app`, then `codesign --verify --verbose build/EdgeDashboard.app` and `plutil -lint build/EdgeDashboard.app/Contents/Info.plist`.** Expected: `valid on disk` and `OK`.
 - [ ] **Step 4: Check the first start.** Move any existing config folder away. Run `make run`. Expected: no Dock icon; the menu bar item shows; `~/Library/Application Support/EdgeDashboard/layout.json` exists with mode `0700` on the folder; the grid shows a clock and two buttons; a click on the Safari button opens Safari.
 - [ ] **Step 5: Check hot reload (the "done when" of §14).** Change a frame in `layout.json` in an editor and save. Expected: the grid changes in less than 1 s. Save a file with a syntax error. Expected: the grid stays, the menu bar image changes to the warning symbol, and the menu shows the error. Correct the file. Expected: the warning goes away.
