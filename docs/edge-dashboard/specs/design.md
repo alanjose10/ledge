@@ -31,7 +31,7 @@ window or on any second display.
 - **State from scripts.** One shell command publishes a JSON value that a widget shows.
 - **Claude Code status.** A widget lists the sessions and highlights a session that waits
   for the user.
-- **Now playing.** A widget shows and controls Spotify and Apple Music.
+- **Now playing.** A widget shows and controls YouTube Music and YouTube tabs in Google Chrome.
 - **Shortcut buttons.** A button sends a keystroke, opens an app or URL, or runs a command.
 - **Seams for later.** Plugins, touch and edit mode fit later without a rewrite of the core.
 
@@ -50,7 +50,7 @@ window or on any second display.
 - A local process can use the permissions of the app (see §9.3).
 - A bad layout file, a bad state value or a broken web page stops the app.
 - A Claude Code hook becomes slow or fails because the app does not run.
-- A media query starts Spotify or Music when the app was closed.
+- A media query or a media key starts a music app or a browser that was closed.
 
 ## 3. Constraints
 
@@ -429,7 +429,7 @@ run code as the user.
 | `subscribe` | `pattern` | `ok`, then one line for each change: `{"event":"set","entry":{…}}` or `{"event":"removed","topic":"…"}` |
 | `action` | `action` | — |
 | `reload` | — | — (loads `layout.json` now) |
-| `claude-hook` | `payload` (the hook JSON), `at` (the time when `edgectl` started, in ms since 1970), `terminal` | — (see §10.5) |
+| `claude-hook` | `event` (eight fields of the hook JSON), `at` (the time when `edgectl` started, in seconds since 1970), `terminal` | — (see §10.5) |
 
 ### 9.5 `edgectl`
 
@@ -489,32 +489,41 @@ When the topic has no value, the widget shows its `placeholder` config text, dim
 
 ### 10.4 `core.now-playing`
 
-Sizes: 4×2, 5×2, 6×4. It shows the artwork, title, artist, a position bar, and the
-previous, play/pause and next controls.
+Sizes: 4×2, 5×2, 6×4. It shows a title and the previous, play/pause and next controls. It
+shows the artist, the artwork and a position bar only when the source gives them.
 
 `NowPlayingService` publishes `core.now-playing`:
 
 ```json
-{ "source": "spotify", "playing": true, "title": "…", "artist": "…", "album": "…",
-  "artworkUrl": "…", "duration": 215.0, "position": 42.5, "positionAt": "<ISO 8601>" }
+{ "source": "chrome", "title": "…" }
 ```
 
-- **Backends.** Spotify and Apple Music, through AppleScript in the app process. Each is
-  one type behind a `NowPlayingBackend` protocol, so a MediaRemote backend fits later.
-- **Never start an app.** A backend sends a query only when its app is in
-  `NSWorkspace.shared.runningApplications`. A `tell application` to a closed app starts it.
-- **Refresh.** Each backend observes the distributed notification of its app
-  (`com.spotify.client.PlaybackStateChanged`, `com.apple.Music.playerInfo`) **[verify]**
-  and also polls each 5 s when its app runs. The widget advances the position bar locally
-  from `position` and `positionAt`.
-- **Active source.** The source that plays. If both play or neither plays, the source
-  that changed last.
-- **Nothing to show.** When neither app runs, the service deletes the topic and the
-  widget shows an idle state.
-- **Artwork.** Spotify gives an artwork URL. Artwork from Apple Music is best effort and
-  left to the builder.
-- **Permission.** The first query to each app causes the macOS Automation prompt. If the
-  user denies it, the widget shows a "permission necessary" state for that source.
+The optional fields are `playing`, `artist`, `album`, `artworkUrl`, `duration`, `position`
+and `positionAt` (seconds since 1970). A value with `"permission": "ask"` tells the widget
+that the permission is not decided yet (the widget says to tap play/pause), and
+`"permission": "denied"` tells it that the user must allow it in System Settings.
+
+- **Backend.** One backend in version 1: Google Chrome, for YouTube Music and YouTube tabs.
+  It is one type behind a `NowPlayingBackend` protocol, so a different backend fits later.
+  The owner uses neither Spotify nor Apple Music, so those backends are not built.
+- **Text.** A fixed AppleScript, on a serial queue and never on the main thread, reads the
+  title of the first `music.youtube.com` tab, else the first YouTube video tab, in windows
+  of the mode `normal`. It reads a tab by its id and checks the address before and after it
+  reads the title. Only the site word and that one title leave the script. For a YouTube
+  video the text is the video title. For YouTube Music the text is `YouTube Music`, because
+  that site puts no song name in its tab title.
+- **Control.** The three commands go out as system media keys. A key goes out only when the
+  last query, at most 15 s old, gave a title. Without this rule, a play key with no player
+  makes macOS start the Music app.
+- **Never start an app.** The backend sends a query only when Chrome is in operation.
+- **Refresh.** A poll each 5 s. Each backend call has a time limit of 3 s.
+- **Not given by this source.** The play state, the artist, the artwork, the position.
+- **Nothing to show.** When no tab matches or Chrome is closed, the service deletes the
+  topic and the widget shows an idle state. The service also deletes the topic at stop and
+  at start.
+- **Permission.** The poll never causes the macOS Automation prompt: it runs the script
+  only when the permission is granted. The first play/pause command while the permission is
+  not decided runs the script one time, and that shows the prompt.
 
 ### 10.5 `claude.sessions`
 
@@ -524,13 +533,13 @@ state, and the time in that state. Rows are in this order: `needs-you`, `working
 count. If more rows exist than fit, the last row shows "+N more".
 
 **Data flow.** Each Claude Code hook runs `edgectl claude-hook`. The CLI sends the hook
-JSON and two environment values to the app. `ClaudeSessionMapper` in the app turns it into
+JSON (eight fields of it) and one environment value to the app. `ClaudeSessionMapper` in the app turns it into
 a publish to one topic for each session: `claude.session.<session_id>`. One topic for each
 session means that hooks from parallel sessions cannot overwrite each other.
 
 ```json
 { "sessionId": "…", "cwd": "/Users/…/project", "project": "project",
-  "state": "needs-you", "since": "<ISO 8601>", "message": "…", "terminal": "com.mitchellh.ghostty" }
+  "state": "needs-you", "since": <seconds since 1970>, "message": "…", "terminal": "com.mitchellh.ghostty" }
 ```
 
 **State mapping.**
@@ -597,10 +606,16 @@ tap on a row activates that app. Focus on the exact tab or window is deferred.
 ### 10.6 `core.web`
 
 Sizes: at least 2×1. Config: `url` (necessary; `https://`, `http://` or `file://`),
-`refreshSeconds`, `zoom`. It shows the page in a `WKWebView` with the default data store.
-The page gets clicks and scroll but no keyboard input (§6.1), so a page that needs a
-login in the widget does not work in version 1. No bridge to the host exists in
-version 1. A page that fails shows an error tile with a retry control.
+`refreshSeconds` (5 to 86400), `zoom` (0.25 to 4). It shows the page in a `WKWebView` with
+a data store that is not persistent. The page gets clicks and scroll but no keyboard input
+(§6.1), so a page that needs a login in the widget does not work in version 1. No bridge
+to the host exists in version 1. A page that fails shows an error tile with a retry control.
+
+Page content is untrusted. The main frame can go only to `https` and `http`, and to `file`
+inside the folder of a `file` config. New windows, downloads, JavaScript dialogs, upload
+panels, media capture and the context menu are refused. Audio does not start without a
+touch. After 120 s with no input on a host other than the configured host, the widget goes
+back to the configured page.
 
 ## 11. Touch
 
@@ -670,11 +685,12 @@ Each milestone ends with a usable app.
 |---|---|---|---|
 | 1 | Sticky grid | Package and `make app`. Panel, simulator, `DisplayManager`, menu bar item. Layout model, validation, hot reload. Registry, `core.clock`, `core.button` with the `open-app`, `open-url` and `page` actions. | The manual panel checklist passes on a second display. An edit to `layout.json` shows in less than 1 s. |
 | 2 | State and actions | `StateStore`, `SocketServer`, `edgectl`. All action kinds and the origin rule. Generic topic widgets and the button `stateTopic`. | `edgectl publish` changes a widget. A keystroke button operates the frontmost app. |
-| 3 | Claude Code, music, web | `claude-hook`, `ClaudeSessionMapper`, `claude.sessions`. `NowPlayingService` with both backends, `core.now-playing`. `core.web`. Start at login. | The owner uses the dashboard for a full work day. |
+| 3 | Claude Code, music, web | `claude-hook`, `ClaudeSessionMapper`, `claude.sessions`. `NowPlayingService` with the Chrome backend, `core.now-playing`. `core.web`. Start at login. | The owner uses the dashboard for a full work day. |
 | 4 | Touch | The spike of §11.2, then direct HID input. Separate design. | Needs the hardware. |
 
 After milestone 4, in an order to decide then: the web widget bridge and plugins, edit
-mode, calendar, context profiles, portrait orientation, the MediaRemote backend, notarization.
+mode, calendar, context profiles, portrait orientation, a backend that gives the song name
+(MediaRemote or a different source), notarization.
 
 A handoff document for each milestone goes in `../plans/handoff-m<N>.md`.
 
@@ -697,6 +713,8 @@ A handoff document for each milestone goes in `../plans/handoff-m<N>.md`.
 
 ## 17. Decision log
 
+- 2026-12-10: Milestone 3 as built. `at` in `claude-hook` is seconds since 1970, the wire field is `event`, and `edgectl` sends eight fields of a hook payload and one environment value (`terminal`). `edgectl claude-hook` has a deadline of 400 ms. The socket refuses `publish` under `claude.`, and `delete` there except for a `claude.session.<id>` topic. An instance lock (`flock`) comes before the socket probe. A `SessionStart` with the source `compact` changes no state. A tap on a session row activates its terminal only if that app is in operation. `core.web` keeps no site data, has no context menu, and goes back to the configured page after 120 s on a different host. Details: `plans/m3-deviations.md`.
+- 2026-12-10: For a YouTube Music tab the now-playing widget shows the text `YouTube Music`. A test on the real Chrome showed that this site puts no song name in its tab title. The other methods (JavaScript in the tab, the private system Now Playing data) are not used in version 1.
 - 2026-12-10: Milestone 3 builds one music backend, for YouTube Music and YouTube tabs in Google Chrome (tab title through a fixed AppleScript, control through system media keys). The Spotify and Apple Music backends of §10.4 are not built: the owner uses neither. No play state, artwork, artist or position for this source.
 - 2026-12-10: Version 1 is for one user. Plugins, edit mode, calendar and notarization are deferred.
 - 2026-12-10: Approach A (native widgets plus one web widget type), picked by the owner.
