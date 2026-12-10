@@ -93,4 +93,38 @@ private func problems(_ widgets: String) throws -> [WidgetProblem?] {
         let validated = try LayoutLoader.load(Data(text.utf8), sizeRule: rules).get()
         #expect(validated.pages.flatMap(\.widgets).map(\.problem) == [nil, nil])
     }
+
+    // Checks that usesActionKind finds an action kind at any depth, on any page.
+    @Test func usesActionKind() throws {
+        let button = { (id: String, action: String) in
+            #"{"id":"\#(id)","type":"t.any","frame":[0,0,1,1],"config":{"label":"x","action":\#(action)}}"#
+        }
+        let load = { (pages: [String]) throws -> ValidatedLayout in
+            let pageList = pages.enumerated()
+                .map { #"{"name":"p\#($0.offset)","widgets":[\#($0.element)]}"# }
+                .joined(separator: ",")
+            let text = #"{"version":1,"grid":{"columns":16,"rows":4},"pages":[\#(pageList)]}"#
+            return try LayoutLoader.load(Data(text.utf8), sizeRule: rules).get()
+        }
+
+        // A button with a keystroke action on the second page.
+        let keystroke = try load([
+            button("a", #"{"kind":"page","to":"next"}"#),
+            button("b", #"{"kind":"keystroke","keys":"cmd+shift+p"}"#),
+        ])
+        #expect(keystroke.usesActionKind("keystroke"))
+        #expect(!keystroke.usesActionKind("shell"))
+
+        // A multi action that holds a keystroke action in its array.
+        let multi = try load([
+            button("a", #"{"kind":"multi","actions":[{"kind":"open-url","url":"https://example.com"},{"kind":"keystroke","keys":"cmd+l"}]}"#),
+        ])
+        #expect(multi.usesActionKind("keystroke"))
+        #expect(multi.usesActionKind("multi"))
+        #expect(!multi.usesActionKind("shell"))
+
+        // A string value "keystroke" that is not in a "kind" field does not count.
+        let text = try load([button("a", #"{"kind":"page","name":"keystroke"}"#)])
+        #expect(!text.usesActionKind("keystroke"))
+    }
 }

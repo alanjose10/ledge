@@ -129,6 +129,20 @@ private final class Harness {
         #expect(snapshot.error == nil)
     }
 
+    // Checks that start sets mode 0700 on a folder that exists with mode 0755.
+    @Test func existingFolderGetsMode0700() async throws {
+        let harness = try Harness()
+        try harness.makeFolder()
+        let folder = harness.fileURL.deletingLastPathComponent().path
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder)
+
+        try harness.start()
+        _ = try await harness.nextSnapshot()
+
+        let mode = try FileManager.default.attributesOfItem(atPath: folder)[.posixPermissions] as? Int
+        #expect(mode == 0o700)
+    }
+
     // Checks that an existing file is not replaced.
     @Test func existingFileIsKept() async throws {
         let harness = try Harness()

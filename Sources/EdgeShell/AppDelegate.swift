@@ -11,41 +11,81 @@ import EdgeWidgets
     private var displayManager: DisplayManager?
     private var statusItem: StatusItemController?
     private var layoutStore: LayoutStore?
-    private let stateStore = StateStore()
+    private var stateService: StateService?
+    private var socketServer: SocketServer?
+    private var signalSources: [any DispatchSourceSignal] = []
+
+    /// Set when another instance owns the socket. This instance then quits and touches no shared file.
+    private var isSecondInstance = false
+    private var isTerminating = false
+    private var hasRepliedToTerminate = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        installSignalHandlers()
+
         let registry = WidgetRegistry()
         registerBuiltIns(registry)
-
         let model = DashboardModel()
 
-        let runner = ActionRunner(workspace: SystemWorkspace(), keys: SystemKeystrokes(), commands: SystemCommands(), pages: { model })
-        let actions = runner.dispatcher(origin: .layout)
+        let sizeRules = registry.sizeRules
+        let directory = LayoutStore.defaultDirectory
+        let layoutStore = LayoutStore(directory: directory) { sizeRules[$0] }
+        // The state service loads its file in `init`, so the folder must exist before it.
+        do {
+            try ConfigFolder.prepare(directory)
+        } catch {
+            EdgeLog.state.error("Cannot make the config folder: \(Self.code(of: error), privacy: .public)")
+        }
 
-        let panelGrid = GridView(model: model, registry: registry, actions: actions, state: stateStore)
-        let simulatorGrid = GridView(model: model, registry: registry, actions: actions, state: stateStore)
+        let stateService = StateService(directory: directory)
+        let runner = ActionRunner(
+            workspace: SystemWorkspace(), keys: SystemKeystrokes(), commands: SystemCommands(), pages: { model })
+        let handler = EdgeRequestHandler(store: stateService.store, runner: runner) { layoutStore.reloadNow() }
+
+        let socketServer = SocketServer(path: EdgePaths.socketPath, handler: handler)
+        var socketAvailable = true
+        do {
+            try socketServer.start()
+            self.socketServer = socketServer
+        } catch SocketServer.StartError.alreadyRunning {
+            EdgeLog.socket.info("Another instance runs. This instance quits.")
+            isSecondInstance = true
+            NSApp.terminate(nil)
+            return
+        } catch {
+            EdgeLog.socket.error("The app runs with no socket: \(String(describing: error), privacy: .public)")
+            socketAvailable = false
+        }
+        self.stateService = stateService
+        self.layoutStore = layoutStore
+
+        Task { await stateService.start() }
+        var layoutStarted = false
+        do {
+            // The store calls back on a later turn of the main queue, after the menu bar item exists.
+            try layoutStore.start { [weak self] snapshot in
+                model.apply(layout: snapshot.layout, error: snapshot.error)
+                self?.statusItem?.refresh()
+            }
+            layoutStarted = true
+        } catch {
+            EdgeLog.layout.error("Cannot start the layout store: \(Self.code(of: error), privacy: .public)")
+            model.apply(layout: nil, error: .unreadable(error.localizedDescription))
+        }
+
+        let actions = runner.dispatcher(origin: .layout)
+        let panelGrid = GridView(model: model, registry: registry, actions: actions, state: stateService.store)
+        let simulatorGrid = GridView(model: model, registry: registry, actions: actions, state: stateService.store)
 
         let panel = DashboardPanel(content: panelGrid)
         let displayManager = DisplayManager(panel: panel, defaults: defaults)
         let statusItem = StatusItemController(model: model, displayManager: displayManager, defaults: defaults) {
             [weak self] shown in self?.setSimulatorShown(shown)
         }
-        displayManager.start()
-
-        let sizeRules = registry.sizeRules
-        let layoutStore = LayoutStore(directory: LayoutStore.defaultDirectory) { sizeRules[$0] }
         statusItem.layoutStore = layoutStore
-        do {
-            try layoutStore.start { snapshot in
-                model.apply(layout: snapshot.layout, error: snapshot.error)
-                statusItem.refresh()
-            }
-            statusItem.canReload = true
-        } catch {
-            EdgeLog.layout.error("Cannot start the layout store: \(Self.code(of: error), privacy: .public)")
-            model.apply(layout: nil, error: .unreadable(error.localizedDescription))
-            statusItem.refresh()
-        }
+        statusItem.canReload = layoutStarted
+        statusItem.socketAvailable = socketAvailable
+        displayManager.start()
 
         let simulator = SimulatorWindow(content: simulatorGrid)
         simulator.delegate = self
@@ -54,12 +94,32 @@ import EdgeWidgets
         self.simulator = simulator
         self.displayManager = displayManager
         self.statusItem = statusItem
-        self.layoutStore = layoutStore
 
         defaults.register(defaults: [StatusItemController.showSimulatorKey: true])
         if defaults.bool(forKey: StatusItemController.showSimulatorKey) {
             setSimulatorShown(true)
         }
+    }
+
+    /// Stops the socket server, then saves the state. A second instance quits at once.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard !isSecondInstance, let stateService else { return .terminateNow }
+        // The first request already waits for its reply, and that reply ends the app.
+        guard !isTerminating else { return .terminateLater }
+        isTerminating = true
+
+        // `stop` blocks until the connections close, so it runs here and not in a task.
+        socketServer?.stop()
+        socketServer = nil
+        Task {
+            await stateService.stop()
+            replyToTerminate()
+        }
+        // A save that hangs must not keep the app from quitting.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            MainActor.assumeIsolated { self?.replyToTerminate() }
+        }
+        return .terminateLater
     }
 
     // A second `open` of the running app ends here. Without a target display, the simulator is the only surface.
@@ -79,14 +139,39 @@ import EdgeWidgets
         return true
     }
 
+    private func replyToTerminate() {
+        guard !hasRepliedToTerminate else { return }
+        hasRepliedToTerminate = true
+        NSApp.reply(toApplicationShouldTerminate: true)
+    }
+
+    /// `make stop` and Ctrl-C send a signal. The normal quit path then saves the state and removes the socket file.
+    private func installSignalHandlers() {
+        for number in [SIGTERM, SIGINT] {
+            // The default action ends the process at once, before the source can run.
+            signal(number, SIG_IGN)
+            let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
+            source.setEventHandler { [weak self] in
+                // `terminate` waits in a nested run loop for the reply. Called from this handler, it would
+                // hold the main queue, and the reply, which comes through the main queue, would never run.
+                RunLoop.main.perform {
+                    MainActor.assumeIsolated {
+                        guard self?.isTerminating == false else { return }
+                        NSApp.terminate(nil)
+                    }
+                }
+            }
+            source.resume()
+            signalSources.append(source)
+        }
+    }
+
     private func setSimulatorShown(_ shown: Bool) {
         guard let simulator else { return }
         if shown {
-            simulator.makeKeyAndOrderFront(nil)
-            // An accessory app is not active after a start from a terminal or the menu bar,
-            // so a plain order front puts the window behind the windows of the active app.
+            // The panel never activates the app, and an accessory app is rarely active,
+            // so a plain order front puts it behind the windows of the active app.
             simulator.orderFrontRegardless()
-            NSApp.activate()
         } else {
             simulator.close()
         }

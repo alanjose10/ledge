@@ -64,6 +64,26 @@ public struct ValidatedLayout: Sendable, Equatable {
     }
 }
 
+extension ValidatedLayout {
+    /// True when a widget config on any page holds, at any depth, an object whose `kind` is `kind`.
+    public func usesActionKind(_ kind: String) -> Bool {
+        pages.contains { page in page.widgets.contains { $0.spec.config.containsObject(ofKind: kind) } }
+    }
+}
+
+private extension JSONValue {
+    func containsObject(ofKind kind: String) -> Bool {
+        switch self {
+        case .object(let fields):
+            fields["kind"] == .string(kind) || fields.values.contains { $0.containsObject(ofKind: kind) }
+        case .array(let elements):
+            elements.contains { $0.containsObject(ofKind: kind) }
+        case .null, .bool, .number, .string:
+            false
+        }
+    }
+}
+
 public enum LayoutLoader {
     /// `sizeRule` returns nil for a type that is not registered.
     public static func load(_ data: Data, sizeRule: (String) -> SizeRule?) -> Result<ValidatedLayout, LayoutFileError> {

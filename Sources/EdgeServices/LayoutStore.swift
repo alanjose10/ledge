@@ -39,12 +39,12 @@ public final class LayoutStore: @unchecked Sendable {
         self.sizeRule = sizeRule
     }
 
-    /// Makes the folder (0700), writes the default file if no file exists, loads, then watches.
+    /// Makes the folder or sets its mode to 0700, writes the default file if no file exists, loads, then watches.
     /// Calls `onChange` on the main actor after the first load and after each later load.
     public func start(onChange: @escaping @MainActor @Sendable (LayoutSnapshot) -> Void) throws {
         try queue.sync {
             guard self.onChange == nil else { return }
-            try makeFolder()
+            try ConfigFolder.prepare(directory)
             writeDefaultIfAbsent()
             self.onChange = onChange
 
@@ -77,18 +77,6 @@ public final class LayoutStore: @unchecked Sendable {
     }
 
     // MARK: - Folder and file
-
-    private func makeFolder() throws {
-        let path = directory.path(percentEncoded: false)
-        var isDirectory: ObjCBool = false
-        if FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory), isDirectory.boolValue {
-            return
-        }
-        try FileManager.default.createDirectory(
-            at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        // The umask can clear bits of the mode that createDirectory gets.
-        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: path)
-    }
 
     private func writeDefaultIfAbsent() {
         let path = fileURL.path(percentEncoded: false)
