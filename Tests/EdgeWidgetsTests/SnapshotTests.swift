@@ -75,6 +75,22 @@ private let snapshotDirectory = ProcessInfo.processInfo.environment["EDGE_SNAPSH
                         "label": .string("Weekly"), "used": .number(52),
                         "resetsAt": .number(now.timeIntervalSince1970 + 388_800), "period": .number(604_800),
                     ]),
+                    .object([
+                        "label": .string("Today"), "used": .number(61),
+                        "resetsAt": .number(now.timeIntervalSince1970 + 18_000), "period": .number(86_400),
+                    ]),
+                ]),
+                "stats": .array([
+                    .object(["label": .string("Burn"), "value": .string("0.8%/h"), "detail": .string("On track"),
+                             "color": .string("#30D158")]),
+                    .object(["label": .string("Tokens"), "value": .string("401M"), "detail": .string("Today")]),
+                    .object(["label": .string("API value"), "value": .string("$265"), "detail": .string("Today")]),
+                ]),
+                "series": .object([
+                    "label": .string("7 days, % of week"),
+                    "values": .array([4, 11, 19, 8, 0, 13, 9].map { .number($0) }),
+                    "labels": .array(["F", "S", "S", "M", "T", "W", "T"].map { .string($0) }),
+                    "mark": .number(14.29),
                 ]),
             ]))
         return store

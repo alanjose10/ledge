@@ -371,20 +371,42 @@ Claude Code gives no separate number for one model.
 
 ### Claude account usage, with the limit of one model
 
-`examples/claude-account-usage.sh` gets each limit of your account, also a limit for one model, and needs no session in operation.
-It publishes to the same topic, `usage.claude`, so use only one of the two scripts.
+`examples/claude-account-usage.py` gets each limit of your account, also a limit for one model, and needs no session in operation.
+It publishes to the same topic, `usage.claude`, so use only one of the two scripts. It needs Python 3.9 or later and `curl`.
 
 This script reads the sign-in token of Claude Code from the macOS keychain and sends it to `api.anthropic.com`.
 That endpoint has no documentation and can change with no notice.
 The token goes to no other host, to no file and to no command line.
-The script never renews the token. When the token is expired, the script does nothing until Claude Code renews it.
+The script never renews the token. When the token is expired, the script keeps the limits of its last run, and the title says `Usage (old limits)`.
+
+The script also reads the session logs of Claude Code on this Mac to count the tokens of today.
+It takes only the token counts, the model name, the time and two identifiers from each record. Nothing from the logs leaves this Mac.
 
 Run it on a timer, for example each 5 minutes from a launchd agent, with `EDGECTL` set to the path of `edgectl`.
 
-The script also adds the window `Today`. It shows the use since midnight as a part of the share of this day.
-The share is what was left of the week at midnight, divided by the days to the weekly reset.
-At 100% you have used the share of the day. The script keeps the value from midnight in the topic `usage.claude-day`.
-On the first day, the value of the first run stands in for the value from midnight.
+Besides the limits, the script publishes:
+
+- **The window `Today`:** the use since midnight, as a part of one seventh of the week. At 100% you have used the share of one day.
+- **`Burn`:** the use of the last hour, in percent of the week for each hour. The text below compares it with the rate that lasts to the weekly reset: `Low`, `On track`, `High` or `Too high`. It needs 10 minutes of samples.
+- **`Tokens`:** all tokens of today in the session logs, with the cache reads.
+- **`API value`:** what those tokens cost at the API prices of 2026-12-10, which are a table in the script. It is not a charge on a subscription plan. `Today, in part` means that a model had no price in the table.
+- **`7 days`:** one bar for each of the last 7 days, in percent of the week, with a line at one seventh. The script only knows the days on which it ran.
+
+The script keeps its history in the topic `usage.claude-state`.
+
+### Facts and bars in the usage widget
+
+The value of a `core.usage` widget can also have `stats` and `series`. A tile with 3 or more rows shows them below the windows.
+
+```json
+{"windows": [{"label": "Weekly", "used": 22}],
+ "stats": [{"label": "Burn", "value": "0.8%/h", "detail": "On track", "color": "#30D158"}],
+ "series": {"label": "7 days", "values": [4, 11, 19, 8, 0, 13, 9], "labels": ["F", "S", "S", "M", "T", "W", "T"], "mark": 14.29}}
+```
+
+- `stats` has at most 4 items. Each has a `label` and a `value` as text, and an optional `detail` and `color`.
+- `series` has at most 31 `values`. The `labels` are optional, one for each value, with at most 3 characters.
+- A bar above the `mark` is orange. The last bar is green.
 
 ## System graph
 

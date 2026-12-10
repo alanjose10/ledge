@@ -28,10 +28,33 @@ public enum UsageWidget: BuiltInWidget {
         }
     }
 
+    /// One short fact below the windows, such as a rate or a count.
+    public struct Stat: Equatable {
+        public var label: String
+        public var value: String
+        public var detail: String?
+        public var colorHex: String?
+    }
+
+    /// A row of bars, one for each value, such as one for each day.
+    public struct Series: Equatable {
+        public var label: String
+        public var values: [Double]
+        /// One short text below each bar, or empty.
+        public var labels: [String]
+        /// A value that the bars are compared with. A bar above it has the warning color.
+        public var mark: Double?
+    }
+
     public struct Content: Equatable {
         public var title: String
         public var windows: [Window]
+        public var stats: [Stat] = []
+        public var series: Series?
     }
+
+    static let maxStats = 4
+    static let maxSeriesValues = 31
 
     public enum Pace: Equatable {
         /// The window is too new for a judgement, or the value has no period.
@@ -60,7 +83,46 @@ public enum UsageWidget: BuiltInWidget {
         }
         guard !windows.isEmpty else { return nil }
         let title = fields["title"]?.stringValue.map { String($0.prefix(maxLabel)) } ?? "Usage"
-        return Content(title: title, windows: Array(windows.prefix(maxWindows)))
+        return Content(
+            title: title, windows: Array(windows.prefix(maxWindows)), stats: stats(from: fields["stats"]),
+            series: series(from: fields["series"]))
+    }
+
+    /// An element with no string `label` or no string `value` is skipped.
+    static func stats(from value: JSONValue?) -> [Stat] {
+        guard case .array(let elements)? = value else { return [] }
+        let stats = elements.prefix(maxStats * 4).compactMap { element -> Stat? in
+            guard let label = element["label"]?.stringValue, let value = element["value"]?.stringValue else { return nil }
+            return Stat(
+                label: String(label.prefix(maxLabel)), value: String(value.prefix(maxLabel)),
+                detail: element["detail"]?.stringValue.map { String($0.prefix(maxLabel)) },
+                colorHex: element["color"]?.stringValue)
+        }
+        return Array(stats.prefix(maxStats))
+    }
+
+    /// An object with a `values` array of numbers. A value that is not a finite number counts as 0, and a negative
+    /// value as 0. The `labels` are used only when there is one for each value.
+    static func series(from value: JSONValue?) -> Series? {
+        guard case .object(let fields)? = value, case .array(let elements)? = fields["values"], !elements.isEmpty
+        else { return nil }
+        let values = elements.suffix(maxSeriesValues).map { element -> Double in
+            guard let number = element.numberValue, number.isFinite else { return 0 }
+            return min(max(number, 0), 1e12)
+        }
+        var labels: [String] = []
+        if case .array(let texts)? = fields["labels"], texts.count == elements.count {
+            labels = texts.suffix(maxSeriesValues).map { String(($0.stringValue ?? "").prefix(3)) }
+        }
+        let mark = fields["mark"]?.numberValue.flatMap { $0.isFinite && $0 > 0 && $0 <= 1e12 ? $0 : nil }
+        return Series(
+            label: String((fields["label"]?.stringValue ?? "").prefix(maxLabel)), values: values, labels: labels,
+            mark: mark)
+    }
+
+    /// The value at the top of the bar area: the largest value or the mark, with some room above the mark.
+    static func seriesTop(_ series: Series) -> Double {
+        max(series.values.max() ?? 0, (series.mark ?? 0) * 1.25, .leastNonzeroMagnitude)
     }
 
     /// A window whose reset time is in the past has a new, empty window behind it.
@@ -180,6 +242,80 @@ private struct UsageTile: View {
             layout {
                 ForEach(Array(content.windows.enumerated()), id: \.offset) { _, window in
                     block(UsageWidget.current(window, now: now), now: now)
+                }
+            }
+            // The facts and the bars need the height of a tall tile.
+            if size.rows >= 3 {
+                if !content.stats.isEmpty { statsRow(content.stats) }
+                if let series = content.series { bars(series) }
+            }
+        }
+    }
+
+    private func statsRow(_ stats: [UsageWidget.Stat]) -> some View {
+        HStack(alignment: .top, spacing: 12 * unit) {
+            ForEach(Array(stats.enumerated()), id: \.offset) { _, stat in
+                VStack(alignment: .leading, spacing: 2 * unit) {
+                    Text(verbatim: stat.label.uppercased())
+                        .font(.system(size: 15 * unit, weight: .semibold))
+                        .tracking(1 * unit)
+                        .foregroundStyle(WidgetTheme.tertiary)
+                    Text(verbatim: stat.value)
+                        .font(.system(size: 30 * unit, weight: .medium, design: .rounded).monospacedDigit())
+                        .foregroundStyle(WidgetTheme.color(hex: stat.colorHex) ?? WidgetTheme.primary)
+                    Text(verbatim: stat.detail ?? " ")
+                        .font(.system(size: 16 * unit, weight: .medium))
+                        .foregroundStyle(WidgetTheme.secondary)
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .padding(.top, 10 * unit)
+        .overlay(alignment: .top) { WidgetTheme.separator.frame(height: max(1, unit)) }
+    }
+
+    private func bars(_ series: UsageWidget.Series) -> some View {
+        let top = UsageWidget.seriesTop(series)
+        return VStack(alignment: .leading, spacing: 6 * unit) {
+            if !series.label.isEmpty {
+                Text(verbatim: series.label.uppercased())
+                    .font(.system(size: 15 * unit, weight: .semibold))
+                    .tracking(1 * unit)
+                    .foregroundStyle(WidgetTheme.tertiary)
+                    .lineLimit(1)
+            }
+            HStack(alignment: .bottom, spacing: 8 * unit) {
+                ForEach(Array(series.values.enumerated()), id: \.offset) { index, value in
+                    VStack(spacing: 4 * unit) {
+                        GeometryReader { proxy in
+                            let over = series.mark.map { value > $0 } ?? false
+                            let isLast = index == series.values.count - 1
+                            RoundedRectangle(cornerRadius: 4 * unit, style: .continuous)
+                                .fill(over ? WidgetTheme.orange : (isLast ? WidgetTheme.green : WidgetTheme.gray))
+                                .frame(height: max(3 * unit, proxy.size.height * value / top))
+                                .frame(maxHeight: .infinity, alignment: .bottom)
+                        }
+                        if !series.labels.isEmpty {
+                            Text(verbatim: series.labels[index])
+                                .font(.system(size: 14 * unit, weight: .medium))
+                                .foregroundStyle(WidgetTheme.tertiary)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+            }
+            .frame(height: 78 * unit)
+            .overlay(alignment: .top) {
+                // The line of the mark, at its height above the bar area.
+                if let mark = series.mark {
+                    GeometryReader { proxy in
+                        let area = proxy.size.height - (series.labels.isEmpty ? 0 : 22 * unit)
+                        WidgetTheme.secondary
+                            .frame(height: max(1, unit))
+                            .position(x: proxy.size.width / 2, y: area * (1 - mark / top))
+                    }
                 }
             }
         }

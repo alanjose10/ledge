@@ -114,4 +114,53 @@ import EdgeCore
         #expect(UsageWidget.ageText(updatedAt: now.addingTimeInterval(-60), now: now) == nil)
         #expect(UsageWidget.ageText(updatedAt: now.addingTimeInterval(-3600), now: now) == "1h 0m ago")
     }
+
+    // Checks that the facts and the bars come from the value, with bounds on text, count and numbers.
+    @Test func statsAndSeriesFromValue() {
+        let long = String(repeating: "x", count: 200)
+        let value = JSONValue.object([
+            "windows": .array([.object(["label": .string("Weekly"), "used": .number(5)])]),
+            "stats": .array(
+                [
+                    .object(["label": .string("Burn"), "value": .string("0.8%/h"), "detail": .string("On track"),
+                             "color": .string("#30D158")]),
+                    .object(["label": .string(long), "value": .string(long)]),
+                    .object(["label": .string("no value")]),
+                ] + (0..<10).map { .object(["label": .string("s\($0)"), "value": .string("1")]) }),
+            "series": .object([
+                "label": .string("7 days"), "values": .array([.number(1), .number(-2), .string("x"), .number(20)]),
+                "labels": .array([.string("Mon"), .string("Tuesday"), .string("W"), .number(4)]), "mark": .number(14.29),
+            ]),
+        ])
+        let content = UsageWidget.content(from: value)
+        #expect(content?.stats.count == UsageWidget.maxStats)
+        #expect(content?.stats[0] == UsageWidget.Stat(label: "Burn", value: "0.8%/h", detail: "On track", colorHex: "#30D158"))
+        #expect(content?.stats[1].value.count == UsageWidget.maxLabel)
+        #expect(content?.stats[2].label == "s0")
+        #expect(content?.series?.values == [1, 0, 0, 20])
+        #expect(content?.series?.labels == ["Mon", "Tue", "W", ""])
+        #expect(content?.series?.mark == 14.29)
+    }
+
+    // Checks that a value with no facts and no bars still gives the windows, and that bad parts are dropped.
+    @Test func statsAndSeriesAreOptional() {
+        let plain = JSONValue.object(["windows": .array([.object(["label": .string("Weekly"), "used": .number(5)])])])
+        #expect(UsageWidget.content(from: plain)?.stats.isEmpty == true)
+        #expect(UsageWidget.content(from: plain)?.series == nil)
+        #expect(UsageWidget.series(from: .object(["values": .array([])])) == nil)
+        #expect(UsageWidget.series(from: .string("x")) == nil)
+        // Labels of another count than the values are not used, and a mark that is not positive is dropped.
+        let odd = UsageWidget.series(from: .object([
+            "values": .array([.number(1), .number(2)]), "labels": .array([.string("a")]), "mark": .number(-1),
+        ]))
+        #expect(odd?.labels.isEmpty == true)
+        #expect(odd?.mark == nil)
+    }
+
+    // Checks that the top of the bar area leaves room above the mark and never is 0.
+    @Test func seriesTopHasRoomForTheMark() {
+        #expect(UsageWidget.seriesTop(.init(label: "", values: [1, 2], labels: [], mark: 10)) == 12.5)
+        #expect(UsageWidget.seriesTop(.init(label: "", values: [30, 2], labels: [], mark: 10)) == 30)
+        #expect(UsageWidget.seriesTop(.init(label: "", values: [0, 0], labels: [], mark: nil)) > 0)
+    }
 }
