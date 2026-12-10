@@ -249,6 +249,45 @@ private final class Harness {
         #expect(try String(contentsOf: harness.fileURL, encoding: .utf8) == "nope")
     }
 
+    // Checks that a write of another file in the folder, as a state.json save, gives no reload (M6).
+    @Test func otherFileGivesNoReload() async throws {
+        let harness = try Harness()
+        try harness.start()
+        _ = try await harness.nextSnapshot()
+
+        let folder = harness.fileURL.deletingLastPathComponent()
+        try writeAtomic("[]", to: folder.appending(path: "state.json"))
+        try writeInPlace("[1]", to: folder.appending(path: "state.json"))
+
+        // A bounded wait is the only way to prove that no call arrives.
+        let extra = await harness.nextSnapshot(timeout: .milliseconds(300))
+        #expect(extra == nil, "A write of another file gave a reload.")
+    }
+
+    // Checks that a file deleted and then written again with the same text loads again.
+    @Test func restoredFileReloads() async throws {
+        let harness = try Harness()
+        try harness.start()
+        let text = try String(contentsOf: harness.fileURL, encoding: .utf8)
+        _ = try await harness.nextSnapshot()
+
+        try FileManager.default.removeItem(at: harness.fileURL)
+        _ = try await harness.snapshot(where: isUnreadable)
+
+        try writeAtomic(text, to: harness.fileURL)
+        #expect(try await harness.snapshot { $0.error == nil }.layout?.pages.count == 1)
+    }
+
+    // Checks that reloadNow loads also when the file did not change.
+    @Test func reloadNowAlwaysLoads() async throws {
+        let harness = try Harness()
+        try harness.start()
+        _ = try await harness.nextSnapshot()
+
+        harness.store.reloadNow()
+        #expect(try await harness.nextSnapshot().layout?.pages.count == 1)
+    }
+
     // Checks that a burst of saves gives one reload.
     @Test func burstIsDebounced() async throws {
         // A longer debounce makes sure that the 5 writes fall in one window on a busy machine.

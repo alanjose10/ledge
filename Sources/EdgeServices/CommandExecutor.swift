@@ -82,6 +82,8 @@ private final class ProcessRun: Sendable {
         do {
             try process.run()
         } catch {
+            // The handler holds this object, and no exit comes to clear it.
+            process.terminationHandler = nil
             timer.cancel()
             takeContinuation()?.resume(throwing: CannotStart())
             return

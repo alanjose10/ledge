@@ -55,4 +55,31 @@ private func code(_ name: KeyChord.NamedKey) -> CGKeyCode? { KeyCodeMap.keyCode(
         #expect(KeyCodeMap.flags(for: [.opt]) == .maskAlternate)
         #expect(KeyCodeMap.flags(for: [.ctrl]) == .maskControl)
     }
+
+    // Checks that the key events are made with the flags, and none is posted.
+    @Test func keyEventsGetFlags() throws {
+        let events = try SystemKeystrokes.keyEvents(flags: .maskCommand) { isDown in
+            CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: isDown)
+        }
+        #expect(events.count == 2)
+        #expect(events.allSatisfy { $0.flags.contains(.maskCommand) })
+        #expect(events.map { $0.type } == [.keyDown, .keyUp])
+    }
+
+    // Checks that a failed event creation throws a fixed cause before any event is posted.
+    @Test func failedEventThrows() {
+        var asked: [Bool] = []
+        do {
+            _ = try SystemKeystrokes.keyEvents(flags: []) { isDown in
+                asked.append(isDown)
+                return isDown ? CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true) : nil
+            }
+            Issue.record("no error was thrown")
+        } catch let error as any FixedCauseError {
+            #expect(error.cause == "cannot make event")
+        } catch {
+            Issue.record("the error has no fixed cause")
+        }
+        #expect(asked == [true, false])
+    }
 }

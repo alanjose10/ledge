@@ -47,10 +47,32 @@ private func entry(_ name: String, _ value: JSONValue) -> StateEntry {
             ["publish", "a.b", "1", "--ttl", "inf"], ["publish", "a.b", "1", "--ttl", "nan"],
             ["publish", "a.b", "1", "--ttl", "5", "--ttl", "6"], ["publish", "a.b", "1", "--other"],
             ["ping", "x"], ["reload", "x"], ["help", "x"], ["page", "a", "b"], ["state", "list", "a", "b"],
+            ["publish", "a.b", "1", "--ttl", "315360001"], ["publish", "a.b", "1", "--ttl", "1e19"],
+            ["publish", "a.b", "1", "--ttl", "1e300"],
         ]
         for arguments in bad {
             #expect(isUsageError(arguments), "\(arguments)")
         }
+    }
+
+    // Checks that a TTL of 10 years is the largest that edgectl accepts.
+    @Test func ttlBound() {
+        #expect(parsed(["publish", "a.b", "1", "--ttl", "315360000"]) == .publish(topic: "a.b", value: .literal("1"), ttl: 315_360_000))
+    }
+
+    // Checks that edgectl refuses a value too deep for a request before it connects; the request object is one level.
+    @Test func deepValueFinishes() {
+        let nested = { (depth: Int) in Data((String(repeating: "[", count: depth) + String(repeating: "]", count: depth)).utf8) }
+        let tooDeep = CLIOutput(stdout: [], stderr: ["edgectl: the value is too deep"], status: 1)
+        guard case .send(.publish(_, let value, _)) = CLICommand.publish(topic: "a.b", value: .stdin, ttl: nil).step(readStdin: { nested(31) }) else {
+            Issue.record("a value of 31 levels did not give a request")
+            return
+        }
+        #expect(JSONDepth.maximum(of: value) == 31)
+        #expect(CLICommand.publish(topic: "a.b", value: .stdin, ttl: nil).step(readStdin: { nested(32) }) == .finish(tooDeep))
+        #expect(CLICommand.publish(topic: "a.b", value: .stdin, ttl: nil).step(readStdin: { nested(400) }) == .finish(tooDeep))
+        #expect(CLICommand.publish(topic: "a.b", value: .literal(String(decoding: nested(400), as: UTF8.self)), ttl: nil)
+            .step(readStdin: { Data() }) == .finish(tooDeep))
     }
 
     // Checks the value check of publish: any JSON value passes, other text and empty input fail.

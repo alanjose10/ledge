@@ -163,6 +163,27 @@ private func makeTemporaryDirectory() throws -> String {
         #expect(reply == .version(1))
     }
 
+    // Checks that a failure with no id answers the request: the server could not read the request, so it has no id.
+    @Test func failureWithNoIDIsTheAnswer() throws {
+        let server = try TestServer { descriptor in
+            // The first answer has a null id, after a success with no id that is not an answer.
+            guard readLine(descriptor) != nil else { return }
+            writeAll(descriptor, WireCodec.encode(.ok, id: nil))
+            writeAll(descriptor, Data(#"{"error":{"code":"too_large","message":"line too long"},"id":null,"ok":false}"#.utf8 + [0x0A]))
+            // The second answer has no id field.
+            guard readLine(descriptor) != nil else { return }
+            writeAll(descriptor, WireCodec.encode(.failure(ProtocolError(code: .badRequest, message: "too deep")), id: nil))
+            waitForClose(descriptor)
+        }
+        let client = try SocketClient(path: server.path, timeout: 2)
+        let first = try client.request(.ping)
+        let second = try client.request(.ping)
+        client.close()
+        #expect(server.finish())
+        #expect(first == .failure(ProtocolError(code: .tooLarge, message: "line too long")))
+        #expect(second == .failure(ProtocolError(code: .badRequest, message: "too deep")))
+    }
+
     // Checks the read timeout.
     @Test func readTimesOut() throws {
         let server = try TestServer { waitForClose($0) }

@@ -226,6 +226,53 @@ private func topic(_ name: String) -> Topic { Topic(name)! }
         #expect(await store.get(topic("a")) == nil)
     }
 
+    // Checks the TTL bound: 10 years is valid, more is not, and a large TTL never traps.
+    @Test func ttlAboveTenYearsIsInvalid() async throws {
+        let store = makeStore(TestClock(t0))
+        #expect(StateStore.maxTTL == 315_360_000)
+        try await store.publish(topic("a"), .null, ttl: 315_360_000)
+        #expect(await store.get(topic("a"))?.expiresAt == t0.addingTimeInterval(315_360_000))
+        for ttl in [315_360_001, 1e19, 1e300] {
+            await #expect(throws: StateError.invalidTTL, "\(ttl)") {
+                try await store.publish(topic("b"), .null, ttl: ttl)
+            }
+        }
+        #expect(await store.get(topic("b")) == nil)
+    }
+
+    // Checks that an initial expiry further than the TTL bound is clamped to the bound.
+    @Test func initialFarExpiryIsClamped() async throws {
+        let clock = TestClock(t0)
+        let far = [1e19, 1e300].enumerated().map { index, seconds in
+            StateEntry(topic: topic("far\(index)"), value: .null, updatedAt: t0, expiresAt: Date(timeIntervalSince1970: seconds))
+        }
+        let near = StateEntry(topic: topic("near"), value: .null, updatedAt: t0, expiresAt: t0.addingTimeInterval(60))
+        let store = makeStore(clock, initial: far + [near])
+        let bound = t0.addingTimeInterval(StateStore.maxTTL)
+        #expect(await store.get(topic("far0"))?.expiresAt == bound)
+        #expect(await store.get(topic("far1"))?.expiresAt == bound)
+        #expect(await store.get(topic("near")) == near)
+        #expect(await store.expireDue() == t0.addingTimeInterval(60))
+    }
+
+    // Checks the depth limit of a value: 32 levels pass, 33 and 400 are too large.
+    @Test func valueDepthLimit() async throws {
+        func nested(_ depth: Int) -> JSONValue {
+            var value = JSONValue.number(1)
+            for _ in 0..<depth { value = .array([value]) }
+            return value
+        }
+        let store = makeStore(TestClock(t0))
+        try await store.publish(topic("a"), nested(32))
+        #expect(await store.get(topic("a"))?.value == nested(32))
+        for depth in [33, 400] {
+            await #expect(throws: StateError.tooLarge, "\(depth)") {
+                try await store.publish(topic("b"), nested(depth))
+            }
+        }
+        #expect(await store.get(topic("b")) == nil)
+    }
+
     // Checks that a new subscriber to all topics gets each current entry when many topics exist.
     @Test func subscriberGetsManyCurrentEntries() async throws {
         let store = makeStore(TestClock(t0))

@@ -217,6 +217,60 @@ private final class Folder {
         await service.stop()
     }
 
+    // Checks that a file with a far expiry loads with no trap, and the expiry task runs with it.
+    @Test func farExpiryInFileLoads() async throws {
+        let folder = try Folder()
+        let text = #"[{"topic":"a.x","value":1,"updatedAt":1700000000,"expiresAt":1e300},"#
+            + #"{"topic":"a.y","value":2,"updatedAt":1700000000,"expiresAt":1e19}]"#
+        try Data(text.utf8).write(to: folder.stateFile)
+        let service = folder.makeService()
+        await service.start()
+        try await Task.sleep(for: .milliseconds(100))
+        let bound = Date().addingTimeInterval(StateStore.maxTTL)
+        let entries = await service.store.list(prefix: nil)
+        #expect(entries.map(\.value) == [.number(1), .number(2)])
+        #expect(entries.allSatisfy { $0.expiresAt.map { $0 <= bound } == true })
+        #expect(!folder.exists(folder.badFile))
+        await service.stop()
+    }
+
+    // Checks that one sleep of the expiry task is at most 1 day, and never below 0.
+    @Test func expirySleepIsClamped() {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        #expect(StateService.expirySleep(until: Date(timeIntervalSince1970: 1e300), now: now) == .seconds(86_400))
+        #expect(StateService.expirySleep(until: now.addingTimeInterval(StateStore.maxTTL), now: now) == .seconds(86_400))
+        #expect(StateService.expirySleep(until: now.addingTimeInterval(2.5), now: now) == .seconds(2.5))
+        #expect(StateService.expirySleep(until: now.addingTimeInterval(-5), now: now) == .zero)
+    }
+
+    // Checks the depth limit of the file: a value of 32 levels round-trips, 33 and 400 make the file bad.
+    @Test func fileDepthLimit() async throws {
+        func nested(_ depth: Int) -> String {
+            String(repeating: "[", count: depth) + "1" + String(repeating: "]", count: depth)
+        }
+        func fileText(_ depth: Int) -> String {
+            #"[{"topic":"a.x","updatedAt":1700000000,"value":"# + nested(depth) + "}]"
+        }
+        // A value of 32 levels, the store limit, is saved and loaded again.
+        let folder = try Folder()
+        let first = folder.makeService()
+        await first.start()
+        let deep = try EdgeJSON.decoder().decode(JSONValue.self, from: Data(nested(32).utf8))
+        try await first.store.publish(topic("a.x"), deep)
+        await first.stop()
+        let second = folder.makeService()
+        #expect(await second.store.get(topic("a.x"))?.value == deep)
+        #expect(!folder.exists(folder.badFile))
+
+        // A value of 33 or 400 levels sets the file aside, with no crash.
+        for depth in [33, 400] {
+            try Data(fileText(depth).utf8).write(to: folder.stateFile)
+            let service = folder.makeService()
+            #expect(await service.store.list(prefix: nil).isEmpty, "\(depth)")
+            #expect(try String(contentsOf: folder.badFile, encoding: .utf8) == fileText(depth))
+        }
+    }
+
     // Checks that a second start does nothing and the service still saves.
     @Test func secondStartDoesNothing() async throws {
         let folder = try Folder()

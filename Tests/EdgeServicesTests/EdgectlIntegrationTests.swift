@@ -233,6 +233,21 @@ private final class Fixture {
         #expect(usage.stderr.contains("edgectl state watch <pattern>"))
     }
 
+    // Checks a publish line above 1 MiB (spec §13).
+    @Test func oversizePublishGivesTooLarge() throws {
+        let fixture = try Fixture()
+        defer { fixture.stop() }
+
+        // The value is 1.1 MB of JSON text from stdin, so its request line is above the limit.
+        let value = "\"" + String(repeating: "x", count: 1_100_000) + "\""
+        let publish = try fixture.run(["publish", "big.value", "-"], stdin: value)
+        #expect(publish.status == 1)
+        #expect(publish.stderr.hasPrefix("edgectl: too_large"))
+
+        // The server still runs.
+        #expect(try fixture.run(["ping"]).stdout == "ok\n")
+    }
+
     // Checks the exit code when no server runs.
     @Test func noServerExitsWithTwo() throws {
         let folder = try makeTemporaryDirectory()

@@ -68,8 +68,8 @@ public enum CLICommand: Sendable, Equatable {
             if argument == "--ttl" {
                 guard ttl == nil else { return failure("--ttl is given more than once") }
                 guard index + 1 < arguments.count else { return failure("--ttl needs a number of seconds") }
-                guard let seconds = Double(arguments[index + 1]), seconds.isFinite, seconds > 0 else {
-                    return failure("--ttl needs a number of seconds above 0")
+                guard let seconds = Double(arguments[index + 1]), seconds > 0, seconds <= StateStore.maxTTL else {
+                    return failure("--ttl needs a number of seconds above 0 and at most 315360000")
                 }
                 ttl = seconds
                 index += 2
@@ -182,6 +182,8 @@ extension CLICommand {
             case .literal(let text): data = Data(text.utf8)
             case .stdin: data = readStdin()
             }
+            // Before the parse, which recurses once for each level. The request object adds one level.
+            guard JSONDepth.maximum(in: data) < JSONDepth.limit else { return .finish(.failure("the value is too deep")) }
             guard let value = CLICommand.jsonValue(from: data) else { return .finish(.failure("the value is not JSON")) }
             return .send(.publish(topic: topic, value: value, ttl: ttl))
         case .stateGet(let topic):

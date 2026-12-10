@@ -20,7 +20,7 @@ public final class ActionRunner: Sendable {
     }
 
     public func run(_ action: Action, origin: ActionOrigin) async -> Result<Void, ActionError> {
-        let kind = action.kind
+        let kind = Self.logKind(of: action)
         // Log the kind and the cause only. Fields can hold paths and URLs.
         switch await execute(action, origin: origin) {
         case .success:
@@ -30,6 +30,12 @@ public final class ActionRunner: Sendable {
             EdgeLog.action.error("action failed kind=\(kind, privacy: .public) cause=\(failure.cause, privacy: .public)")
             return .failure(failure.error)
         }
+    }
+
+    /// The text of an unknown kind comes from the layout or a socket client, so the log gets a fixed word for it.
+    static func logKind(of action: Action) -> String {
+        if case .unsupported = action { return "unsupported" }
+        return action.kind
     }
 
     public func dispatcher(origin: ActionOrigin) -> any ActionDispatching {

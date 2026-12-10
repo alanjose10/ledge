@@ -112,6 +112,8 @@ edgectl help                                         # prints the usage
 
 The value is JSON. A bare word is not JSON, so put a string in double quotes: `'"hello"'`.
 `state list` prints one line for each topic: the topic name, a tab, and the value.
+A reply is at most 1 MiB. If the list is larger, `state list` fails with `too_large`. Give a prefix to list fewer topics.
+A request is also at most 1 MiB. A larger publish fails with `too_large`.
 `state watch` prints `set`, the topic and the value, or `removed` and the topic, with tabs between them.
 The pattern of `state watch` is one topic, a prefix that ends with `.*`, or `*` for all topics.
 
@@ -132,11 +134,13 @@ The app keeps a store of topics. Each topic has a JSON value. Widgets show the v
 - A topic name has segments of `a-z`, `0-9`, `_` and `-`, with a dot between them, for example `build.status`.
 - A topic name has at most 128 characters.
 - A value is at most 262,144 bytes as JSON text.
+- A value has at most 32 levels of arrays and objects. A request also has at most 32 levels, and its outer object is one of them. Thus a value from `edgectl` has at most 31 levels.
 - The store holds at most 1000 topics.
 - A value with a TTL (`--ttl <seconds>`) expires after that time. A new publish replaces the value and the TTL.
+- A TTL is at most 315,360,000 s (10 years). If `state.json` has an expiry that is later, the app changes it to 10 years from the start.
 - The `core.` namespace is reserved for the app. `edgectl` cannot write or delete a `core.` topic. It gets the error `reserved_topic`.
 - The app saves the store in `state.json` in the config folder. The file has mode `0600`. The app writes it at most 1 s after a change, and when it quits.
-- At start, the app loads `state.json` and drops the expired values. If the file is not valid, the app renames it to `state.json.bad` and starts with an empty store.
+- At start, the app loads `state.json` and drops the expired values. If the file is not valid, the app renames it to `state.json.bad` and starts with an empty store. A file with more than 34 levels (the list, the entry and 32 levels of value) is not valid.
 
 ## Topic widgets
 
@@ -213,6 +217,8 @@ When an action fails, the button flashes red. The log gets the cause.
 
 - The app has no network port. `edgectl` talks to the app through a Unix socket, `edge.sock`, in the config folder.
 - The socket has mode `0600`, and the config folder has mode `0700`. Only your user can connect.
+- If the config folder is a symlink or is not a folder, the app does not use it. The app then runs with no socket and no `state.json`, and the menu bar item shows the error.
+- The socket accepts at most 64 connections at the same time. The app closes a new connection above that number at once.
 - The socket can run only the `page` action. It refuses all other kinds with the error `forbidden`.
 - `shell` and `keystroke` actions come only from `layout.json`. A process that can write `layout.json` can already run code as your user.
 - The `core.` namespace is reserved for the app. The socket cannot write it.

@@ -249,4 +249,11 @@ private let example = URL(string: "https://example.com")!
         #expect(keys.posted.isEmpty)
         #expect(commands.calls.isEmpty)
     }
+
+    // Checks that the log names an unknown kind with a fixed word: its text comes from the layout or a client.
+    @Test func logKindIsFixedForUnsupported() {
+        #expect(ActionRunner.logKind(of: .unsupported(kind: "secret-/Users/x")) == "unsupported")
+        #expect(ActionRunner.logKind(of: .page(.next)) == "page")
+        #expect(ActionRunner.logKind(of: .shell(command: "x", cwd: nil)) == "shell")
+    }
 }

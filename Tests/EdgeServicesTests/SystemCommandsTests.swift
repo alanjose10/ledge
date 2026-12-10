@@ -53,6 +53,15 @@ private func processRuns(matching pattern: String) async throws -> Bool {
         #expect(try await processRuns(matching: "sleep 30.4173") == false)
     }
 
+    // Checks a process that ignores SIGTERM: the SIGKILL after the grace time stops it.
+    @Test func ignoredTermGetsKill() async throws {
+        let start = ContinuousClock.now
+        let cause = await thrownCause("/bin/sh", ["-c", "trap \"\" TERM; exec /bin/sleep 30.6827"], timeout: .milliseconds(200))
+        #expect(cause == "timed out")
+        #expect(start.duration(to: .now) < .seconds(5))
+        #expect(try await processRuns(matching: "sleep 30.6827") == false)
+    }
+
     // Checks that a cancelled caller stops the process.
     @Test func cancelStopsProcess() async throws {
         let start = ContinuousClock.now

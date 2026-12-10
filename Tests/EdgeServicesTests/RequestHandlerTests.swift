@@ -53,6 +53,19 @@ private func action(_ text: String) throws -> JSONValue {
         #expect(failureCode(await handler.handle(.publish(topic: "a.b", value: .null, ttl: 0))) == .badRequest)
     }
 
+    // Checks that a TTL above 10 years and a value above 32 levels map to protocol errors.
+    @Test func ttlAndDepthLimitsMap() async {
+        let handler = makeHandler()
+        for ttl in [315_360_001, 1e19, 1e300] {
+            #expect(await handler.handle(.publish(topic: "a.b", value: .null, ttl: ttl))
+                == .failure(ProtocolError(code: .badRequest, message: "bad ttl")), "\(ttl)")
+        }
+        #expect(await handler.handle(.publish(topic: "a.b", value: .null, ttl: StateStore.maxTTL)) == .ok)
+        var deep = JSONValue.null
+        for _ in 0..<400 { deep = .array([deep]) }
+        #expect(failureCode(await handler.handle(.publish(topic: "a.c", value: deep, ttl: nil))) == .tooLarge)
+    }
+
     // Checks that a delete of an absent topic is not_found.
     @Test func deleteAbsentIsNotFound() async {
         let handler = makeHandler()

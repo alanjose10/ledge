@@ -90,9 +90,23 @@ public final class SocketClient: @unchecked Sendable {
         let id = nextID
         nextID += 1
         let wanted = JSONValue.number(Double(id))
-        try send(request, id: wanted)
+        do {
+            try send(request, id: wanted)
+        } catch SocketClientError.closed {
+            // The server can refuse a line before it has read all of it: it replies, then closes.
+            if let answer = try? reply(to: wanted) { return answer }
+            throw SocketClientError.closed
+        }
+        return try reply(to: wanted)
+    }
+
+    /// A failure with no id also answers: the server could not read the request, so it does not know the id.
+    /// One request runs at a time, so that failure is for this request.
+    private func reply(to wanted: JSONValue) throws -> Reply {
         while true {
-            if case .reply(let replyID, let reply) = try readMessage(), replyID == wanted { return reply }
+            guard case .reply(let replyID, let reply) = try readMessage() else { continue }
+            if replyID == wanted { return reply }
+            if case .failure = reply, replyID == nil || replyID == .null { return reply }
         }
     }
 

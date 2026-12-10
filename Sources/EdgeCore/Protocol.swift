@@ -114,6 +114,10 @@ public enum WireCodec {
     }
 
     public static func decodeRequest(_ line: Data) -> Result<RequestEnvelope, ProtocolError> {
+        // Before the decode: the decoder recurses once for each level, and a deep line overflows the stack.
+        guard JSONDepth.maximum(in: line) <= JSONDepth.limit else {
+            return .failure(ProtocolError(code: .badRequest, message: "too deep"))
+        }
         guard let root = try? EdgeJSON.decoder().decode(JSONValue.self, from: line), case .object(let object) = root else {
             return .failure(ProtocolError(code: .badRequest, message: "not a JSON object"))
         }

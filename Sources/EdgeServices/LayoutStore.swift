@@ -29,6 +29,16 @@ public final class LayoutStore: @unchecked Sendable {
     private var fileSource: (any DispatchSourceFileSystemObject)?
     private var timer: (any DispatchSourceTimer)?
     private var lastGood: ValidatedLayout?
+    /// The file as the last load saw it. Nil before the first load.
+    private var loadedStamp: FileStamp?
+
+    /// The folder also holds `state.json` and `edge.sock`, and their changes wake the folder watch.
+    /// A stamp that did not change means that the load can be skipped.
+    /// The times are in nanoseconds. The change time also catches a chmod, which leaves the other fields.
+    private enum FileStamp: Equatable {
+        case absent
+        case present(inode: UInt64, size: Int64, modified: Int, changed: Int)
+    }
 
     public init(directory: URL, debounce: Duration = .milliseconds(200),
                 sizeRule: @escaping @Sendable (String) -> SizeRule?) {
@@ -49,7 +59,7 @@ public final class LayoutStore: @unchecked Sendable {
             self.onChange = onChange
 
             let timer = DispatchSource.makeTimerSource(queue: queue)
-            timer.setEventHandler { [weak self] in self?.load() }
+            timer.setEventHandler { [weak self] in self?.loadIfChanged() }
             timer.schedule(deadline: .distantFuture)
             timer.resume()
             self.timer = timer
@@ -134,8 +144,15 @@ public final class LayoutStore: @unchecked Sendable {
 
     // MARK: - Loading
 
+    private func loadIfChanged() {
+        guard currentStamp() != loadedStamp else { return }
+        load()
+    }
+
+    /// The stamp is read before the file, so a change during the read gives a new stamp and one more load.
     private func load() {
         guard let onChange else { return }
+        loadedStamp = currentStamp()
         let snapshot: LayoutSnapshot
         switch read() {
         case .success(let layout):
@@ -150,6 +167,14 @@ public final class LayoutStore: @unchecked Sendable {
         DispatchQueue.main.async {
             MainActor.assumeIsolated { onChange(snapshot) }
         }
+    }
+
+    private func currentStamp() -> FileStamp {
+        var info = stat()
+        guard stat(fileURL.path(percentEncoded: false), &info) == 0 else { return .absent }
+        func nanoseconds(_ time: timespec) -> Int { time.tv_sec * 1_000_000_000 + time.tv_nsec }
+        return .present(inode: info.st_ino, size: info.st_size,
+                        modified: nanoseconds(info.st_mtimespec), changed: nanoseconds(info.st_ctimespec))
     }
 
     private func read() -> Result<ValidatedLayout, LayoutFileError> {

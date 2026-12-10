@@ -128,12 +128,17 @@ public final class StateService: Sendable {
         Task { [store] in
             while !Task.isCancelled, let next = await store.expireDue() {
                 do {
-                    try await Task.sleep(for: .seconds(max(0, next.timeIntervalSinceNow)), tolerance: .milliseconds(10))
+                    try await Task.sleep(for: Self.expirySleep(until: next, now: Date()), tolerance: .milliseconds(10))
                 } catch {
                     return
                 }
             }
         }
+    }
+
+    /// At most 1 day, so a far date never overflows the duration. The loop then checks again.
+    static func expirySleep(until next: Date, now: Date) -> Duration {
+        .seconds(min(max(0, next.timeIntervalSince(now)), 86_400))
     }
 
     // MARK: - Load
@@ -146,6 +151,11 @@ public final class StateService: Sendable {
             return []
         } catch {
             setAside(fileURL, as: badFileURL, cause: "the file is unreadable (\(code(of: error)))")
+            return []
+        }
+        // Before the decode, which recurses once for each level. The array and the entry object add two levels.
+        guard JSONDepth.maximum(in: data) <= JSONDepth.limit + 2 else {
+            setAside(fileURL, as: badFileURL, cause: "the file nests too deep")
             return []
         }
         do {

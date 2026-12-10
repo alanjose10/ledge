@@ -254,6 +254,99 @@ private func json(_ text: String) throws -> JSONValue {
         #expect(try publisher.request(.ping) == .version(1))
     }
 
+    // Checks a reply above the line limit (I1).
+    @Test func oversizeReplyGivesTooLarge() throws {
+        let folder = try makeTemporaryDirectory()
+        defer { removeFolder(folder) }
+        let path = folder + "/edge.sock"
+        let server = makeServer(path)
+        defer { server.stop() }
+        try server.start()
+
+        // 5 topics of 250 KB each: one entry fits a line, all 5 do not.
+        let client = try SocketClient(path: path, timeout: 2)
+        let value = JSONValue.string(String(repeating: "v", count: 250_000))
+        for index in 0..<5 {
+            #expect(try client.request(.publish(topic: "big.t\(index)", value: value, ttl: nil)) == .ok)
+        }
+
+        // A list with no prefix gets too_large with a fixed message.
+        #expect(try client.request(.list(prefix: nil))
+            == .failure(ProtocolError(code: .tooLarge, message: "reply too large; use a prefix")))
+
+        // A list with a prefix that matches one topic gets that entry, on the same connection.
+        guard case .entries(let entries) = try client.request(.list(prefix: "big.t3")) else {
+            Issue.record("list with a prefix did not give entries")
+            return
+        }
+        #expect(entries.map(\.topic.name) == ["big.t3"])
+        #expect(entries.first?.value == value)
+        #expect(try client.request(.ping) == .version(1))
+    }
+
+    // Checks the connection limit (M2).
+    @Test func connectionLimit() throws {
+        let folder = try makeTemporaryDirectory()
+        defer { removeFolder(folder) }
+        let path = folder + "/edge.sock"
+        let server = makeServer(path)
+        defer { server.stop() }
+        try server.start()
+        #expect(SocketServer.maxConnections == 64)
+
+        // 64 idle connections are open; each one gets a ping reply, so the server holds all 64.
+        var open: [RawSocket] = []
+        for index in 0..<64 {
+            let raw = try RawSocket(path: path)
+            #expect(raw.send(WireCodec.encode(.ping, id: .number(Double(index)))))
+            #expect(raw.readMessage() == .reply(id: .number(Double(index)), .version(1)))
+            open.append(raw)
+        }
+
+        // The server closes the 65th connection at once.
+        let extra = try RawSocket(path: path)
+        #expect(extra.readLine() == .closed)
+
+        // After one of the 64 closes, a new client gets a ping reply.
+        open.removeFirst().close()
+        let deadline = Date().addingTimeInterval(2)
+        var reply: Reply?
+        while reply == nil, Date() < deadline {
+            reply = try? SocketClient(path: path, timeout: 1).request(.ping)
+            if reply == nil { usleep(20_000) }
+        }
+        #expect(reply == .version(1))
+        #expect(open.count == 63)
+    }
+
+    // Checks that stop does not wait for a write that a stalled subscriber blocks (T5).
+    @Test func stopWithStalledSubscriberIsFast() throws {
+        let folder = try makeTemporaryDirectory()
+        defer { removeFolder(folder) }
+        let path = folder + "/edge.sock"
+        let server = makeServer(path)
+        defer { server.stop() }
+        try server.start()
+
+        // Client A subscribes to all topics and then never reads.
+        let stalled = try RawSocket(path: path)
+        #expect(stalled.send(WireCodec.encode(.subscribe(pattern: "*"), id: .number(1))))
+        #expect(stalled.readMessage() == .reply(id: .number(1), .ok))
+
+        // Client B publishes 2 MB, far more than the socket buffers hold, so a write to A blocks.
+        let publisher = try SocketClient(path: path, timeout: 2)
+        let value = JSONValue.string(String(repeating: "v", count: 100_000))
+        for index in 0..<20 {
+            #expect(try publisher.request(.publish(topic: "stall.t\(index)", value: value, ttl: nil)) == .ok)
+        }
+        Thread.sleep(forTimeInterval: 0.2)
+
+        // Stop returns in less than 2 s, below the 5 s write timeout.
+        let start = Date()
+        server.stop()
+        #expect(Date().timeIntervalSince(start) < 2)
+    }
+
     // Checks stop.
     @Test func stopRemovesSocketFile() throws {
         let folder = try makeTemporaryDirectory()

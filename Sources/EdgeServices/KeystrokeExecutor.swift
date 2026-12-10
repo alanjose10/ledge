@@ -23,17 +23,23 @@ public struct SystemKeystrokes: KeystrokePosting {
             throw AccessibilityNotGranted()
         }
         guard let code = KeyCodeMap.keyCode(for: chord.key) else { throw NoKeyCode() }
-        Self.postKey(code, flags: KeyCodeMap.flags(for: chord.modifiers))
+        try Self.postKey(code, flags: KeyCodeMap.flags(for: chord.modifiers))
+    }
+
+    /// Makes the key down and the key up events. If one fails, it throws before the caller posts any.
+    static func keyEvents(flags: CGEventFlags, make: (_ isDown: Bool) -> CGEvent?) throws -> [CGEvent] {
+        try [true, false].map { isDown in
+            guard let event = make(isDown) else { throw CannotMakeEvent() }
+            event.flags = flags
+            return event
+        }
     }
 
     // CGEvent is not Sendable, so create and post the events in one synchronous function.
-    private static func postKey(_ code: CGKeyCode, flags: CGEventFlags) {
+    private static func postKey(_ code: CGKeyCode, flags: CGEventFlags) throws {
         let source = CGEventSource(stateID: .combinedSessionState)
-        for isDown in [true, false] {
-            guard let event = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: isDown) else { continue }
-            event.flags = flags
-            event.post(tap: .cgSessionEventTap)
-        }
+        let events = try keyEvents(flags: flags) { CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: $0) }
+        for event in events { event.post(tap: .cgSessionEventTap) }
     }
 }
 
@@ -129,4 +135,8 @@ struct AccessibilityNotGranted: FixedCauseError {
 
 struct NoKeyCode: FixedCauseError {
     var cause: String { "no key code" }
+}
+
+struct CannotMakeEvent: FixedCauseError {
+    var cause: String { "cannot make event" }
 }

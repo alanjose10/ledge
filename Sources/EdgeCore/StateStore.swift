@@ -86,6 +86,8 @@ public enum StateError: Error, Sendable, Equatable {
 public actor StateStore {
     public static let maxValueBytes = 262_144
     public static let maxTopics = 1000
+    /// 10 years. A larger TTL can overflow a date or a sleep duration.
+    public static let maxTTL: TimeInterval = 315_360_000
 
     private struct Subscriber {
         let pattern: TopicPattern
@@ -97,17 +99,24 @@ public actor StateStore {
     private var subscribers: [UUID: Subscriber] = [:]
     public private(set) var revision = 0
 
+    /// An `expiresAt` further than `maxTTL` from now is clamped to now plus `maxTTL`.
     public init(now: @escaping @Sendable () -> Date = { Date() }, initial: [StateEntry] = []) {
         self.now = now
         let current = now()
-        for entry in initial where !Self.isDue(entry, at: current) {
+        let latest = current.addingTimeInterval(Self.maxTTL)
+        for var entry in initial where !Self.isDue(entry, at: current) {
+            if let expiresAt = entry.expiresAt, expiresAt > latest { entry.expiresAt = latest }
             entries[entry.topic] = entry
         }
     }
 
+    /// A TTL is above 0 and at most `maxTTL`. A value deeper than `JSONDepth.limit` is too large.
     public func publish(_ topic: Topic, _ value: JSONValue, ttl: TimeInterval? = nil) throws {
         expireDue()
-        if let ttl, !(ttl > 0 && ttl.isFinite) { throw StateError.invalidTTL }
+        // The comparisons are false for NaN, and infinity is above `maxTTL`.
+        if let ttl, !(ttl > 0 && ttl <= Self.maxTTL) { throw StateError.invalidTTL }
+        // Before the encode: the encoder recurses once for each level.
+        guard JSONDepth.maximum(of: value) <= JSONDepth.limit else { throw StateError.tooLarge }
         guard try EdgeJSON.encoder().encode(value).count <= Self.maxValueBytes else { throw StateError.tooLarge }
         if entries[topic] == nil, entries.count >= Self.maxTopics { throw StateError.tooManyTopics }
         let current = now()

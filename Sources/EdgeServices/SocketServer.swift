@@ -13,6 +13,8 @@ public final class SocketServer: @unchecked Sendable {
 
     // sockaddr_un.sun_path holds 104 bytes on macOS, and the last byte is the terminator.
     private static let maxPathBytes = 103
+    /// A new connection above this count closes at once, so clients cannot use up the descriptors.
+    public static let maxConnections = 64
 
     private struct Listener {
         let source: any DispatchSourceRead
@@ -26,6 +28,8 @@ public final class SocketServer: @unchecked Sendable {
     /// Set only while this instance runs, so only the instance that bound the path removes it.
     private var listener: Listener?
     private let connections = Mutex([ObjectIdentifier: Connection]())
+    /// Used only on the accept queue.
+    private var lastRefusalLog: ContinuousClock.Instant?
 
     public init(path: String, handler: any RequestHandling) {
         self.path = path
@@ -117,6 +121,11 @@ public final class SocketServer: @unchecked Sendable {
                     return
                 }
             }
+            if connections.withLock({ $0.count }) >= Self.maxConnections {
+                close(descriptor)
+                logRefusal()
+                continue
+            }
             if let code = Self.configure(descriptor) {
                 EdgeLog.socket.error("Cannot set up a connection: errno \(code, privacy: .public)")
                 close(descriptor)
@@ -128,6 +137,14 @@ public final class SocketServer: @unchecked Sendable {
             connections.withLock { $0[ObjectIdentifier(connection)] = connection }
             connection.start()
         }
+    }
+
+    /// At most one line each second, so a client that connects in a loop cannot flood the log.
+    private func logRefusal() {
+        let now = ContinuousClock.now
+        if let last = lastRefusalLog, now - last < .seconds(1) { return }
+        lastRefusalLog = now
+        EdgeLog.socket.error("Refused a connection: too many connections")
     }
 
     /// Returns the errno of the first step that fails.
@@ -286,24 +303,24 @@ private final class Connection: @unchecked Sendable {
             for await item in inbound {
                 switch item {
                 case .overflow:
-                    send(WireCodec.encode(.failure(ProtocolError(code: .tooLarge, message: "line too long")), id: nil))
+                    sendReply(.failure(ProtocolError(code: .tooLarge, message: "line too long")), id: nil)
                 case .line(let line):
                     switch WireCodec.decodeRequest(line) {
                     case .failure(let error):
-                        send(WireCodec.encode(.failure(error), id: nil))
+                        sendReply(.failure(error), id: nil)
                     case .success(let envelope):
                         guard case .subscribe(let pattern) = envelope.request else {
-                            send(WireCodec.encode(await handler.handle(envelope.request), id: envelope.id))
+                            sendReply(await handler.handle(envelope.request), id: envelope.id)
                             continue
                         }
                         switch await handler.subscribe(pattern: pattern) {
                         case .failure(let error):
-                            send(WireCodec.encode(.failure(error), id: envelope.id))
+                            sendReply(.failure(error), id: envelope.id)
                         case .success(let changes):
                             // The reply is queued before the task exists, so it precedes every event.
-                            send(WireCodec.encode(.ok, id: envelope.id))
+                            sendReply(.ok, id: envelope.id)
                             group.addTask {
-                                for await change in changes { self.send(WireCodec.encode(change)) }
+                                for await change in changes { self.sendEvent(change) }
                             }
                         }
                     }
@@ -313,6 +330,26 @@ private final class Connection: @unchecked Sendable {
             writeQueue.async { self.shutDown() }
             group.cancelAll()
         }
+    }
+
+    /// A reply above the line limit, as a `list` of many large values, becomes `too_large`: the client cannot read it.
+    private func sendReply(_ reply: Reply, id: JSONValue?) {
+        let line = WireCodec.encode(reply, id: id)
+        guard line.count > EdgeProtocol.maxLineBytes else {
+            send(line)
+            return
+        }
+        send(WireCodec.encode(.failure(ProtocolError(code: .tooLarge, message: "reply too large; use a prefix")), id: id))
+    }
+
+    /// One entry is at most 256 KB, so an event is below the line limit; a line above it is skipped all the same.
+    private func sendEvent(_ change: StateChange) {
+        let line = WireCodec.encode(change)
+        guard line.count > EdgeProtocol.maxLineBytes else {
+            send(line)
+            return
+        }
+        EdgeLog.socket.debug("Skipped an event: line too long")
     }
 
     // MARK: Writer (write queue)

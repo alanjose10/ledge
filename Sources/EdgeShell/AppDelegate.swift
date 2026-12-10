@@ -31,35 +31,44 @@ import EdgeWidgets
         let directory = LayoutStore.defaultDirectory
         let layoutStore = LayoutStore(directory: directory) { sizeRules[$0] }
         // The state service loads its file in `init`, so the folder must exist before it.
+        // A folder that is a symlink or not a folder could put the state file and the socket elsewhere,
+        // so then the app runs with a store in memory only and no socket. The layout store shows the error.
+        var folderReady = true
         do {
             try ConfigFolder.prepare(directory)
         } catch {
             EdgeLog.state.error("Cannot make the config folder: \(Self.code(of: error), privacy: .public)")
+            folderReady = false
         }
 
-        let stateService = StateService(directory: directory)
+        let stateService = folderReady ? StateService(directory: directory) : nil
+        let store = stateService?.store ?? StateStore()
         let runner = ActionRunner(
             workspace: SystemWorkspace(), keys: SystemKeystrokes(), commands: SystemCommands(), pages: { model })
-        let handler = EdgeRequestHandler(store: stateService.store, runner: runner) { layoutStore.reloadNow() }
+        let handler = EdgeRequestHandler(store: store, runner: runner) { layoutStore.reloadNow() }
 
-        let socketServer = SocketServer(path: EdgePaths.socketPath, handler: handler)
-        var socketAvailable = true
-        do {
-            try socketServer.start()
-            self.socketServer = socketServer
-        } catch SocketServer.StartError.alreadyRunning {
-            EdgeLog.socket.info("Another instance runs. This instance quits.")
-            isSecondInstance = true
-            NSApp.terminate(nil)
-            return
-        } catch {
-            EdgeLog.socket.error("The app runs with no socket: \(String(describing: error), privacy: .public)")
-            socketAvailable = false
+        var socketAvailable = false
+        if folderReady {
+            let socketServer = SocketServer(path: EdgePaths.socketPath, handler: handler)
+            do {
+                try socketServer.start()
+                self.socketServer = socketServer
+                socketAvailable = true
+            } catch SocketServer.StartError.alreadyRunning {
+                EdgeLog.socket.info("Another instance runs. This instance quits.")
+                isSecondInstance = true
+                NSApp.terminate(nil)
+                return
+            } catch {
+                EdgeLog.socket.error("The app runs with no socket: \(String(describing: error), privacy: .public)")
+            }
+        } else {
+            EdgeLog.socket.error("The app runs with no socket and no state file: the config folder is not usable")
         }
         self.stateService = stateService
         self.layoutStore = layoutStore
 
-        Task { await stateService.start() }
+        if let stateService { Task { await stateService.start() } }
         var layoutStarted = false
         do {
             // The store calls back on a later turn of the main queue, after the menu bar item exists.
@@ -74,8 +83,8 @@ import EdgeWidgets
         }
 
         let actions = runner.dispatcher(origin: .layout)
-        let panelGrid = GridView(model: model, registry: registry, actions: actions, state: stateService.store)
-        let simulatorGrid = GridView(model: model, registry: registry, actions: actions, state: stateService.store)
+        let panelGrid = GridView(model: model, registry: registry, actions: actions, state: store)
+        let simulatorGrid = GridView(model: model, registry: registry, actions: actions, state: store)
 
         let panel = DashboardPanel(content: panelGrid)
         let displayManager = DisplayManager(panel: panel, defaults: defaults)
