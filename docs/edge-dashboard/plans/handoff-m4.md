@@ -36,6 +36,7 @@ All facts of `handoff-m3.md` still hold. These are new.
 - **Manual checks.** The list is in `m3-deviations.md`. The owner did the now-playing checks on 2026-12-10, and they pass. The hooks, the row tap, the web widget details and start at login are open.
 - **Hardware.** The spike of §11.2 comes first. Its answers go into the decision log.
 - **A stable code signature identity exists**: `Edge Dashboard Signing`, self-signed, in the owner's keychain. Build with `CODESIGN_IDENTITY="Edge Dashboard Signing" make app`. It keeps the Accessibility permission (media keys, `keystroke`) and the Automation permission for Chrome over a build. An ad-hoc build loses them.
+- **Check each change in an isolated instance.** Run `EDGE_DASHBOARD_HOME=$(mktemp -d)/home .build/debug/EdgeShell` in the background, use `edgectl` with the same variable (`ping`, `layout problems`, `publish`, `state get`), and stop it by its process id. It shows no window and cannot act on the owner's session. The README section "Run an isolated instance" has the details. The SwiftPM binary name is `EdgeShell`, not `EdgeDashboard`.
 - **`open` does not start a second copy.** When an old instance is in operation, `open build/EdgeDashboard.app` only brings that one forward. Quit the old instance before a check of a new build.
 
 ## Items left from the reviews
