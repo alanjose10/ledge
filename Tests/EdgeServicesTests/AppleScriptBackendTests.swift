@@ -190,6 +190,10 @@ private func cause(_ body: () async throws -> Void) async -> String? {
         #expect(await chrome(video).query()
             == .info(NowPlayingInfo(source: .chrome, title: "Video B")))
 
+        // A YouTube Music tab whose title is only the site name still gives an info.
+        #expect(await chrome(FakeScripts(.text("music.youtube.com\(sep)YouTube Music"))).query()
+            == .info(NowPlayingInfo(source: .chrome, title: "YouTube Music")))
+
         // An empty output or an output that does not parse means that nothing plays.
         #expect(await chrome(FakeScripts(.text(""))).query() == .nothingPlays)
         #expect(await chrome(FakeScripts(.text("evil.com\(sep)T"))).query() == .nothingPlays)
@@ -197,8 +201,12 @@ private func cause(_ body: () async throws -> Void) async -> String? {
 
     // Checks the title rules for each host.
     @Test func titleRules() {
-        #expect(ChromeTab.title(from: "YouTube Music", host: "music.youtube.com") == nil)
-        #expect(ChromeTab.title(from: " - YouTube Music", host: "music.youtube.com") == nil)
+        // YouTube Music shows its own name as the tab title while a song plays, so that name is kept.
+        #expect(ChromeTab.title(from: "YouTube Music", host: "music.youtube.com") == "YouTube Music")
+        #expect(ChromeTab.title(from: " - YouTube Music", host: "music.youtube.com") == "YouTube Music")
+        #expect(ChromeTab.title(from: "", host: "music.youtube.com") == "YouTube Music")
+        #expect(ChromeTab.title(from: "Song - YouTube Music", host: "music.youtube.com") == "Song")
+        #expect(ChromeTab.title(from: "", host: "www.youtube.com") == nil)
         #expect(ChromeTab.title(from: " - YouTube", host: "www.youtube.com") == nil)
         #expect(ChromeTab.title(from: "(12)  - YouTube", host: "www.youtube.com") == nil)
         #expect(ChromeTab.title(from: "(12) Clip - YouTube", host: "www.youtube.com") == "Clip")
@@ -215,7 +223,7 @@ private func cause(_ body: () async throws -> Void) async -> String? {
     @Test func parseIsTotal() {
         let bad = [
             "", "x", sep, "evil.com\(sep)T", "music.youtube.com\(sep)A\(sep)B",
-            "music.youtube.com\(sep)YouTube Music", "www.youtube.com", String(repeating: "y", count: 1_000_000),
+            "www.youtube.com\(sep) - YouTube", "www.youtube.com", String(repeating: "y", count: 1_000_000),
             "music.youtube.com\(sep)" + String(repeating: "z", count: 1_000_000),
         ]
         for output in bad {

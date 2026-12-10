@@ -248,16 +248,16 @@ enum ChromeTab {
         return NowPlayingInfo(source: .chrome, title: title)
     }
 
-    /// The track or video name in a tab title, cut to `NowPlayingInfo.maxText`. nil for an unknown host or an
-    /// empty name.
+    /// The track or video name in a tab title, cut to `NowPlayingInfo.maxText`. For YouTube Music, a title with
+    /// no name gives "YouTube Music". nil for an unknown host or an empty YouTube video name.
     static func title(from tabTitle: String, host: String) -> String? {
         var name: Substring
         switch host {
         case musicHost:
-            // The title of a YouTube Music tab with nothing loaded.
-            guard tabTitle != "YouTube Music" else { return nil }
             name = Substring(tabTitle)
             if name.hasSuffix(" - YouTube Music") { name = name.dropLast(" - YouTube Music".count) }
+            // YouTube Music keeps its own name as the tab title also while a song plays, so that name is an info.
+            if name.isEmpty { name = "YouTube Music" }
         case videoHost:
             name = Substring(tabTitle)
             if name.hasSuffix(" - YouTube") { name = name.dropLast(" - YouTube".count) }

@@ -398,6 +398,54 @@ private func cause(_ body: () async throws -> Void) async -> String? {
         #expect(await store.get(NowPlayingService.topic) == nil)
     }
 
+    // Checks that a failed poll keeps a denied entry for up to 15 s, so the first toggle still asks (round 3).
+    @Test func failedPollKeepsTheDenial() async throws {
+        let store = StateStore()
+        let clock = FakeClock()
+        let t0 = clock.now
+        let backend = FakeBackend(.permissionDenied)
+        let service = NowPlayingService(store: store, backends: [backend], now: { clock.now })
+        await service.refresh()
+
+        backend.result = .failed
+        clock.now = t0 + 5
+        await service.refresh()
+        #expect(try await current(store)?.permission == "denied")
+        // The denial is still known, so a toggle asks for the permission (no poll runs, so no key goes out).
+        #expect(await cause { try await service.send(.toggle) } == "nothing plays")
+        #expect(backend.requests == 1)
+
+        clock.now = t0 + 15
+        await service.refresh()
+        #expect(try await current(store)?.permission == "denied")
+        // The first refresh after the entry is older than 15 s removes the topic.
+        clock.now = t0 + 16
+        await service.refresh()
+        #expect(await store.get(NowPlayingService.topic) == nil)
+    }
+
+    // Checks that a refresh that ends after stop writes nothing, so no stale topic stays (round 3).
+    @Test func refreshAfterStopWritesNothing() async throws {
+        let store = StateStore()
+        let backend = FakeBackend(track("Song"), queryDelay: .milliseconds(150))
+        let service = NowPlayingService(store: store, backends: [backend], interval: .seconds(3600))
+        try await startAndWaitForTopic(service, store)
+        let before = backend.queries
+        let inFlight = Task { await service.refresh() }
+        while backend.queries == before { try await Task.sleep(for: .milliseconds(2)) }
+        await service.stop()
+        #expect(await store.get(NowPlayingService.topic) == nil)
+        await inFlight.value
+        #expect(backend.queries == before + 1)
+        #expect(await store.get(NowPlayingService.topic) == nil)
+        #expect(await store.revision == 2)
+
+        // A new start writes again.
+        try await startAndWaitForTopic(service, store)
+        #expect(try await current(store)?.title == "Song")
+        await service.stop()
+    }
+
     // Checks that a timed-out poll also keeps the earlier info, and that a denied query replaces it at once.
     @Test func timeoutKeepsTheInfoAndDenialDoesNot() async throws {
         let store = StateStore()

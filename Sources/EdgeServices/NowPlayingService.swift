@@ -67,6 +67,10 @@ public actor NowPlayingService: MediaControlling {
     private var denied: Set<MusicSource> = []
     /// The time of the last query of each source, only while that query gave an info.
     private var infoAt: [MusicSource: Date] = [:]
+    /// The time of the last query of each source, only while that query was denied.
+    private var deniedAt: [MusicSource: Date] = [:]
+    /// Set by `stop`, cleared by `start`. A refresh that ends after a stop writes nothing.
+    private var stopped = false
     private var lastChanged: MusicSource?
     private var lastPublished: NowPlayingInfo?
     private var refreshing = false
@@ -93,6 +97,7 @@ public actor NowPlayingService: MediaControlling {
     /// before the first refresh.
     public func start() {
         guard pollTask == nil else { return }
+        stopped = false
         let interval = self.interval
         pollTask = Task { [weak self] in
             await self?.clear()
@@ -112,6 +117,7 @@ public actor NowPlayingService: MediaControlling {
     public func stop() async {
         guard let task = pollTask else { return }
         pollTask = nil
+        stopped = true
         task.cancel()
         await task.value
         await clear()
@@ -121,6 +127,7 @@ public actor NowPlayingService: MediaControlling {
         table = [:]
         denied = []
         infoAt = [:]
+        deniedAt = [:]
         lastChanged = nil
         lastPublished = nil
         await store.delete(Self.topic)
@@ -128,8 +135,9 @@ public actor NowPlayingService: MediaControlling {
 
     /// One query round and one publish or delete. Returns at once while another refresh runs.
     ///
-    /// A failed or timed-out query keeps the earlier info of its source while that info is at most `freshness`
-    /// old, so one bad poll does not turn the controls off. Every other result replaces it at once.
+    /// A failed or timed-out query keeps the earlier info or denied entry of its source while that entry is at
+    /// most `freshness` old, so one bad poll does not turn the controls off. Every other result replaces it at
+    /// once. After `stop`, a refresh writes nothing.
     public func refresh() async {
         guard !refreshing else { return }
         refreshing = true
@@ -147,23 +155,32 @@ public actor NowPlayingService: MediaControlling {
         }
 
         // The synchronous section: no await between the read and the write of the table.
+        // A refresh that a stop overtook (a send's refresh, or one that outlived its time limit) writes nothing.
+        guard !stopped else { return }
         let previous = table
         let time = now()
         var next: [MusicSource: NowPlayingInfo] = [:]
         var nextDenied: Set<MusicSource> = []
         var nextInfoAt: [MusicSource: Date] = [:]
+        var nextDeniedAt: [MusicSource: Date] = [:]
         for (source, result) in results {
             switch result {
             case .notRunning, .nothingPlays:
                 continue
             case .failed:
-                if let info = previous[source], let at = infoAt[source], Self.isFresh(at, now: time) {
-                    next[source] = info
+                guard let entry = previous[source] else { continue }
+                if let at = infoAt[source], Self.isFresh(at, now: time) {
+                    next[source] = entry
                     nextInfoAt[source] = at
+                } else if let at = deniedAt[source], Self.isFresh(at, now: time) {
+                    next[source] = entry
+                    nextDenied.insert(source)
+                    nextDeniedAt[source] = at
                 }
             case .permissionDenied:
                 nextDenied.insert(source)
                 next[source] = NowPlayingInfo(source: source, permission: "denied")
+                nextDeniedAt[source] = time
             case .info(var info):
                 info.source = source
                 if info.position != nil, info.positionAt == nil { info.positionAt = time }
@@ -173,6 +190,7 @@ public actor NowPlayingService: MediaControlling {
         }
         denied = nextDenied
         infoAt = nextInfoAt
+        deniedAt = nextDeniedAt
         let changed = MusicSource.allCases.filter { source in
             guard let info = next[source] else { return false }
             return previous[source].map { !Self.sameExceptPosition($0, info) } ?? true
