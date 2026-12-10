@@ -41,7 +41,7 @@ public enum JSONValue: Sendable, Hashable, Codable {
     }
 
     public func decode<T: Decodable>(_ type: T.Type) throws -> T {
-        try JSONDecoder().decode(type, from: JSONEncoder().encode(self))
+        try EdgeJSON.decoder().decode(type, from: EdgeJSON.encoder().encode(self))
     }
 
     public subscript(key: String) -> JSONValue? {

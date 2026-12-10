@@ -1,0 +1,215 @@
+import Foundation
+import Testing
+@testable import EdgeCore
+
+final class TestClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var current: Date
+    init(_ start: Date) { current = start }
+    var now: Date {
+        get { lock.withLock { current } }
+        set { lock.withLock { current = newValue } }
+    }
+}
+
+private func collect(_ stream: AsyncStream<StateChange>, count: Int) async -> [StateChange] {
+    await withTaskGroup(of: [StateChange].self) { group in
+        group.addTask {
+            var result: [StateChange] = []
+            for await change in stream {
+                result.append(change)
+                if result.count == count { break }
+            }
+            return result
+        }
+        group.addTask {
+            try? await Task.sleep(for: .seconds(2))
+            return []
+        }
+        let first = await group.next() ?? []
+        group.cancelAll()
+        return first
+    }
+}
+
+private func topic(_ name: String) -> Topic { Topic(name)! }
+
+@Suite struct StateStoreTests {
+    let t0 = Date(timeIntervalSince1970: 1_700_000_000)
+
+    private func makeStore(_ clock: TestClock, initial: [StateEntry] = []) -> StateStore {
+        StateStore(now: { clock.now }, initial: initial)
+    }
+
+    // Checks which topic names are valid.
+    @Test func topicNames() {
+        #expect(Topic("a") != nil)
+        #expect(Topic("build.status") != nil)
+        #expect(Topic("claude.session.3f9a_x-1") != nil)
+        for bad in ["", ".a", "a.", "a..b", "A.b", "a b", "a.*", String(repeating: "a", count: 129)] {
+            #expect(Topic(bad) == nil, "\(bad)")
+        }
+        #expect(Topic(String(repeating: "a", count: 128)) != nil)
+    }
+
+    // Checks which text forms a pattern accepts and what each pattern matches.
+    @Test func patterns() {
+        let exact = TopicPattern("a.b")!
+        #expect(exact.matches(topic("a.b")))
+        #expect(!exact.matches(topic("a.b.c")))
+        let prefix = TopicPattern("a.b.*")!
+        #expect(prefix == .prefix("a.b."))
+        #expect(prefix.matches(topic("a.b.c")))
+        #expect(prefix.matches(topic("a.b.c.d")))
+        #expect(!prefix.matches(topic("a.b")))
+        #expect(!prefix.matches(topic("a.bc")))
+        let all = TopicPattern("*")!
+        #expect(all == .all)
+        #expect(all.matches(topic("x.y")))
+        for bad in ["", "a.*.b", "*.a", "a.b*"] {
+            #expect(TopicPattern(bad) == nil, "\(bad)")
+        }
+    }
+
+    // Checks publish, get, and delete results.
+    @Test func publishGetDelete() async throws {
+        let clock = TestClock(t0)
+        let store = makeStore(clock)
+        try await store.publish(topic("a.b"), .string("v"))
+        let entry = await store.get(topic("a.b"))
+        #expect(entry?.value == .string("v"))
+        #expect(entry?.updatedAt == t0)
+        #expect(entry?.expiresAt == nil)
+        #expect(await store.delete(topic("a.b")) == true)
+        #expect(await store.delete(topic("a.b")) == false)
+        #expect(await store.get(topic("a.b")) == nil)
+    }
+
+    // Checks that list sorts by topic name and filters by prefix.
+    @Test func listIsSortedAndFiltered() async throws {
+        let store = makeStore(TestClock(t0))
+        try await store.publish(topic("b.x"), .null)
+        try await store.publish(topic("a.y"), .null)
+        try await store.publish(topic("a.x"), .null)
+        #expect(await store.list(prefix: nil).map(\.topic.name) == ["a.x", "a.y", "b.x"])
+        #expect(await store.list(prefix: "a.").map(\.topic.name) == ["a.x", "a.y"])
+        #expect(await store.snapshot().map(\.topic.name) == ["a.x", "a.y", "b.x"])
+    }
+
+    // Checks that an entry expires at its TTL and that expireDue returns the next expiry.
+    @Test func ttlExpiry() async throws {
+        let clock = TestClock(t0)
+        let store = makeStore(clock)
+        try await store.publish(topic("a"), .null, ttl: 10)
+        clock.now = t0.addingTimeInterval(9)
+        #expect(await store.get(topic("a")) != nil)
+        clock.now = t0.addingTimeInterval(10)
+        #expect(await store.get(topic("a")) == nil)
+        clock.now = t0
+        try await store.publish(topic("a"), .null, ttl: 10)
+        try await store.publish(topic("b"), .null, ttl: 30)
+        clock.now = t0.addingTimeInterval(10)
+        #expect(await store.expireDue() == t0.addingTimeInterval(30))
+        clock.now = t0.addingTimeInterval(30)
+        #expect(await store.expireDue() == nil)
+    }
+
+    // Checks that a publish without TTL clears an earlier TTL.
+    @Test func republishClearsTTL() async throws {
+        let clock = TestClock(t0)
+        let store = makeStore(clock)
+        try await store.publish(topic("a"), .null, ttl: 10)
+        try await store.publish(topic("a"), .null)
+        clock.now = t0.addingTimeInterval(60)
+        #expect(await store.get(topic("a")) != nil)
+    }
+
+    // Checks the size, topic count, and TTL limits.
+    @Test func limits() async throws {
+        let store = makeStore(TestClock(t0))
+        await #expect(throws: StateError.tooLarge) {
+            try await store.publish(topic("big"), .string(String(repeating: "x", count: 262_200)))
+        }
+        for index in 0..<1000 {
+            try await store.publish(topic("t\(index)"), .number(Double(index)))
+        }
+        await #expect(throws: StateError.tooManyTopics) {
+            try await store.publish(topic("extra"), .null)
+        }
+        try await store.publish(topic("t5"), .string("again"))
+        await #expect(throws: StateError.invalidTTL) {
+            try await store.publish(topic("t5"), .null, ttl: 0)
+        }
+        await #expect(throws: StateError.invalidTTL) {
+            try await store.publish(topic("t5"), .null, ttl: -1)
+        }
+    }
+
+    // Checks that a subscriber gets current matches first, then later matching changes.
+    @Test func subscribeSendsCurrentThenChanges() async throws {
+        let store = makeStore(TestClock(t0))
+        try await store.publish(topic("a.x"), .number(1))
+        let stream = await store.subscribe(TopicPattern("a.*")!)
+        try await store.publish(topic("a.y"), .number(2))
+        try await store.publish(topic("b.z"), .number(3))
+        await store.delete(topic("a.x"))
+        let changes = await collect(stream, count: 3)
+        #expect(changes.count == 3)
+        guard changes.count == 3 else { return }
+        #expect(changes[0] == .set(StateEntry(topic: topic("a.x"), value: .number(1), updatedAt: t0, expiresAt: nil)))
+        #expect(changes[1] == .set(StateEntry(topic: topic("a.y"), value: .number(2), updatedAt: t0, expiresAt: nil)))
+        #expect(changes[2] == .removed(topic("a.x")))
+    }
+
+    // Checks that an expiry sends a removed change.
+    @Test func expirySendsRemoved() async throws {
+        let clock = TestClock(t0)
+        let store = makeStore(clock)
+        try await store.publish(topic("a"), .null, ttl: 5)
+        let stream = await store.subscribe(.all)
+        clock.now = t0.addingTimeInterval(5)
+        await store.expireDue()
+        let changes = await collect(stream, count: 2)
+        #expect(changes.count == 2)
+        guard changes.count == 2 else { return }
+        if case .set(let entry) = changes[0] { #expect(entry.topic == topic("a")) } else { Issue.record("expected set") }
+        #expect(changes[1] == .removed(topic("a")))
+    }
+
+    // Checks that initial entries drop expired ones without a revision change.
+    @Test func initialEntriesDropExpired() async throws {
+        let clock = TestClock(t0)
+        let expired = StateEntry(topic: topic("old"), value: .null, updatedAt: t0.addingTimeInterval(-20), expiresAt: t0.addingTimeInterval(-10))
+        let live = StateEntry(topic: topic("live"), value: .bool(true), updatedAt: t0, expiresAt: t0.addingTimeInterval(100))
+        let store = makeStore(clock, initial: [expired, live])
+        #expect(await store.snapshot() == [live])
+        #expect(await store.revision == 0)
+        let changes = await collect(await store.subscribe(.all), count: 1)
+        #expect(changes == [.set(live)])
+    }
+
+    // Checks that each publish and delete adds one to the revision.
+    @Test func revisionCounts() async throws {
+        let store = makeStore(TestClock(t0))
+        #expect(await store.revision == 0)
+        try await store.publish(topic("a"), .null)
+        #expect(await store.revision == 1)
+        await store.delete(topic("a"))
+        #expect(await store.revision == 2)
+        await store.delete(topic("a"))
+        #expect(await store.revision == 2)
+    }
+
+    // Checks that entry dates encode as seconds and survive JSONValue.decode.
+    @Test func entryJSONUsesSeconds() throws {
+        let entry = StateEntry(topic: topic("a.b"), value: .object(["k": .number(1)]),
+                               updatedAt: t0.addingTimeInterval(0.5), expiresAt: nil)
+        let data = try EdgeJSON.encoder().encode(entry)
+        let object = try JSONDecoder().decode(JSONValue.self, from: data)
+        #expect(object["updatedAt"] == .number(t0.timeIntervalSince1970 + 0.5))
+        #expect(object["topic"] == .string("a.b"))
+        #expect(object["expiresAt"] == nil)
+        #expect(try EdgeJSON.decoder().decode(StateEntry.self, from: data) == entry)
+        #expect(try object.decode(StateEntry.self) == entry)
+    }
+}
