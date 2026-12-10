@@ -130,7 +130,7 @@ private struct ClaudeSessionsTile: View {
                 GeometryReader { proxy in
                     let capacity = ClaudeSessionsWidget.capacity(height: proxy.size.height, rowHeight: rowHeight)
                     // Only the rows show a time, so only they follow the clock.
-                    TimelineView(.periodic(from: .now, by: 30)) { timeline in
+                    TimelineView(.periodic(from: .now, by: 1)) { timeline in
                         list(rows, capacity: capacity, now: timeline.date)
                     }
                 }
