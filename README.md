@@ -58,7 +58,7 @@ The default layout has one page, `Main`, on a grid of 16 columns and 4 rows:
   `edgectl publish note '"Hello"'`.
 
 The default layout has no web widget and no `shell`, `keystroke` or `open-url` action.
-Thus a first start uses no network and runs no command.
+So a first start runs no command, and the app makes no network request of its own.
 
 The grid has columns and rows. Each widget has a frame `[x, y, w, h]` in cells; the origin is the top left cell.
 Each widget type supports only some sizes:

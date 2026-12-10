@@ -77,7 +77,7 @@ public enum ClaudeSessionsWidget: BuiltInWidget {
         var cornerRadius: CGFloat
     }
 
-    /// The 4-row sizes are read from a distance, so their rows are about 1.36 times larger than in 4×2.
+    /// A person reads the 4-row sizes from a distance, so their rows are about 1.36 times larger than in 4×2.
     static func rowStyle(for size: GridSize) -> RowStyle {
         size.rows >= 4
             ? RowStyle(fontSize: 30, dotSize: 19, spacing: 16, rowHeight: 60, inset: 14, gap: 3, cornerRadius: 14)
