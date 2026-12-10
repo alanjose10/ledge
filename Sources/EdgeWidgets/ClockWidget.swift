@@ -102,6 +102,6 @@ private struct ClockView: View {
         .foregroundStyle(.white)
         .padding(16 * unit)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(white: 0.12), in: RoundedRectangle(cornerRadius: 16 * unit))
+        .tileBackground(unit: unit)
     }
 }

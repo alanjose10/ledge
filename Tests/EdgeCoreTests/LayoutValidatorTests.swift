@@ -45,6 +45,21 @@ private func problems(_ widgets: String) throws -> [WidgetProblem?] {
         #expect(fileError(dup) == .duplicateID("a"))
     }
 
+    // Checks the depth limit of the layout file: 64 levels load, 65 and 400 give .unparseable with no crash.
+    @Test func deepFileIsUnparseable() throws {
+        func text(_ depth: Int) -> String {
+            // The outer object is one level, so the extra field holds depth - 1 levels.
+            let extra = String(repeating: "[", count: depth - 1) + String(repeating: "]", count: depth - 1)
+            return #"{"version":1,"grid":{"columns":4,"rows":2},"pages":[{"name":"P","widgets":[]}],"extra":"# + extra + "}"
+        }
+        #expect(JSONDepth.maximum(in: Data(text(64).utf8)) == 64)
+        #expect(try LayoutLoader.load(Data(text(64).utf8), sizeRule: rules).get().pages.count == 1)
+        for depth in [65, 400] {
+            try #require(JSONDepth.maximum(in: Data(text(depth).utf8)) == depth)
+            if case .unparseable = fileError(Data(text(depth).utf8)) {} else { Issue.record("expected .unparseable at \(depth)") }
+        }
+    }
+
     // Checks that an empty Data value gives .unparseable.
     @Test func emptyDataIsUnparseable() {
         if case .unparseable = fileError(Data()) {} else { Issue.record("expected .unparseable") }
@@ -92,5 +107,39 @@ private func problems(_ widgets: String) throws -> [WidgetProblem?] {
         let text = #"{"version":1,"grid":{"columns":16,"rows":4},"pages":[\#(page("a", "x")),\#(page("b", "y"))]}"#
         let validated = try LayoutLoader.load(Data(text.utf8), sizeRule: rules).get()
         #expect(validated.pages.flatMap(\.widgets).map(\.problem) == [nil, nil])
+    }
+
+    // Checks that usesActionKind finds an action kind at any depth, on any page.
+    @Test func usesActionKind() throws {
+        let button = { (id: String, action: String) in
+            #"{"id":"\#(id)","type":"t.any","frame":[0,0,1,1],"config":{"label":"x","action":\#(action)}}"#
+        }
+        let load = { (pages: [String]) throws -> ValidatedLayout in
+            let pageList = pages.enumerated()
+                .map { #"{"name":"p\#($0.offset)","widgets":[\#($0.element)]}"# }
+                .joined(separator: ",")
+            let text = #"{"version":1,"grid":{"columns":16,"rows":4},"pages":[\#(pageList)]}"#
+            return try LayoutLoader.load(Data(text.utf8), sizeRule: rules).get()
+        }
+
+        // A button with a keystroke action on the second page.
+        let keystroke = try load([
+            button("a", #"{"kind":"page","to":"next"}"#),
+            button("b", #"{"kind":"keystroke","keys":"cmd+shift+p"}"#),
+        ])
+        #expect(keystroke.usesActionKind("keystroke"))
+        #expect(!keystroke.usesActionKind("shell"))
+
+        // A multi action that holds a keystroke action in its array.
+        let multi = try load([
+            button("a", #"{"kind":"multi","actions":[{"kind":"open-url","url":"https://example.com"},{"kind":"keystroke","keys":"cmd+l"}]}"#),
+        ])
+        #expect(multi.usesActionKind("keystroke"))
+        #expect(multi.usesActionKind("multi"))
+        #expect(!multi.usesActionKind("shell"))
+
+        // A string value "keystroke" that is not in a "kind" field does not count.
+        let text = try load([button("a", #"{"kind":"page","name":"keystroke"}"#)])
+        #expect(!text.usesActionKind("keystroke"))
     }
 }

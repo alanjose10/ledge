@@ -1,0 +1,136 @@
+import Foundation
+import Testing
+@testable import EdgeCore
+
+@Suite struct ProtocolTests {
+    private func parse(_ line: Data) throws -> JSONValue {
+        #expect(line.last == 0x0A)
+        #expect(line.dropLast().contains(0x0A) == false)
+        return try EdgeJSON.decoder().decode(JSONValue.self, from: line)
+    }
+
+    private func entry(expires: Bool = false) -> StateEntry {
+        StateEntry(
+            topic: Topic("a.b")!, value: .object(["n": .number(1), "s": .string("line\nbreak")]),
+            updatedAt: Date(timeIntervalSince1970: 1_700_000_000.5),
+            expiresAt: expires ? Date(timeIntervalSince1970: 1_700_000_600) : nil)
+    }
+
+    private func decodeFailure(_ text: String) -> ProtocolError? {
+        if case .failure(let error) = WireCodec.decodeRequest(Data(text.utf8)) { return error }
+        return nil
+    }
+
+    // Each of the 8 requests survives encode then decode, with and without an id.
+    @Test func requestRoundTrip() throws {
+        let requests: [Request] = [
+            .ping,
+            .publish(topic: "a.b", value: .object(["k": .array([.null, .bool(true)])]), ttl: 600),
+            .publish(topic: "a.b", value: .null, ttl: nil),
+            .delete(topic: "a.b"), .get(topic: "a.b"),
+            .list(prefix: "a."), .list(prefix: nil),
+            .subscribe(pattern: "a.*"),
+            .action(.object(["type": .string("page"), "id": .string("home")])),
+            .reload,
+        ]
+        for request in requests {
+            for id in [JSONValue.number(7), nil] {
+                let line = WireCodec.encode(request, id: id)
+                _ = try parse(line)
+                let decoded = try WireCodec.decodeRequest(line).get()
+                #expect(decoded == RequestEnvelope(id: id, request: request))
+            }
+        }
+        let stringId = try WireCodec.decodeRequest(Data(#"{"id":"x","op":"ping"}"#.utf8)).get()
+        #expect(stringId.id == .string("x"))
+    }
+
+    // A publish line holds the op, topic, value, ttl and id as plain JSON on one line.
+    @Test func requestWireShape() throws {
+        let line = WireCodec.encode(.publish(topic: "a.b", value: .number(1), ttl: 600), id: .number(1))
+        let json = try parse(line)
+        #expect(json == .object(["op": .string("publish"), "topic": .string("a.b"), "value": .number(1), "ttl": .number(600), "id": .number(1)]))
+    }
+
+    // Malformed requests give bad_request; an unknown op gives unknown_op.
+    @Test func badRequests() {
+        let bad = [
+            "[]", "nope", "{}", #"{"op":5}"#, #"{"op":"publish","topic":"a"}"#, #"{"op":"get"}"#,
+            #"{"op":"publish","topic":1,"value":1}"#, #"{"op":"publish","topic":"a","value":1,"ttl":"x"}"#,
+            #"{"op":"list","prefix":3}"#, #"{"op":"subscribe"}"#, #"{"op":"action"}"#,
+        ]
+        for text in bad {
+            #expect(decodeFailure(text)?.code == .badRequest, "\(text)")
+        }
+        #expect(decodeFailure(#"{"op":"dance"}"#)?.code == .unknownOp)
+    }
+
+    // A null or absent ttl and prefix both mean nil.
+    @Test func nullOptionalFields() throws {
+        let publish = try WireCodec.decodeRequest(Data(#"{"op":"publish","topic":"a","value":1,"ttl":null}"#.utf8)).get()
+        #expect(publish.request == .publish(topic: "a", value: .number(1), ttl: nil))
+        let list = try WireCodec.decodeRequest(Data(#"{"op":"list","prefix":null}"#.utf8)).get()
+        #expect(list.request == .list(prefix: nil))
+    }
+
+    // Error messages name the field and never echo its value.
+    @Test func errorMessagesDoNotEchoValues() {
+        let error = decodeFailure(#"{"op":"publish","topic":"secret-value","value":1,"ttl":"secret-ttl"}"#)
+        #expect(error?.message == "bad field: ttl")
+        #expect(decodeFailure(#"{"op":"get"}"#)?.message == "missing field: topic")
+        #expect(decodeFailure(#"{"op":"secret-op"}"#)?.message.contains("secret") == false)
+    }
+
+    // Each Reply case survives encode then decodeServerMessage, with and without an id.
+    @Test func replyRoundTrip() throws {
+        let replies: [Reply] = [
+            .ok, .version(1), .entry(entry()), .entry(entry(expires: true)),
+            .entries([entry(), entry(expires: true)]), .entries([]),
+            .failure(ProtocolError(code: .notFound, message: "no such topic")),
+        ]
+        for reply in replies {
+            for id in [JSONValue.number(3), JSONValue.string("q"), nil] {
+                let line = WireCodec.encode(reply, id: id)
+                _ = try parse(line)
+                #expect(try WireCodec.decodeServerMessage(line) == .reply(id: id, reply))
+            }
+        }
+    }
+
+    // A failure line has ok false and an error object with code and message.
+    @Test func failureWireShape() throws {
+        let line = WireCodec.encode(.failure(ProtocolError(code: .notFound, message: "gone")), id: .number(1))
+        #expect(try parse(line) == .object([
+            "id": .number(1), "ok": .bool(false),
+            "error": .object(["code": .string("not_found"), "message": .string("gone")]),
+        ]))
+    }
+
+    // Both event kinds survive encode then decodeServerMessage.
+    @Test func eventRoundTrip() throws {
+        let set = StateChange.set(entry(expires: true))
+        let removed = StateChange.removed(Topic("a.b")!)
+        #expect(try WireCodec.decodeServerMessage(WireCodec.encode(set)) == .event(set))
+        #expect(try WireCodec.decodeServerMessage(WireCodec.encode(removed)) == .event(removed))
+        #expect(try parse(WireCodec.encode(removed)) == .object(["event": .string("removed"), "topic": .string("a.b")]))
+    }
+
+    // Server lines with a bad shape, an unknown event or an invalid topic throw.
+    @Test func badServerMessagesThrow() {
+        let bad = [
+            "[]", "nope", "{}", #"{"event":"other"}"#, #"{"event":"removed","topic":"BAD TOPIC"}"#,
+            #"{"event":"removed"}"#, #"{"ok":false}"#, #"{"ok":false,"error":{"code":"zzz","message":"m"}}"#,
+        ]
+        for text in bad {
+            #expect(throws: (any Error).self, "\(text)") { try WireCodec.decodeServerMessage(Data(text.utf8)) }
+        }
+    }
+
+    // Dates are numbers of seconds since 1970 on the wire.
+    @Test func entryDatesAreSecondsOnTheWire() throws {
+        let e = entry(expires: true)
+        let json = try parse(WireCodec.encode(.entry(e), id: nil))
+        #expect(json["entry"]?["updatedAt"] == .number(e.updatedAt.timeIntervalSince1970))
+        #expect(json["entry"]?["expiresAt"] == .number(e.expiresAt!.timeIntervalSince1970))
+    }
+}

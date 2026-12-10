@@ -1,0 +1,116 @@
+import Foundation
+import Testing
+import EdgeCore
+@testable import EdgeServices
+
+private func makeHandler(
+    workspace: RecordingWorkspace = RecordingWorkspace(),
+    pages: RecordingPages? = nil,
+    reload: @escaping @Sendable () -> Void = {}
+) -> EdgeRequestHandler {
+    let runner = ActionRunner(workspace: workspace, keys: FakeKeys(), commands: FakeCommands(), pages: { pages })
+    return EdgeRequestHandler(store: StateStore(), runner: runner, reload: reload)
+}
+
+private func action(_ text: String) throws -> JSONValue {
+    try EdgeJSON.decoder().decode(JSONValue.self, from: Data(text.utf8))
+}
+
+@Suite struct RequestHandlerTests {
+    // Checks that ping gives the protocol version.
+    @Test func pingGivesVersion() async {
+        #expect(await makeHandler().handle(.ping) == .version(1))
+    }
+
+    // Checks that a published value comes back from get.
+    @Test func publishThenGet() async {
+        let handler = makeHandler()
+        #expect(await handler.handle(.publish(topic: "a.b", value: .number(3), ttl: nil)) == .ok)
+        guard case .entry(let entry) = await handler.handle(.get(topic: "a.b")) else {
+            Issue.record("get did not give an entry")
+            return
+        }
+        #expect(entry.topic.name == "a.b")
+        #expect(entry.value == .number(3))
+    }
+
+    // Checks the topic name rules and the reserved core namespace.
+    @Test func topicErrors() async {
+        let handler = makeHandler()
+        #expect(failureCode(await handler.handle(.publish(topic: "A.b", value: .null, ttl: nil))) == .invalidTopic)
+        #expect(failureCode(await handler.handle(.get(topic: "A.b"))) == .invalidTopic)
+        #expect(failureCode(await handler.handle(.publish(topic: "core.x", value: .null, ttl: nil))) == .reservedTopic)
+        #expect(failureCode(await handler.handle(.publish(topic: "core", value: .null, ttl: nil))) == .reservedTopic)
+        #expect(failureCode(await handler.handle(.delete(topic: "core.x"))) == .reservedTopic)
+        #expect(failureCode(await handler.handle(.get(topic: "core.x"))) == .notFound)
+    }
+
+    // Checks that store limits map to protocol errors.
+    @Test func limitsMapToTooLarge() async {
+        let handler = makeHandler()
+        let big = JSONValue.string(String(repeating: "x", count: StateStore.maxValueBytes))
+        #expect(failureCode(await handler.handle(.publish(topic: "a.b", value: big, ttl: nil))) == .tooLarge)
+        #expect(failureCode(await handler.handle(.publish(topic: "a.b", value: .null, ttl: 0))) == .badRequest)
+    }
+
+    // Checks that a TTL above 10 years and a value above 32 levels map to protocol errors.
+    @Test func ttlAndDepthLimitsMap() async {
+        let handler = makeHandler()
+        for ttl in [315_360_001, 1e19, 1e300] {
+            #expect(await handler.handle(.publish(topic: "a.b", value: .null, ttl: ttl))
+                == .failure(ProtocolError(code: .badRequest, message: "bad ttl")), "\(ttl)")
+        }
+        #expect(await handler.handle(.publish(topic: "a.b", value: .null, ttl: StateStore.maxTTL)) == .ok)
+        var deep = JSONValue.null
+        for _ in 0..<400 { deep = .array([deep]) }
+        #expect(failureCode(await handler.handle(.publish(topic: "a.c", value: deep, ttl: nil))) == .tooLarge)
+    }
+
+    // Checks that a delete of an absent topic is not_found.
+    @Test func deleteAbsentIsNotFound() async {
+        let handler = makeHandler()
+        #expect(failureCode(await handler.handle(.delete(topic: "a.b"))) == .notFound)
+        #expect(await handler.handle(.publish(topic: "a.b", value: .null, ttl: nil)) == .ok)
+        #expect(await handler.handle(.delete(topic: "a.b")) == .ok)
+    }
+
+    // Checks that the socket origin runs a page action only.
+    @Test func actionFromSocketIsLimited() async throws {
+        let workspace = RecordingWorkspace()
+        let pages = RecordingPages()
+        let handler = makeHandler(workspace: workspace, pages: pages)
+
+        #expect(await handler.handle(.action(try action(#"{"kind":"page","to":"next"}"#))) == .ok)
+        let targets = await MainActor.run { pages.targets }
+        #expect(targets == [.next])
+
+        let openURL = await handler.handle(.action(try action(#"{"kind":"open-url","url":"https://example.com"}"#)))
+        #expect(failureCode(openURL) == .forbidden)
+        #expect(workspace.callCount == 0)
+
+        let bad = await handler.handle(.action(try action(#"{"kind":5}"#)))
+        #expect(bad == .failure(ProtocolError(code: .badRequest, message: "bad action")))
+    }
+
+    // Checks that reload calls the closure and replies ok.
+    @Test func reloadCallsClosure() async {
+        let calls = Counter()
+        let handler = makeHandler(reload: { calls.increment() })
+        #expect(await handler.handle(.reload) == .ok)
+        #expect(calls.value == 1)
+    }
+
+    // Checks that a bad pattern is rejected and a good one gives a stream.
+    @Test func subscribeRejectsBadPattern() async {
+        let handler = makeHandler()
+        guard case .failure(let error) = await handler.subscribe(pattern: "a.*.b") else {
+            Issue.record("a bad pattern gave a stream")
+            return
+        }
+        #expect(error.code == .invalidTopic)
+        guard case .success = await handler.subscribe(pattern: "a.*") else {
+            Issue.record("a good pattern gave an error")
+            return
+        }
+    }
+}

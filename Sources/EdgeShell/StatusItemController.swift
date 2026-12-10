@@ -18,6 +18,8 @@ import EdgeWidgets
     var layoutStore: LayoutStore?
     /// False until the store starts. A reload of a store that did not start does nothing.
     var canReload = false
+    /// False when the socket server did not start. The app then runs with no local API.
+    var socketAvailable = true
 
     init(
         model: DashboardModel, displayManager: DisplayManager, defaults: UserDefaults = .standard,
@@ -48,10 +50,17 @@ import EdgeWidgets
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
 
-        if let error = model.layoutError {
+        let errors = [model.layoutError, socketAvailable ? nil : "Socket not available"].compactMap { $0 }
+        for error in errors {
             let item = NSMenuItem(title: error, action: nil, keyEquivalent: "")
             item.isEnabled = false
             menu.addItem(item)
+        }
+        if !errors.isEmpty { menu.addItem(.separator()) }
+
+        // Checked each time the menu opens, so the item goes away after the user grants the permission.
+        if !AccessibilityPermission.isGranted, model.layout?.usesActionKind("keystroke") == true {
+            menu.addItem(item("Grant Accessibility Permission…", #selector(openAccessibilitySettings)))
             menu.addItem(.separator())
         }
 
@@ -140,6 +149,10 @@ import EdgeWidgets
     @objc private func revealConfigFolder() {
         guard let layoutStore else { return }
         NSWorkspace.shared.activateFileViewerSelecting([layoutStore.fileURL])
+    }
+
+    @objc private func openAccessibilitySettings() {
+        NSWorkspace.shared.open(AccessibilityPermission.settingsURL)
     }
 
     @objc private func selectPage(_ sender: NSMenuItem) {

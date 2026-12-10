@@ -5,4 +5,6 @@ public enum EdgeLog {
     public static let layout = Logger(subsystem: subsystem, category: "layout")
     public static let action = Logger(subsystem: subsystem, category: "action")
     public static let display = Logger(subsystem: subsystem, category: "display")
+    public static let state = Logger(subsystem: subsystem, category: "state")
+    public static let socket = Logger(subsystem: subsystem, category: "socket")
 }

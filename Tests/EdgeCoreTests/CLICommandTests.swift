@@ -1,0 +1,179 @@
+import Foundation
+import Testing
+import EdgeCore
+
+private func parsed(_ arguments: [String]) -> CLICommand? {
+    try? CLICommand.parse(arguments).get()
+}
+
+private func isUsageError(_ arguments: [String]) -> Bool {
+    if case .failure = CLICommand.parse(arguments) { return true }
+    return false
+}
+
+private func entry(_ name: String, _ value: JSONValue) -> StateEntry {
+    StateEntry(topic: Topic(name)!, value: value, updatedAt: Date(timeIntervalSince1970: 0))
+}
+
+@Suite struct CLICommandTests {
+    // Checks that each command line form gives its command.
+    @Test func parsesEachCommand() {
+        #expect(parsed(["ping"]) == .ping)
+        #expect(parsed(["publish", "a.b", "{\"x\":1}"]) == .publish(topic: "a.b", value: .literal("{\"x\":1}"), ttl: nil))
+        #expect(parsed(["publish", "a.b", "-", "--ttl", "600"]) == .publish(topic: "a.b", value: .stdin, ttl: 600))
+        #expect(parsed(["publish", "a.b", "-5"]) == .publish(topic: "a.b", value: .literal("-5"), ttl: nil))
+        #expect(isUsageError(["--ttl", "5", "publish", "a.b", "1"]))
+        #expect(parsed(["state", "get", "a.b"]) == .stateGet("a.b"))
+        #expect(parsed(["state", "list"]) == .stateList(nil))
+        #expect(parsed(["state", "list", "a."]) == .stateList("a."))
+        #expect(parsed(["state", "delete", "a.b"]) == .stateDelete("a.b"))
+        #expect(parsed(["state", "watch", "a.*"]) == .stateWatch("a.*"))
+        #expect(parsed(["page", "Work"]) == .page(.name("Work")))
+        #expect(parsed(["page", "next"]) == .page(.next))
+        #expect(parsed(["page", "previous"]) == .page(.previous))
+        #expect(parsed(["reload"]) == .reload)
+        #expect(parsed(["help"]) == .help)
+        #expect(parsed(["--help"]) == .help)
+        #expect(parsed(["-h"]) == .help)
+        #expect(parsed([]) == .help)
+    }
+
+    // Checks that each bad command line gives a usage error.
+    @Test func usageErrors() {
+        let bad: [[String]] = [
+            ["publish"], ["publish", "a.b"], ["publish", "a.b", "1", "--ttl"], ["publish", "a.b", "1", "--ttl", "x"],
+            ["publish", "a.b", "1", "extra"], ["state"], ["state", "get"], ["state", "dance"], ["page"], ["dance"],
+            ["publish", "a.b", "1", "--ttl", "0"], ["publish", "a.b", "1", "--ttl", "-3"],
+            ["publish", "a.b", "1", "--ttl", "inf"], ["publish", "a.b", "1", "--ttl", "nan"],
+            ["publish", "a.b", "1", "--ttl", "5", "--ttl", "6"], ["publish", "a.b", "1", "--other"],
+            ["ping", "x"], ["reload", "x"], ["help", "x"], ["page", "a", "b"], ["state", "list", "a", "b"],
+            ["publish", "a.b", "1", "--ttl", "315360001"], ["publish", "a.b", "1", "--ttl", "1e19"],
+            ["publish", "a.b", "1", "--ttl", "1e300"],
+        ]
+        for arguments in bad {
+            #expect(isUsageError(arguments), "\(arguments)")
+        }
+    }
+
+    // Checks that a TTL of 10 years is the largest that edgectl accepts.
+    @Test func ttlBound() {
+        #expect(parsed(["publish", "a.b", "1", "--ttl", "315360000"]) == .publish(topic: "a.b", value: .literal("1"), ttl: 315_360_000))
+    }
+
+    // Checks that edgectl refuses a value too deep for a request before it connects; the request object is one level.
+    @Test func deepValueFinishes() {
+        let nested = { (depth: Int) in Data((String(repeating: "[", count: depth) + String(repeating: "]", count: depth)).utf8) }
+        let tooDeep = CLIOutput(stdout: [], stderr: ["edgectl: the value is too deep"], status: 1)
+        guard case .send(.publish(_, let value, _)) = CLICommand.publish(topic: "a.b", value: .stdin, ttl: nil).step(readStdin: { nested(31) }) else {
+            Issue.record("a value of 31 levels did not give a request")
+            return
+        }
+        #expect(JSONDepth.maximum(of: value) == 31)
+        #expect(CLICommand.publish(topic: "a.b", value: .stdin, ttl: nil).step(readStdin: { nested(32) }) == .finish(tooDeep))
+        #expect(CLICommand.publish(topic: "a.b", value: .stdin, ttl: nil).step(readStdin: { nested(400) }) == .finish(tooDeep))
+        #expect(CLICommand.publish(topic: "a.b", value: .literal(String(decoding: nested(400), as: UTF8.self)), ttl: nil)
+            .step(readStdin: { Data() }) == .finish(tooDeep))
+        // A UTF-16 value is refused before the parse: the scanner reads UTF-8 only.
+        let wide = String(decoding: nested(400), as: UTF8.self).data(using: .utf16LittleEndian) ?? Data()
+        #expect(CLICommand.publish(topic: "a.b", value: .stdin, ttl: nil).step(readStdin: { wide }) == .finish(tooDeep))
+    }
+
+    // Checks the value check of publish: any JSON value passes, other text and empty input fail.
+    @Test func parsesPublishValues() {
+        #expect(CLICommand.jsonValue(from: Data("{\"x\":1}".utf8)) == .object(["x": .number(1)]))
+        #expect(CLICommand.jsonValue(from: Data("\"text\"".utf8)) == .string("text"))
+        #expect(CLICommand.jsonValue(from: Data("42\n".utf8)) == .number(42))
+        #expect(CLICommand.jsonValue(from: Data("null".utf8)) == .null)
+        #expect(CLICommand.jsonValue(from: Data("nope".utf8)) == nil)
+        #expect(CLICommand.jsonValue(from: Data("{\"x\":".utf8)) == nil)
+        #expect(CLICommand.jsonValue(from: Data()) == nil)
+    }
+
+    // Checks the request that each command sends.
+    @Test func buildsRequests() {
+        let noInput: () -> Data = { Data() }
+        #expect(CLICommand.ping.step(readStdin: noInput) == .send(.ping))
+        #expect(CLICommand.publish(topic: "a.b", value: .literal("[1]"), ttl: 5).step(readStdin: noInput)
+            == .send(.publish(topic: "a.b", value: .array([.number(1)]), ttl: 5)))
+        #expect(CLICommand.publish(topic: "a.b", value: .stdin, ttl: nil).step(readStdin: { Data("true".utf8) })
+            == .send(.publish(topic: "a.b", value: .bool(true), ttl: nil)))
+        #expect(CLICommand.stateGet("a.b").step(readStdin: noInput) == .send(.get(topic: "a.b")))
+        #expect(CLICommand.stateList(nil).step(readStdin: noInput) == .send(.list(prefix: nil)))
+        #expect(CLICommand.stateList("a.").step(readStdin: noInput) == .send(.list(prefix: "a.")))
+        #expect(CLICommand.stateDelete("a.b").step(readStdin: noInput) == .send(.delete(topic: "a.b")))
+        #expect(CLICommand.stateWatch("a.*").step(readStdin: noInput) == .send(.subscribe(pattern: "a.*")))
+        #expect(CLICommand.page(.next).step(readStdin: noInput)
+            == .send(.action(.object(["kind": .string("page"), "to": .string("next")]))))
+        #expect(CLICommand.page(.previous).step(readStdin: noInput)
+            == .send(.action(.object(["kind": .string("page"), "to": .string("previous")]))))
+        #expect(CLICommand.page(.name("Work")).step(readStdin: noInput)
+            == .send(.action(.object(["kind": .string("page"), "name": .string("Work")]))))
+        #expect(CLICommand.reload.step(readStdin: noInput) == .send(.reload))
+        #expect(CLICommand.help.step(readStdin: noInput) == .finish(CLIOutput(stdout: [CLICommand.usage], stderr: [], status: 0)))
+    }
+
+    // Checks that a bad publish value stops before a request, and that the error text does not hold the value.
+    @Test func badPublishValueFinishes() {
+        let notJSON = CLIOutput(stdout: [], stderr: ["edgectl: the value is not JSON"], status: 1)
+        #expect(CLICommand.publish(topic: "a.b", value: .literal("secret"), ttl: nil).step(readStdin: { Data() }) == .finish(notJSON))
+        #expect(CLICommand.publish(topic: "a.b", value: .stdin, ttl: nil).step(readStdin: { Data() }) == .finish(notJSON))
+        #expect(CLICommand.publish(topic: "a.b", value: .stdin, ttl: nil).step(readStdin: { Data("secret".utf8) }) == .finish(notJSON))
+    }
+
+    // Checks the output of each command for its reply.
+    @Test func formatsReplies() {
+        let silent = CLIOutput(stdout: [], stderr: [], status: 0)
+        #expect(CLICommand.ping.output(for: .version(1)) == CLIOutput(stdout: ["ok"], stderr: [], status: 0))
+        #expect(CLICommand.publish(topic: "a.b", value: .stdin, ttl: nil).output(for: .ok) == silent)
+        #expect(CLICommand.stateDelete("a.b").output(for: .ok) == silent)
+        #expect(CLICommand.page(.next).output(for: .ok) == silent)
+        #expect(CLICommand.reload.output(for: .ok) == silent)
+        #expect(CLICommand.stateWatch("a.*").output(for: .ok) == silent)
+
+        let value = JSONValue.object(["state": .string("running"), "label": .string("api tests")])
+        #expect(CLICommand.stateGet("a.b").output(for: .entry(entry("a.b", value)))
+            == CLIOutput(stdout: [#"{"label":"api tests","state":"running"}"#], stderr: [], status: 0))
+        #expect(CLICommand.stateList(nil).output(for: .entries([entry("a.x", .number(1)), entry("a.y", .string("t"))]))
+            == CLIOutput(stdout: ["a.x\t1", "a.y\t\"t\""], stderr: [], status: 0))
+        #expect(CLICommand.stateList(nil).output(for: .entries([])) == silent)
+
+        // An error reply gives its code and message on stderr and status 1.
+        #expect(CLICommand.stateGet("a.b").output(for: .failure(ProtocolError(code: .notFound, message: "topic not found")))
+            == CLIOutput(stdout: [], stderr: ["edgectl: not_found: topic not found"], status: 1))
+        // A reply of the wrong kind is an error.
+        #expect(CLICommand.stateGet("a.b").output(for: .ok).status == 1)
+        #expect(CLICommand.ping.output(for: .entries([])).status == 1)
+    }
+
+    // Checks the line for each watch event.
+    @Test func formatsEvents() {
+        #expect(CLICommand.eventLine(.set(entry("a.x", .number(1)))) == "set\ta.x\t1")
+        #expect(CLICommand.eventLine(.set(entry("a.x", .object(["b": .null, "a": .bool(true)])))) == "set\ta.x\t{\"a\":true,\"b\":null}")
+        #expect(CLICommand.eventLine(.removed(Topic("a.x")!)) == "removed\ta.x")
+    }
+
+    // Checks the usage error and the client error outputs and their exit codes.
+    @Test func formatsErrors() {
+        #expect(CLIOutput(usageError: UsageError(message: "unknown command"))
+            == CLIOutput(stdout: [], stderr: ["edgectl: unknown command", CLICommand.usage], status: 1))
+        #expect(CLIOutput(clientError: .notRunning) == CLIOutput(stdout: [], stderr: ["edgectl: the app does not run"], status: 2))
+        let others: [SocketClientError] = [.pathTooLong, .timedOut, .closed, .system(EACCES), .badMessage("x")]
+        for error in others {
+            let output = CLIOutput(clientError: error)
+            #expect(output.status == 1)
+            #expect(output.stdout.isEmpty)
+            #expect(output.stderr.count == 1)
+            #expect(output.stderr.first?.hasPrefix("edgectl: ") == true)
+        }
+    }
+
+    // Checks the socket path: the environment wins, an empty value counts as not set.
+    @Test func socketPathFromEnvironment() {
+        let fallback = EdgePaths.configDirectory.appending(path: "edge.sock").path(percentEncoded: false)
+        #expect(EdgePaths.socketPath == fallback)
+        #expect(EdgePaths.configDirectory.lastPathComponent == "EdgeDashboard")
+        #expect(EdgePaths.socketPath(environment: [:]) == fallback)
+        #expect(EdgePaths.socketPath(environment: ["EDGE_SOCKET": ""]) == fallback)
+        #expect(EdgePaths.socketPath(environment: ["EDGE_SOCKET": "/tmp/x/edge.sock"]) == "/tmp/x/edge.sock")
+    }
+}

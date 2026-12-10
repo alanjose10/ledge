@@ -75,7 +75,7 @@ private func isAny(_ rule: SizeRule?) -> Bool {
     @Test func makesViewWithEmptyConfig() {
         let registry = WidgetRegistry()
         registry.register(Probe.self)
-        let result = registry.makeView(for: placed("test.probe"), metrics: metrics, actions: NoActions())
+        let result = registry.makeView(for: placed("test.probe"), metrics: metrics, actions: NoActions(), state: StateStore())
         #expect(problem(result) == nil)
     }
 
@@ -84,7 +84,7 @@ private func isAny(_ rule: SizeRule?) -> Bool {
         let registry = WidgetRegistry()
         registry.register(Probe.self)
         let config: JSONValue = .object(["count": .string("three")])
-        let result = registry.makeView(for: placed("test.probe", config: config), metrics: metrics, actions: NoActions())
+        let result = registry.makeView(for: placed("test.probe", config: config), metrics: metrics, actions: NoActions(), state: StateStore())
         guard case .badConfig(let text) = problem(result) else {
             Issue.record("Expected badConfig, got \(String(describing: problem(result)))")
             return
@@ -98,7 +98,7 @@ private func isAny(_ rule: SizeRule?) -> Bool {
         let registry = WidgetRegistry()
         registry.register(WidgetDescriptor(
             type: "test.boom", displayName: "Boom", sizeRule: .any, make: { _ in throw Boom() }))
-        let result = registry.makeView(for: placed("test.boom"), metrics: metrics, actions: NoActions())
+        let result = registry.makeView(for: placed("test.boom"), metrics: metrics, actions: NoActions(), state: StateStore())
         #expect(problem(result) == .badConfig(String(describing: Boom())))
     }
 
@@ -113,7 +113,7 @@ private func isAny(_ rule: SizeRule?) -> Bool {
                 return AnyView(EmptyView())
             }))
         let result = registry.makeView(
-            for: placed("test.count", problem: .outOfBounds), metrics: metrics, actions: NoActions())
+            for: placed("test.count", problem: .outOfBounds), metrics: metrics, actions: NoActions(), state: StateStore())
         #expect(problem(result) == .outOfBounds)
         #expect(counter.count == 0)
     }

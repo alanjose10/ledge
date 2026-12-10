@@ -7,13 +7,18 @@ import SwiftUI
     public let size: GridSize
     public let metrics: GridMetrics
     public let actions: any ActionDispatching
+    public let state: StateStore
 
-    public init(instanceID: String, config: JSONValue, size: GridSize, metrics: GridMetrics, actions: any ActionDispatching) {
+    public init(
+        instanceID: String, config: JSONValue, size: GridSize, metrics: GridMetrics,
+        actions: any ActionDispatching, state: StateStore
+    ) {
         self.instanceID = instanceID
         self.config = config
         self.size = size
         self.metrics = metrics
         self.actions = actions
+        self.state = state
     }
 }
 
@@ -69,7 +74,7 @@ public protocol BuiltInWidget: Sendable {
     }
 
     public func makeView(
-        for widget: PlacedWidget, metrics: GridMetrics, actions: any ActionDispatching
+        for widget: PlacedWidget, metrics: GridMetrics, actions: any ActionDispatching, state: StateStore
     ) -> Result<AnyView, WidgetProblem> {
         if let problem = widget.problem { return .failure(problem) }
         // The registry can change after validation, so a type can be missing here too.
@@ -81,7 +86,8 @@ public protocol BuiltInWidget: Sendable {
             config: widget.spec.config,
             size: widget.spec.frame.size,
             metrics: metrics,
-            actions: actions)
+            actions: actions,
+            state: state)
         do {
             return .success(try descriptor.make(context))
         } catch let error as DecodingError {
