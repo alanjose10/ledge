@@ -11,6 +11,7 @@ private struct NoActions: ActionDispatching {
 /// Draws each page of a layout into a PNG file, so a person can examine a style change with no dashboard panel.
 /// It runs only with `EDGE_SNAPSHOT_DIR`. `EDGE_SNAPSHOT_LAYOUT` names a layout file; the default layout is used
 /// without it. The window is never shown, and the web widget loads no page.
+/// `EDGE_SNAPSHOT_STATES` and `EDGE_SNAPSHOT_WAIT_MS` change the sample sessions and the time before each picture.
 private let snapshotDirectory = ProcessInfo.processInfo.environment["EDGE_SNAPSHOT_DIR"]
 
 @MainActor @Suite struct SnapshotTests {
@@ -29,9 +30,12 @@ private let snapshotDirectory = ProcessInfo.processInfo.environment["EDGE_SNAPSH
             ("notes", .done, "Sort the reading list", nil, 1260),
             ("dotfiles", .idle, nil, nil, 8200),
         ]
-        for (index, item) in sessions.enumerated() {
+        // `EDGE_SNAPSHOT_STATES` gives all sample sessions one state, or no sessions with `none`.
+        let forced = ProcessInfo.processInfo.environment["EDGE_SNAPSHOT_STATES"]
+        for (index, item) in sessions.enumerated() where forced != "none" {
             let session = ClaudeSession(
-                sessionId: "s\(index)", project: item.0, title: item.2, state: item.1,
+                sessionId: "s\(index)", project: item.0, title: item.2,
+                state: forced.flatMap(ClaudeSessionState.init(rawValue:)) ?? item.1,
                 since: now.addingTimeInterval(-item.4), at: now, message: item.3)
             try await store.publish(Topic("claude.session.s\(index)")!, try value(session))
         }
@@ -104,7 +108,9 @@ private let snapshotDirectory = ProcessInfo.processInfo.environment["EDGE_SNAPSH
 
         for (index, name) in model.pageNames.enumerated() {
             try model.switchPage(.index(index))
-            try await Task.sleep(for: .milliseconds(700))
+            // `EDGE_SNAPSHOT_WAIT_MS` gives a widget with a history, such as the system graph, time to fill.
+            let wait = ProcessInfo.processInfo.environment["EDGE_SNAPSHOT_WAIT_MS"].flatMap(Int.init) ?? 700
+            try await Task.sleep(for: .milliseconds(min(max(wait, 100), 60_000)))
             host.layoutSubtreeIfNeeded()
             let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
             host.cacheDisplay(in: host.bounds, to: bitmap)

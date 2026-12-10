@@ -8,6 +8,8 @@
     registry.register(StatusListWidget.self)
     registry.register(UsageWidget.self)
     registry.register(ClaudeSessionsWidget.self)
+    registry.register(SessionPetWidget.self)
+    registry.register(SystemGraphWidget.self)
     if loadsWebPages {
         registry.register(WebWidget.self)
     } else {

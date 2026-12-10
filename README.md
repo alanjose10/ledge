@@ -372,6 +372,28 @@ The script never renews the token. When the token is expired, the script does no
 
 Run it on a timer, for example each 5 minutes from a launchd agent, with `EDGECTL` set to the path of `edgectl`.
 
+## System graph
+
+`core.system-graph` shows the CPU load and the memory in use of this Mac as two lines over the last minute.
+It has no config. The size is at least 2×1. It reads the counters of the kernel one time in a second.
+It starts no process and needs no permission.
+The memory value is app memory, wired memory and compressed memory, as a part of the physical memory.
+
+## Session pet
+
+`claude.pet` is a small pixel animal that shows the state of all Claude Code sessions at a glance.
+It has no config. The size is at least 2×1.
+
+| Sessions | The animal | The line below |
+|---|---|---|
+| One or more need you | jumps, with an orange `!` | `1 needs you` |
+| One or more work, none needs you | runs | `2 working` |
+| None works, one or more are done | sits and blinks | `All done` |
+| All idle, or no session | sleeps | `Asleep` |
+
+A tap goes to the terminal of the first session that needs you, as a tap on its row does. In the other states a tap does nothing.
+The line below has counts only, and no text from a session.
+
 ## Actions
 
 A button runs its `action` when you tap it. An action is an object with a `kind`:
