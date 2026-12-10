@@ -44,7 +44,7 @@ Each widget type supports only some sizes:
 | Type | Sizes (columns × rows) | Config |
 |---|---|---|
 | `core.clock` | 2×1, 3×2, 4×2 | `hour24`, `showSeconds`, `showDate`, `timeZone` |
-| `core.button` | 1×1, 2×1, 2×2 | `icon` (an SF Symbol name), `label`, `color`, `action` (necessary), `stateTopic` |
+| `core.button` | 1×1, 2×1, 2×2 | `icon` (an SF Symbol name, or `app`), `label`, `color`, `action` (necessary), `stateTopic` |
 | `core.text` | any | `topic` (necessary), `placeholder` |
 | `core.progress` | 2×1 or larger | `topic` (necessary), `placeholder` |
 | `core.status-list` | 3×2 or larger | `topic` (necessary), `placeholder` |
@@ -88,6 +88,21 @@ Example:
   ]
 }
 ```
+
+The `icon` value `app` shows the real icon of the app that an `open-app` action with a `bundleId` opens:
+
+```json
+{ "id": "mail", "type": "core.button", "frame": [5, 0, 1, 1],
+  "config": { "icon": "app", "label": "Mail",
+              "action": { "kind": "open-app", "bundleId": "com.apple.mail" } } }
+```
+
+- The value `app` always means the app icon. You cannot use the SF Symbol with the name `app`.
+- The app icon has its own colors. The tile color does not change.
+- The button does not start the app to get the icon.
+- A `stateTopic` value can set `icon` to `app`. The app is always the app of the config `action`; a state value cannot select an app.
+- With a different action kind, an `open-app` action with only a `path`, or an app that is not installed, the button shows no icon.
+  The button then shows the `label`, or the action kind when there is no `label`.
 
 A fault in the file never stops the app:
 

@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 import EdgeCore
@@ -5,6 +6,18 @@ import EdgeCore
 
 private func config(_ json: String) throws -> ButtonWidget.Config {
     try JSONDecoder().decode(ButtonWidget.Config.self, from: Data(json.utf8))
+}
+
+@MainActor private final class FakeAppIcons: AppIconProviding {
+    let icons: [String: NSImage]
+    private(set) var asked: [String] = []
+
+    init(icons: [String: NSImage]) { self.icons = icons }
+
+    func icon(bundleID: String) -> NSImage? {
+        asked.append(bundleID)
+        return icons[bundleID]
+    }
 }
 
 @MainActor @Suite struct ButtonWidgetTests {
@@ -73,6 +86,85 @@ private func config(_ json: String) throws -> ButtonWidget.Config {
         #expect(ButtonWidget.appearance(config: empty, state: nil).label == nil)
         let full = try config(#"{"label":"Mute","action":{"kind":"page","to":"next"}}"#)
         #expect(ButtonWidget.appearance(config: full, state: .object(["label": .string("")])).label == "Mute")
+    }
+
+    // No icon value gives no icon, and another value is a symbol name.
+    @Test func iconChoiceForNoneAndSymbol() {
+        let action = Action.page(.next)
+        #expect(ButtonWidget.iconChoice(nil, action: action) == .none)
+        #expect(ButtonWidget.iconChoice("hammer", action: action) == .symbol("hammer"))
+        #expect(ButtonWidget.iconChoice("app.badge", action: action) == .symbol("app.badge"))
+    }
+
+    // The value "app" with an open-app action that has a bundle identifier gives the app icon.
+    @Test func iconChoiceForAppWithBundleIdentifier() {
+        let action = Action.openApp(bundleID: "com.apple.Safari", path: nil)
+        #expect(ButtonWidget.iconChoice("app", action: action) == .app(bundleID: "com.apple.Safari"))
+    }
+
+    // The value "app" with any other action gives no icon.
+    @Test func iconChoiceForAppWithOtherActions() {
+        let others: [Action] = [
+            .openApp(bundleID: nil, path: "/Applications/Safari.app"),
+            .openApp(bundleID: "", path: nil),
+            .openURL(URL(string: "https://example.com")!),
+            .page(.next),
+            .shortcut(name: "Toggle Mic"),
+            .multi(actions: [.openApp(bundleID: "com.apple.Safari", path: nil)], delayMs: 0),
+            .unsupported(kind: "calendar"),
+        ]
+        for action in others {
+            #expect(ButtonWidget.iconChoice("app", action: action) == .none)
+        }
+    }
+
+    // A state icon "app" gives the app of the config action, and a state bundle identifier has no effect.
+    @Test func stateAppIconUsesConfigBundleIdentifier() throws {
+        let c = try config(#"{"icon":"mic","action":{"kind":"open-app","bundleId":"com.apple.Safari"}}"#)
+        let state: JSONValue = .object(["icon": .string("app"), "bundleId": .string("com.example.Other")])
+        let look = ButtonWidget.appearance(config: c, state: state)
+        #expect(ButtonWidget.iconChoice(look.icon, action: c.action) == .app(bundleID: "com.apple.Safari"))
+    }
+
+    // A state icon "app" on a button with no open-app action gives no icon.
+    @Test func stateAppIconWithOtherActionGivesNoIcon() throws {
+        let c = try config(#"{"icon":"mic","action":{"kind":"shortcut","name":"Toggle Mic"}}"#)
+        let state: JSONValue = .object(["icon": .string("app"), "bundleId": .string("com.example.Other")])
+        let look = ButtonWidget.appearance(config: c, state: state)
+        #expect(ButtonWidget.iconChoice(look.icon, action: c.action) == .none)
+    }
+
+    // An installed app gives its image, and the lookup gets the config bundle identifier.
+    @Test func tileIconForInstalledApp() {
+        let image = NSImage(size: NSSize(width: 16, height: 16))
+        let apps = FakeAppIcons(icons: ["com.apple.Safari": image])
+        #expect(ButtonWidget.tileIcon(.app(bundleID: "com.apple.Safari"), apps: apps) == .image(image))
+        #expect(apps.asked == ["com.apple.Safari"])
+    }
+
+    // An app that is not installed gives no icon.
+    @Test func tileIconForMissingApp() {
+        let apps = FakeAppIcons(icons: [:])
+        #expect(ButtonWidget.tileIcon(.app(bundleID: "com.example.None"), apps: apps) == nil)
+    }
+
+    // A symbol choice gives the symbol or the missing symbol, and no choice gives no icon. No lookup occurs.
+    @Test func tileIconForSymbolAndNone() {
+        let apps = FakeAppIcons(icons: [:])
+        #expect(ButtonWidget.tileIcon(.symbol("hammer"), apps: apps) == .symbol("hammer"))
+        #expect(ButtonWidget.tileIcon(.symbol("not-a-real-symbol-xyz"), apps: apps)
+            == .symbol(ButtonWidget.missingSymbol))
+        #expect(ButtonWidget.tileIcon(.none, apps: apps) == nil)
+        #expect(apps.asked.isEmpty)
+    }
+
+    // With no icon and no label, the tile shows the action kind as the label.
+    @Test func labelFallsBackToActionKindWithNoIcon() {
+        let action = Action.openApp(bundleID: "com.example.None", path: nil)
+        #expect(ButtonWidget.labelText(label: nil, hasIcon: false, action: action) == "open-app")
+        #expect(ButtonWidget.labelText(label: nil, hasIcon: true, action: action) == nil)
+        #expect(ButtonWidget.labelText(label: "Mail", hasIcon: true, action: action) == "Mail")
+        #expect(ButtonWidget.labelText(label: "Mail", hasIcon: false, action: action) == "Mail")
     }
 
     // registerBuiltIns adds both widgets with their size rules.
