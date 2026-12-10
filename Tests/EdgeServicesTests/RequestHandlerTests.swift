@@ -46,6 +46,39 @@ private func action(_ text: String) throws -> JSONValue {
         #expect(failureCode(await handler.handle(.get(topic: "core.x"))) == .notFound)
     }
 
+    // Checks that the socket cannot publish to or delete a claude topic, and can still read one.
+    @Test func claudeTopicsAreReadOnly() async {
+        let store = StateStore()
+        let handler = makeHandler(store: store)
+        let readOnly = ProtocolError(code: .reservedTopic, message: "claude topics are read-only")
+        for name in ["claude", "claude.session.s1", "claude.other"] {
+            #expect(await handler.handle(.publish(topic: name, value: .null, ttl: nil)) == .failure(readOnly), "\(name)")
+            #expect(await handler.handle(.delete(topic: name)) == .failure(readOnly), "\(name)")
+        }
+        // A topic whose first segment only starts with claude is not reserved.
+        #expect(await handler.handle(.publish(topic: "claudes.x", value: .null, ttl: nil)) == .ok)
+
+        // A row from claude-hook can be read, listed and watched.
+        let event = ClaudeHookEvent(sessionID: "S1", eventName: "UserPromptSubmit")
+        #expect(await handler.handle(.claudeHook(event: event, at: Date(), terminal: nil)) == .ok)
+        guard case .entry(let entry) = await handler.handle(.get(topic: "claude.session.s1")) else {
+            Issue.record("get of a claude topic did not give an entry")
+            return
+        }
+        #expect(entry.topic.name == "claude.session.s1")
+        guard case .entries(let entries) = await handler.handle(.list(prefix: "claude.")) else {
+            Issue.record("list of claude topics did not give entries")
+            return
+        }
+        #expect(entries.map(\.topic.name) == ["claude.session.s1"])
+        guard case .success = await handler.subscribe(pattern: "claude.*") else {
+            Issue.record("a subscription to claude topics gave an error")
+            return
+        }
+        // The refused delete left the row.
+        #expect(await store.get(Topic("claude.session.s1")!) != nil)
+    }
+
     // Checks that store limits map to protocol errors.
     @Test func limitsMapToTooLarge() async {
         let handler = makeHandler()

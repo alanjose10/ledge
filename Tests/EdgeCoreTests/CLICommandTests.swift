@@ -259,7 +259,8 @@ private func entry(_ name: String, _ value: JSONValue) -> StateEntry {
         #expect(ClaudeHookCLI.terminal(environment: [key: "com.mitchellh.ghostty"]) == "com.mitchellh.ghostty")
         #expect(ClaudeHookCLI.terminal(environment: [key: "com.Apple-Terminal.2"]) == "com.Apple-Terminal.2")
         #expect(ClaudeHookCLI.terminal(environment: [key: String(repeating: "a", count: 255)]) == String(repeating: "a", count: 255))
-        for bad in ["bad id!", "", String(repeating: "a", count: 256), "com.example_term", "com.é"] {
+        let combining = "a" + String(repeating: "\u{0301}", count: 300)
+        for bad in ["bad id!", "", String(repeating: "a", count: 256), "com.example_term", "com.é", combining] {
             #expect(ClaudeHookCLI.terminal(environment: [key: bad]) == nil, "\(bad)")
         }
         #expect(ClaudeHookCLI.terminal(environment: [:]) == nil)

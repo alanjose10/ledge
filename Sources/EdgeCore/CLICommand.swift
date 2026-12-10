@@ -314,13 +314,9 @@ public enum ClaudeHookCLI {
         return .claudeHook(event: event, at: now, terminal: terminal(environment: environment))
     }
 
-    /// The bundle identifier of the terminal app when it has 1 to 255 characters of `A-Za-z0-9.-`.
+    /// The bundle identifier of the terminal app when `ClaudeSession.isValidTerminal` accepts it.
     public static func terminal(environment: [String: String]) -> String? {
-        guard let value = environment["__CFBundleIdentifier"], (1...255).contains(value.unicodeScalars.count) else { return nil }
-        let valid = value.unicodeScalars.allSatisfy { scalar in
-            (scalar >= "a" && scalar <= "z") || (scalar >= "A" && scalar <= "Z") || (scalar >= "0" && scalar <= "9")
-                || scalar == "." || scalar == "-"
-        }
-        return valid ? value : nil
+        guard let value = environment["__CFBundleIdentifier"], ClaudeSession.isValidTerminal(value) else { return nil }
+        return value
     }
 }

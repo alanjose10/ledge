@@ -232,6 +232,14 @@ private final class Fixture {
         #expect(reserved.status == 1)
         #expect(reserved.stderr.contains("reserved_topic"))
 
+        // A claude topic is read-only too: only claude-hook writes it.
+        let claude = try fixture.run(["publish", "claude.session.x", "1"])
+        #expect(claude.status == 1)
+        #expect(claude.stderr.contains("reserved_topic"))
+        let claudeDelete = try fixture.run(["state", "delete", "claude.session.x"])
+        #expect(claudeDelete.status == 1)
+        #expect(claudeDelete.stderr.contains("reserved_topic"))
+
         // A value that is not JSON fails before any connection: with no server it still exits with 1, not 2.
         let missing = try Edgectl(["publish", "a.b", "nope"], socket: fixture.folder + "/absent.sock", folder: fixture.folder).wait()
         #expect(missing.status == 1)
@@ -330,13 +338,20 @@ private final class Fixture {
         let folder = try makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(atPath: folder) }
 
-        let start = Date()
+        // The time includes the process launch, so the median of 5 runs is below 500 ms and each run below 2 s.
         let payload = #"{"session_id":"s","hook_event_name":"Stop"}"#
-        let result = try Edgectl(["claude-hook"], socket: folder + "/absent.sock", folder: folder, input: .text(payload)).wait()
-        #expect(Date().timeIntervalSince(start) < 0.5)
-        #expect(result.status == 0)
-        #expect(result.stdout.isEmpty)
-        #expect(result.stderr.isEmpty)
+        var durations: [TimeInterval] = []
+        for _ in 0..<5 {
+            let start = Date()
+            let result = try Edgectl(["claude-hook"], socket: folder + "/absent.sock", folder: folder, input: .text(payload)).wait()
+            let duration = Date().timeIntervalSince(start)
+            durations.append(duration)
+            #expect(duration < 2)
+            #expect(result.status == 0)
+            #expect(result.stdout.isEmpty)
+            #expect(result.stderr.isEmpty)
+        }
+        #expect(durations.sorted()[2] < 0.5, "\(durations)")
     }
 
     // Checks bad stdin and bad arguments.

@@ -107,6 +107,15 @@ public struct ClaudeSession: Sendable, Equatable, Codable {
         self.pendingTool = pendingTool
         self.terminal = terminal
     }
+
+    /// A terminal is a bundle identifier: 1 to 255 characters of `A-Za-z0-9.-`. These are ASCII, so the
+    /// bound is also a byte bound.
+    public static func isValidTerminal(_ value: String) -> Bool {
+        (1...255).contains(value.utf8.count) && value.unicodeScalars.allSatisfy { scalar in
+            (scalar >= "a" && scalar <= "z") || (scalar >= "A" && scalar <= "Z") || (scalar >= "0" && scalar <= "9")
+                || scalar == "." || scalar == "-"
+        }
+    }
 }
 
 /// Turns a sequence of hook events into the state of one session.

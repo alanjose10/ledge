@@ -86,6 +86,10 @@ public struct EdgeRequestHandler: RequestHandling {
         if name == "core" || name.hasPrefix("core.") {
             return .failure(ProtocolError(code: .reservedTopic, message: "core topics are read-only"))
         }
+        // Only `claude-hook` writes these topics, so a forged row cannot hide or outlive a real session.
+        if name == "claude" || name.hasPrefix("claude.") {
+            return .failure(ProtocolError(code: .reservedTopic, message: "claude topics are read-only"))
+        }
         return .success(topic)
     }
 

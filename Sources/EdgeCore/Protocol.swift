@@ -28,7 +28,7 @@ public enum Request: Sendable, Equatable {
     case subscribe(pattern: String)
     case action(JSONValue)
     case reload
-    /// `at` is when `edgectl` read the hook; `terminal` is a bundle identifier of at most 255 characters.
+    /// `at` is when `edgectl` read the hook; `terminal` passes `ClaudeSession.isValidTerminal`.
     case claudeHook(event: ClaudeHookEvent, at: Date, terminal: String?)
 }
 
@@ -200,7 +200,7 @@ public enum WireCodec {
         guard let seconds = try number(object, "at") else { throw missing("at") }
         guard seconds.isFinite else { throw wrongType("at") }
         let terminal = try string(object, "terminal")
-        if let terminal, terminal.count > 255 { throw wrongType("terminal") }
+        if let terminal, !ClaudeSession.isValidTerminal(terminal) { throw wrongType("terminal") }
         return .claudeHook(event: event, at: Date(timeIntervalSince1970: seconds), terminal: terminal)
     }
 

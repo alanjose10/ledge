@@ -138,7 +138,7 @@ The app keeps a store of topics. Each topic has a JSON value. Widgets show the v
 - The store holds at most 1000 topics.
 - A value with a TTL (`--ttl <seconds>`) expires after that time. A new publish replaces the value and the TTL.
 - A TTL is at most 315,360,000 s (10 years). If `state.json` has an expiry that is later, the app changes it to 10 years from the start.
-- The `core.` namespace is reserved for the app. `edgectl` cannot write or delete a `core.` topic. It gets the error `reserved_topic`.
+- The `core.` and `claude.` namespaces are reserved for the app. `edgectl` cannot write or delete a topic in them. It gets the error `reserved_topic`. Only `edgectl claude-hook` changes a `claude.` topic.
 - The app saves the store in `state.json` in the config folder. The file has mode `0600`. The app writes it at most 1 s after a change, and when it quits.
 - At start, the app loads `state.json` and drops the expired values. If the file is not valid, the app renames it to `state.json.bad` and starts with an empty store. A file with more than 34 levels (the list, the entry and 32 levels of value) is not valid.
 
@@ -221,7 +221,7 @@ When an action fails, the button flashes red. The log gets the cause.
 - The socket accepts at most 64 connections at the same time. The app closes a new connection above that number at once.
 - The socket can run only the `page` action. It refuses all other kinds with the error `forbidden`.
 - `shell` and `keystroke` actions come only from `layout.json`. A process that can write `layout.json` can already run code as your user.
-- The `core.` namespace is reserved for the app. The socket cannot write it.
+- The `core.` and `claude.` namespaces are reserved for the app. The socket cannot publish to them or delete from them. Only the `claude-hook` operation changes a `claude.` topic.
 
 ## Signature and Accessibility permission
 

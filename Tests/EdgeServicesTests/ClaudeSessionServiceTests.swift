@@ -132,6 +132,82 @@ private func json(_ session: ClaudeSession) throws -> JSONValue {
         }
     }
 
+    // Checks the order that the earlier design got wrong: the SessionEnd update runs fully before the older update.
+    @Test func sessionEndBeforeOlderUpdate() async {
+        let (_, store, service) = makeService()
+        await service.handle(event("UserPromptSubmit"), at: t(1), terminal: nil)
+        await service.handle(event("SessionEnd"), at: t(5), terminal: nil)
+        #expect(await store.get(topic("s1")) == nil)
+        #expect(await service.tombstoneCount == 1)
+
+        await service.handle(event("PostToolUse", tool: "Bash"), at: t(4), terminal: nil)
+        #expect(await store.get(topic("s1")) == nil)
+    }
+
+    // Checks the decision with a tombstone and no stored row: an event not later than the end is refused.
+    @Test func decisionRefusesEventsBeforeTheEnd() {
+        let end = Tombstone(end: t(5), recorded: t(100))
+        var tombstones = [topic("s1"): end]
+        for seconds in [4.0, 5.0] {
+            let decision = ClaudeSessionService.decide(
+                event("PostToolUse", tool: "Bash"), topic: topic("s1"), at: t(seconds), terminal: nil, now: t(100),
+                entry: nil, tombstones: &tombstones)
+            #expect(decision == .keep, "\(seconds)")
+        }
+        #expect(tombstones == [topic("s1"): end])
+
+        // A later event is applied; the tombstone stays for the rest of its 60 s.
+        let later = ClaudeSessionService.decide(
+            event("UserPromptSubmit"), topic: topic("s1"), at: t(6), terminal: nil, now: t(100), entry: nil, tombstones: &tombstones)
+        guard case .set(let value, let ttl) = later else {
+            Issue.record("a later event was not applied")
+            return
+        }
+        #expect(ttl == ClaudeSessionMapper.ttl)
+        #expect((try? value.decode(ClaudeSession.self))?.state == .working)
+        #expect(tombstones == [topic("s1"): end])
+
+        // After 60 s the tombstone is gone, and the older event is applied.
+        let expired = ClaudeSessionService.decide(
+            event("PostToolUse", tool: "Bash"), topic: topic("s1"), at: t(4), terminal: nil, now: t(161), entry: nil,
+            tombstones: &tombstones)
+        #expect(tombstones.isEmpty)
+        guard case .set = expired else {
+            Issue.record("an event after the tombstone expired was not applied")
+            return
+        }
+    }
+
+    // Checks when a SessionEnd records a tombstone: on a delete, or with no row; not for the row of another id.
+    @Test func decisionRecordsTombstoneOnDeleteOnly() throws {
+        let end = event("SessionEnd")
+
+        // No row: the delete records the end.
+        var tombstones: [Topic: Tombstone] = [:]
+        #expect(ClaudeSessionService.decide(end, topic: topic("s1"), at: t(5), terminal: nil, now: t(100), entry: nil, tombstones: &tombstones) == .remove)
+        #expect(tombstones == [topic("s1"): Tombstone(end: t(5), recorded: t(100))])
+
+        // A row of this session: the delete records the end.
+        let own = ClaudeSession(sessionId: "S1", project: "proj", state: .working, since: t(1), at: t(1))
+        let ownEntry = StateEntry(topic: topic("s1"), value: try json(own), updatedAt: t(1))
+        tombstones = [:]
+        #expect(ClaudeSessionService.decide(end, topic: topic("s1"), at: t(5), terminal: nil, now: t(100), entry: ownEntry, tombstones: &tombstones) == .remove)
+        #expect(tombstones[topic("s1")]?.end == t(5))
+
+        // A row of another id on the same topic: no delete and no tombstone.
+        let other = ClaudeSession(sessionId: "s1", project: "proj", state: .working, since: t(1), at: t(1))
+        let otherEntry = StateEntry(topic: topic("s1"), value: try json(other), updatedAt: t(1))
+        tombstones = [:]
+        #expect(ClaudeSessionService.decide(end, topic: topic("s1"), at: t(5), terminal: nil, now: t(100), entry: otherEntry, tombstones: &tombstones) == .keep)
+        #expect(tombstones.isEmpty)
+
+        // A SessionEnd older than the row of this session: the session continued, so no tombstone.
+        let newer = ClaudeSession(sessionId: "S1", project: "proj", state: .working, since: t(9), at: t(9))
+        let newerEntry = StateEntry(topic: topic("s1"), value: try json(newer), updatedAt: t(9))
+        #expect(ClaudeSessionService.decide(end, topic: topic("s1"), at: t(5), terminal: nil, now: t(100), entry: newerEntry, tombstones: &tombstones) == .keep)
+        #expect(tombstones.isEmpty)
+    }
+
     // Checks that a stored session with an `at` far in the future counts as absent.
     @Test func storedFutureAtCountsAsAbsent() async throws {
         let (_, store, service) = makeService()

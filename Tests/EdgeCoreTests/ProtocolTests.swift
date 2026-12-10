@@ -109,6 +109,13 @@ import Testing
         for text in bad {
             #expect(decodeFailure(text)?.code == .badRequest, "\(text)")
         }
+        // A terminal follows the rule of edgectl: 1 to 255 bytes of A-Za-z0-9.-. One character of many
+        // combining marks has a count of 1 but more than 255 bytes.
+        let badTerminals = ["", "bad id!", "com.example_term", "com.é", "a" + String(repeating: "\u{0301}", count: 300)]
+        for terminal in badTerminals {
+            let text = #"{"op":"claude-hook","event":\#(event),"at":1,"terminal":"\#(terminal)"}"#
+            #expect(decodeFailure(text)?.code == .badRequest, "\(terminal.utf8.count) bytes")
+        }
     }
 
     // A null or absent ttl and prefix both mean nil.
