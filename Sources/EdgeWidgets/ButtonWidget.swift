@@ -127,6 +127,16 @@ public enum ButtonWidget: BuiltInWidget {
         return text
     }
 
+    /// The side of an app icon in grid units. An app icon is the subject of its tile, so it takes the room that the
+    /// tile has: about half of the tile height with a label, and more with no label. A cell is 160 by 180 units.
+    static func appIconSide(size: GridSize, hasLabel: Bool) -> CGFloat {
+        switch (size.rows > 1, size.columns > 1) {
+        case (true, _): hasLabel ? 176 : 224
+        case (false, true): hasLabel ? 88 : 124
+        case (false, false): hasLabel ? 80 : 112
+        }
+    }
+
     @MainActor public static func body(config: Config, context: WidgetContext) -> some View {
         ButtonTile(
             config: config, size: context.size, unit: context.metrics.unit,
@@ -187,8 +197,6 @@ private struct ButtonTile: View {
     }
 
     private var symbolSize: CGFloat { 56 * unit * scale }
-    // The art of a macOS app icon is about 80 % of its frame, so this frame matches the symbol size.
-    private var appIconSide: CGFloat { symbolSize * 1.25 }
 
     private var tileColor: Color {
         if failed { return .red }
@@ -212,7 +220,9 @@ private struct ButtonTile: View {
                         .resizable()
                         .interpolation(.high)
                         .aspectRatio(contentMode: .fit)
-                        .frame(width: appIconSide, height: appIconSide)
+                        .frame(
+                            width: ButtonWidget.appIconSide(size: size, hasLabel: labelText != nil) * unit,
+                            height: ButtonWidget.appIconSide(size: size, hasLabel: labelText != nil) * unit)
                 case nil:
                     EmptyView()
                 }

@@ -178,4 +178,22 @@ private func config(_ json: String) throws -> ButtonWidget.Config {
         #expect(button?.allows(GridSize(columns: 1, rows: 1)) == true)
         #expect(button?.allows(GridSize(columns: 3, rows: 1)) == false)
     }
+
+    @Test func appIconUsesTheRoomOfTheTile() {
+        let small = GridSize(columns: 1, rows: 1), wide = GridSize(columns: 2, rows: 1), large = GridSize(columns: 2, rows: 2)
+        // A cell is 160 by 180 units, and the tile content has an inset of about 16 units at each side.
+        let room: [(GridSize, CGFloat, CGFloat)] = [(small, 128, 148), (wide, 288, 148), (large, 288, 328)]
+        for (size, width, height) in room {
+            let withLabel = ButtonWidget.appIconSide(size: size, hasLabel: true)
+            let alone = ButtonWidget.appIconSide(size: size, hasLabel: false)
+            // The label needs one line of text and the spacing below the icon.
+            let label: CGFloat = size.rows > 1 ? 60 : 44
+            #expect(alone > withLabel)
+            #expect(alone <= min(width, height))
+            #expect(withLabel + label <= height)
+            #expect(withLabel <= width)
+        }
+        // The icon takes about half of the height of the largest tile.
+        #expect(ButtonWidget.appIconSide(size: large, hasLabel: true) >= 160)
+    }
 }
