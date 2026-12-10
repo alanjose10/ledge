@@ -13,24 +13,27 @@ public enum ButtonWidget: BuiltInWidget {
         public var icon: String?
         /// The bundle identifier of the app whose icon the value "app" shows, for an action that opens no app.
         public var iconApp: String?
+        /// The path of an image file to show as the icon when `icon` is absent. It is absolute or starts with `~/`.
+        public var iconFile: String?
         public var label: String?
         public var color: String?
         public var action: Action
         public var stateTopic: Topic?
 
         public init(
-            icon: String? = nil, iconApp: String? = nil, label: String? = nil, color: String? = nil, action: Action,
-            stateTopic: Topic? = nil
+            icon: String? = nil, iconApp: String? = nil, iconFile: String? = nil, label: String? = nil,
+            color: String? = nil, action: Action, stateTopic: Topic? = nil
         ) {
             self.icon = icon
             self.iconApp = iconApp
+            self.iconFile = iconFile
             self.label = label
             self.color = color
             self.action = action
             self.stateTopic = stateTopic
         }
 
-        private enum Key: String, CodingKey { case icon, iconApp, label, color, action, stateTopic }
+        private enum Key: String, CodingKey { case icon, iconApp, iconFile, label, color, action, stateTopic }
 
         public init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: Key.self)
@@ -39,6 +42,11 @@ public enum ButtonWidget: BuiltInWidget {
             if let iconApp, !ClaudeSession.isValidTerminal(iconApp) {
                 throw DecodingError.dataCorruptedError(
                     forKey: .iconApp, in: c, debugDescription: "iconApp must be a bundle identifier")
+            }
+            iconFile = try c.decodeIfPresent(String.self, forKey: .iconFile)
+            if let iconFile, ButtonWidget.iconFilePath(iconFile) == nil {
+                throw DecodingError.dataCorruptedError(
+                    forKey: .iconFile, in: c, debugDescription: "iconFile must be an absolute path or start with ~/")
             }
             label = try c.decodeIfPresent(String.self, forKey: .label)
             color = try c.decodeIfPresent(String.self, forKey: .color)
@@ -64,6 +72,14 @@ public enum ButtonWidget: BuiltInWidget {
         case none
         case symbol(String)
         case app(bundleID: String)
+        case file(path: String)
+    }
+
+    /// The full path of an `iconFile` value, or nil when the value is not absolute and does not start with `~/`.
+    static func iconFilePath(_ value: String) -> String? {
+        if value.hasPrefix("/") { return value }
+        if value.hasPrefix("~/") { return NSString(string: value).expandingTildeInPath }
+        return nil
     }
 
     /// What the tile draws in place of the icon value.
@@ -80,8 +96,11 @@ public enum ButtonWidget: BuiltInWidget {
     /// The value "app" gives the icon of the app of an `open-app` action with a bundle identifier. For another
     /// action it gives the icon of the `iconApp` of the config, else no icon.
     /// The bundle identifier comes only from the config, because a state value must not select an app.
-    static func iconChoice(_ icon: String?, action: Action, iconApp: String? = nil) -> IconChoice {
-        guard let icon else { return .none }
+    /// With no icon value, the `iconFile` of the config gives its image.
+    static func iconChoice(
+        _ icon: String?, action: Action, iconApp: String? = nil, iconFile: String? = nil
+    ) -> IconChoice {
+        guard let icon else { return iconFile.flatMap(iconFilePath).map { .file(path: $0) } ?? .none }
         guard icon == appIconValue else { return .symbol(icon) }
         if case .openApp(let bundleID?, _) = action, !bundleID.isEmpty { return .app(bundleID: bundleID) }
         if let iconApp, !iconApp.isEmpty { return .app(bundleID: iconApp) }
@@ -94,6 +113,7 @@ public enum ButtonWidget: BuiltInWidget {
         case .none: nil
         case .symbol(let name): .symbol(symbolName(name) ?? missingSymbol)
         case .app(let bundleID): apps.icon(bundleID: bundleID).map(TileIcon.image)
+        case .file(let path): FileIcons.shared.image(path: path).map(TileIcon.image)
         }
     }
 
@@ -164,6 +184,25 @@ public enum ButtonWidget: BuiltInWidget {
     func icon(bundleID: String) -> NSImage?
 }
 
+/// Reads image files for `iconFile`. A file that is absent, too large or not an image gives no icon.
+@MainActor final class FileIcons {
+    static let shared = FileIcons()
+
+    static let maxBytes = 5 * 1024 * 1024
+
+    // Only found images go in the cache, so a file that you add later shows after the next layout load.
+    private var cache: [String: NSImage] = [:]
+
+    func image(path: String) -> NSImage? {
+        if let image = cache[path] { return image }
+        let size = (try? FileManager.default.attributesOfItem(atPath: path)[.size] as? Int) ?? nil
+        guard let size, size > 0, size <= Self.maxBytes, let image = NSImage(contentsOfFile: path), image.isValid
+        else { return nil }
+        cache[path] = image
+        return image
+    }
+}
+
 /// Reads app icons from Launch Services. It never starts an app.
 @MainActor final class WorkspaceAppIcons: AppIconProviding {
     static let shared = WorkspaceAppIcons()
@@ -208,7 +247,9 @@ private struct ButtonTile: View {
     }
 
     private var tileIcon: ButtonWidget.TileIcon? {
-        ButtonWidget.tileIcon(ButtonWidget.iconChoice(appearance.icon, action: config.action, iconApp: config.iconApp), apps: apps)
+        ButtonWidget.tileIcon(ButtonWidget.iconChoice(
+                appearance.icon, action: config.action, iconApp: config.iconApp, iconFile: config.iconFile),
+            apps: apps)
     }
 
     private var symbolSize: CGFloat { 56 * unit * scale }

@@ -117,6 +117,30 @@ private func config(_ json: String) throws -> ButtonWidget.Config {
         #expect(throws: (any Error).self) { try bad.decode(ButtonWidget.Config.self) }
     }
 
+    // Checks that `iconFile` gives its image only with no icon value, and that a relative path is a config error.
+    @Test func iconChoiceForIconFile() throws {
+        let action = Action.page(.next)
+        #expect(ButtonWidget.iconChoice(nil, action: action, iconFile: "/tmp/a.png") == .file(path: "/tmp/a.png"))
+        #expect(ButtonWidget.iconChoice("gear", action: action, iconFile: "/tmp/a.png") == .symbol("gear"))
+        #expect(ButtonWidget.iconFilePath("~/a.png")?.hasSuffix("/a.png") == true)
+        #expect(ButtonWidget.iconFilePath("~/a.png")?.hasPrefix("/") == true)
+        #expect(ButtonWidget.iconFilePath("a.png") == nil)
+        let bad = JSONValue.object([
+            "iconFile": .string("icons/a.png"),
+            "action": .object(["kind": .string("page"), "target": .string("next")]),
+        ])
+        #expect(throws: (any Error).self) { try bad.decode(ButtonWidget.Config.self) }
+    }
+
+    // Checks that a file that is absent or not an image gives no icon and no crash.
+    @Test func fileIconsRefuseBadFiles() throws {
+        #expect(FileIcons.shared.image(path: "/nonexistent/edge-icon.png") == nil)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("edge-icon-\(UUID().uuidString).png")
+        try Data("not an image".utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        #expect(FileIcons.shared.image(path: url.path) == nil)
+    }
+
     // The value "app" with any other action gives no icon.
     @Test func iconChoiceForAppWithOtherActions() {
         let others: [Action] = [
