@@ -237,8 +237,13 @@ and the time since the state changed.
 | `done` | green | Claude Code stopped and waits for the next prompt. |
 | `idle` | gray | The session started and has no prompt yet. |
 
-The rows go in this order: `needs-you`, `working`, `done`, `idle`. In each state, the oldest row is first.
-In `needs-you`, the row shows the message of Claude Code, if one exists.
+The rows go in this order: `needs-you`, `working`, `done`, `idle`. In each state, the row with the most recent change
+is first. Rows with the same state and the same time go in the order of the session id.
+A `needs-you` row has an orange tint behind the full row and a bold project name.
+In `needs-you`, the row shows the message of Claude Code, if one exists. In the 6×4 size, the row also shows the
+text `needs you` before the time.
+The 4×4 and 6×4 sizes use larger rows than 4×2, so you can read them from a distance. On a 2560×720 display with
+4 grid rows, 4×2 shows 6 rows and the other sizes show 10 rows. If more sessions exist, the last row shows `+N more`.
 Tap a row to bring the terminal app of the session to the front. The app only brings forward a terminal app
 that is open. It never opens an app, and it never brings the dashboard itself to the front.
 macOS can refuse the activation.
