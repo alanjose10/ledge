@@ -4,7 +4,7 @@ Written on 2026-12-10, at the end of milestone 3. A new session can implement mi
 
 ## What exists
 
-Milestones 1 to 3 are one Swift package, `EdgeDashboard`, with no third-party packages. `swift test` runs 415 tests. `make app` builds `build/EdgeDashboard.app` with `EdgeDashboard` and `edgectl` in `Contents/MacOS`.
+Milestones 1 to 3 are one Swift package, `EdgeDashboard`, with no third-party packages. `swift test` runs 422 tests. `make app` builds `build/EdgeDashboard.app` with `EdgeDashboard` and `edgectl` in `Contents/MacOS`.
 
 | Target | Added in milestone 3 |
 |---|---|
@@ -33,9 +33,10 @@ All facts of `handoff-m3.md` still hold. These are new.
 
 ## Before the first task of milestone 4
 
-- **Manual checks.** The list is in `m3-deviations.md`. None ran in the build. The owner ran only the Chrome tab script.
+- **Manual checks.** The list is in `m3-deviations.md`. The owner did the now-playing checks on 2026-12-10, and they pass. The hooks, the row tap, the web widget details and start at login are open.
 - **Hardware.** The spike of §11.2 comes first. Its answers go into the decision log.
-- **A stable code signature identity** is necessary for the `keystroke` check and keeps the Automation permission for Chrome over a rebuild. The README has the steps.
+- **A stable code signature identity exists**: `Edge Dashboard Signing`, self-signed, in the owner's keychain. Build with `CODESIGN_IDENTITY="Edge Dashboard Signing" make app`. It keeps the Accessibility permission (media keys, `keystroke`) and the Automation permission for Chrome over a build. An ad-hoc build loses them.
+- **`open` does not start a second copy.** When an old instance is in operation, `open build/EdgeDashboard.app` only brings that one forward. Quit the old instance before a check of a new build.
 
 ## Items left from the reviews
 

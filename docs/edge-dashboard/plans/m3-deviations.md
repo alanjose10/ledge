@@ -26,10 +26,11 @@ Each entry is a point where the code departs from the plan (`m3-claude-music-web
 | 20 | `core.web` additions (plan Task 8) | Not in the plan. | No context menu. No autoplay without a touch. A return to the configured page after 120 s with no input on a different host. An error overlay when the configured page is refused or the web process stops. Symlinks are resolved in the file rule. | Review findings: the context menu gave page text to other apps; a tap on a link left the widget on a different site with no way back. | Yes (decision log) |
 | 21 | Elapsed time in the sessions widget | Plan: 1 s. | 1 s. The first version had 30 s by an error in the dispatch. | Recorded because one commit corrects it. | No |
 | 22 | End-to-end check with the app (plan Task 9) | An unattended run of the app. | Not run. | Chrome was in operation, and the app has no option for a private config folder. | No |
-| 23 | Test count | About 330 by the plan. | 415 tests. | Tests for rulings and review findings. | No |
+| 23 | Test count | About 330 by the plan. | 422 tests. | Tests for rulings and review findings. | No |
 | 24 | Row tap on the dashboard itself (§10.5) | Not in the spec. | The app never activates itself. A row whose terminal is the bundle id of the dashboard does nothing on a tap. | A Claude Code session that a `shell` button started has the id of the dashboard as its terminal. A tap then took the focus. | No |
 | 25 | Printed hook command (plan Task 3) | `'<path>' claude-hook`. | `'<path>' claude-hook 2>/dev/null \|\| true`. | `make app` removes the build folder first, and each hook failed with code 127 during a build. | No |
 | 26 | Permission text (§10.4) | One "permission necessary" state. | Two states: `ask` (tap play/pause) and `denied` (System Settings). | Before the first prompt, the app is not in the System Settings list. | Yes |
+| 27 | Media keys and Accessibility (§10.4) | The keys need no permission. | The app checks the Accessibility permission (with no prompt) before it sends a key. Without it, the command fails with `accessibility permission necessary`, the widget shows `Allow Accessibility to use the controls`, and the menu shows `Grant Accessibility Permission…` for a layout with a now-playing widget or a `media` action. | A test on the real system on 2026-12-10: macOS drops a media key from an app without the permission, and the app reported success. | Yes |
 
 ## Known limits
 
@@ -42,13 +43,16 @@ Each entry is a point where the code departs from the plan (`m3-claude-music-web
 - **Media keys go to the current player.** The keys control the app that the system treats as the current player, which is not always the Chrome tab.
 - **First match only.** With several YouTube tabs, the widget shows the first YouTube Music tab, else the first video tab, not the tab that plays.
 - **Web widget processor use.** A heavy page runs at full speed in the visible panel.
-- **Media keys are not verified.** No test posts a key. If the system drops the keys without the Accessibility permission, the controls do nothing and `edgectl media` still reports success.
+- **Media keys need a stable signature.** macOS ties the Accessibility permission to the signature. An ad-hoc build can lose the permission at each build. The owner made the self-signed identity `Edge Dashboard Signing` on 2026-12-10; build with `CODESIGN_IDENTITY="Edge Dashboard Signing" make app`.
+- **`edgectl media` and a slow Chrome.** The failure reply waits for one query. With a slow answer from Chrome, `edgectl` reports a timeout and not the cause.
 - **Unused code.** The code for artwork, artist, progress and several sources stays for a later source. The Chrome source never reaches it.
 - **Prompt from the socket.** `edgectl media toggle` can show the Automation prompt for Chrome one time.
 
 ## Manual checks
 
 None of these ran in the build. Each needs a person, Chrome, a permission prompt or a second display.
+
+Done by the owner on 2026-12-10, in the simulator, with a build that has the identity `Edge Dashboard Signing`: step 1 (the app starts, and the widgets of milestone 2 work), step 4 (the Automation prompt and the title), step 5 (play/pause, next and previous work for YouTube and for YouTube Music, with the Accessibility permission), and the first part of step 7 (a `core.web` widget shows its page). The other steps are open.
 
 1. Start the app (`make run`) and confirm that the widgets of milestone 2 still work.
 2. Add the hooks block from `edgectl claude-hook --print-settings` to `~/.claude/settings.json`. Start a Claude Code session. Confirm a row with the states `working`, `needs-you`, `done`, and that the row goes away at the end of the session.

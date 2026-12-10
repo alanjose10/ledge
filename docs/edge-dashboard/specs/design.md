@@ -515,6 +515,7 @@ that the permission is not decided yet (the widget says to tap play/pause), and
 - **Control.** The three commands go out as system media keys. A key goes out only when the
   last query, at most 15 s old, gave a title. Without this rule, a play key with no player
   makes macOS start the Music app.
+- **Accessibility.** macOS drops a media key from an app without the Accessibility permission. The app checks the permission with no prompt before it sends a key, and the widget and the menu tell the user when it is absent.
 - **Never start an app.** The backend sends a query only when Chrome is in operation.
 - **Refresh.** A poll each 5 s. Each backend call has a time limit of 3 s.
 - **Not given by this source.** The play state, the artist, the artwork, the position.
@@ -713,6 +714,7 @@ A handoff document for each milestone goes in `../plans/handoff-m<N>.md`.
 
 ## 17. Decision log
 
+- 2026-12-10: The media keys need the Accessibility permission. A test on the real system showed that macOS drops the keys without it. The app checks the permission before a key and reports the failure. A stable signature identity keeps the permission over a build.
 - 2026-12-10: Milestone 3 as built. `at` in `claude-hook` is seconds since 1970, the wire field is `event`, and `edgectl` sends eight fields of a hook payload and one environment value (`terminal`). `edgectl claude-hook` has a deadline of 400 ms. The socket refuses `publish` under `claude.`, and `delete` there except for a `claude.session.<id>` topic. An instance lock (`flock`) comes before the socket probe. A `SessionStart` with the source `compact` changes no state. A tap on a session row activates its terminal only if that app is in operation. `core.web` keeps no site data, has no context menu, and goes back to the configured page after 120 s on a different host. Details: `plans/m3-deviations.md`.
 - 2026-12-10: For a YouTube Music tab the now-playing widget shows the text `YouTube Music`. A test on the real Chrome showed that this site puts no song name in its tab title. The other methods (JavaScript in the tab, the private system Now Playing data) are not used in version 1.
 - 2026-12-10: Milestone 3 builds one music backend, for YouTube Music and YouTube tabs in Google Chrome (tab title through a fixed AppleScript, control through system media keys). The Spotify and Apple Music backends of §10.4 are not built: the owner uses neither. No play state, artwork, artist or position for this source.
