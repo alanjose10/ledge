@@ -14,7 +14,11 @@ private func nestedValue(_ depth: Int) -> JSONValue {
 }
 
 private func decodeFailure(_ text: String) -> ProtocolError? {
-    if case .failure(let error) = WireCodec.decodeRequest(Data(text.utf8)) { return error }
+    decodeFailure(Data(text.utf8))
+}
+
+private func decodeFailure(_ data: Data) -> ProtocolError? {
+    if case .failure(let error) = WireCodec.decodeRequest(data) { return error }
     return nil
 }
 
@@ -64,5 +68,42 @@ private func decodeFailure(_ text: String) -> ProtocolError? {
         let line = #"{"op":"publish","topic":"a","value":"\""# + text + #""}"#
         let request = try WireCodec.decodeRequest(Data(line.utf8)).get()
         #expect(request.request == .publish(topic: "a", value: .string("\"" + text), ttl: nil))
+    }
+
+    // Checks that a UTF-16 or UTF-32 line of 400 levels, with U+2241 (bytes 41 22) in a string, is refused with no crash.
+    @Test func wideEncodingsAreRefused() throws {
+        let line = #"{"op":"publish","topic":"a\#u{2241}","value":"# + nested(400) + "}"
+        for encoding in [String.Encoding.utf16LittleEndian, .utf16BigEndian, .utf32LittleEndian] {
+            let data = try #require(line.data(using: encoding), "\(encoding)")
+            // The scanner result guards the decode: a wrong result here would crash the test run.
+            try #require(JSONDepth.maximum(in: data) > JSONDepth.limit, "\(encoding)")
+            #expect(decodeFailure(data)?.code == .badRequest, "\(encoding)")
+        }
+    }
+
+    // Checks that a leading byte order mark of any encoding is over the limit.
+    @Test func byteOrderMarksAreRefused() {
+        let marks: [[UInt8]] = [[0xEF, 0xBB, 0xBF], [0xFE, 0xFF], [0xFF, 0xFE], [0xFF, 0xFE, 0x00, 0x00], [0x00, 0x00, 0xFE, 0xFF]]
+        for mark in marks {
+            #expect(JSONDepth.maximum(in: Data(mark) + Data(#"{"op":"ping"}"#.utf8)) == Int.max, "\(mark)")
+        }
+        #expect(decodeFailure(Data([0xEF, 0xBB, 0xBF]) + Data(#"{"op":"ping"}"#.utf8))?.code == .badRequest)
+    }
+
+    // Checks that a raw NUL byte in a string refuses the line.
+    @Test func rawNulIsRefused() {
+        let data = Data(#"{"op":"ping","id":"a"#.utf8) + Data([0x00]) + Data(#"b"}"#.utf8)
+        #expect(JSONDepth.maximum(in: data) == Int.max)
+        #expect(decodeFailure(data)?.code == .badRequest)
+    }
+
+    // Checks that the escape \u0000 and non-ASCII UTF-8 text are still accepted.
+    @Test func escapedNulAndNonASCIIAreAccepted() throws {
+        let escaped = try WireCodec.decodeRequest(Data(#"{"op":"publish","topic":"a","value":"x\u0000y"}"#.utf8)).get()
+        #expect(escaped.request == .publish(topic: "a", value: .string("x\u{0}y"), ttl: nil))
+        let text = "caf\u{E9} \u{1F680} \u{2241}"
+        let line: String = #"{"op":"publish","topic":"a","value":[""# + text + #""]}"#
+        let unicode = try WireCodec.decodeRequest(Data(line.utf8)).get()
+        #expect(unicode.request == .publish(topic: "a", value: .array([.string(text)]), ttl: nil))
     }
 }

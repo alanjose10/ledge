@@ -45,6 +45,21 @@ private func problems(_ widgets: String) throws -> [WidgetProblem?] {
         #expect(fileError(dup) == .duplicateID("a"))
     }
 
+    // Checks the depth limit of the layout file: 64 levels load, 65 and 400 give .unparseable with no crash.
+    @Test func deepFileIsUnparseable() throws {
+        func text(_ depth: Int) -> String {
+            // The outer object is one level, so the extra field holds depth - 1 levels.
+            let extra = String(repeating: "[", count: depth - 1) + String(repeating: "]", count: depth - 1)
+            return #"{"version":1,"grid":{"columns":4,"rows":2},"pages":[{"name":"P","widgets":[]}],"extra":"# + extra + "}"
+        }
+        #expect(JSONDepth.maximum(in: Data(text(64).utf8)) == 64)
+        #expect(try LayoutLoader.load(Data(text(64).utf8), sizeRule: rules).get().pages.count == 1)
+        for depth in [65, 400] {
+            try #require(JSONDepth.maximum(in: Data(text(depth).utf8)) == depth)
+            if case .unparseable = fileError(Data(text(depth).utf8)) {} else { Issue.record("expected .unparseable at \(depth)") }
+        }
+    }
+
     // Checks that an empty Data value gives .unparseable.
     @Test func emptyDataIsUnparseable() {
         if case .unparseable = fileError(Data()) {} else { Issue.record("expected .unparseable") }

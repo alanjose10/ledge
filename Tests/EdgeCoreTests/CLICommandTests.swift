@@ -73,6 +73,9 @@ private func entry(_ name: String, _ value: JSONValue) -> StateEntry {
         #expect(CLICommand.publish(topic: "a.b", value: .stdin, ttl: nil).step(readStdin: { nested(400) }) == .finish(tooDeep))
         #expect(CLICommand.publish(topic: "a.b", value: .literal(String(decoding: nested(400), as: UTF8.self)), ttl: nil)
             .step(readStdin: { Data() }) == .finish(tooDeep))
+        // A UTF-16 value is refused before the parse: the scanner reads UTF-8 only.
+        let wide = String(decoding: nested(400), as: UTF8.self).data(using: .utf16LittleEndian) ?? Data()
+        #expect(CLICommand.publish(topic: "a.b", value: .stdin, ttl: nil).step(readStdin: { wide }) == .finish(tooDeep))
     }
 
     // Checks the value check of publish: any JSON value passes, other text and empty input fail.

@@ -8,7 +8,13 @@ public enum JSONDepth {
 
     /// Scans raw JSON text. Brackets in strings do not count. Text that is not JSON gives a depth too;
     /// the decoder then rejects the text.
+    ///
+    /// The scan reads UTF-8 only, but the decoder also reads UTF-16 and UTF-32, where a byte of a
+    /// character can be `"`. So data that is not plain UTF-8 gives `Int.max`: a byte order mark, or
+    /// a NUL byte, which UTF-16 and UTF-32 text of ASCII JSON always has and valid UTF-8 JSON never has.
     public static func maximum(in data: Data) -> Int {
+        let marks: [[UInt8]] = [[0xEF, 0xBB, 0xBF], [0xFE, 0xFF], [0xFF, 0xFE]]
+        if marks.contains(where: { data.starts(with: $0) }) || data.contains(0x00) { return Int.max }
         var depth = 0
         var deepest = 0
         var inString = false

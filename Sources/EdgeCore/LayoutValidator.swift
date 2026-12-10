@@ -86,7 +86,14 @@ private extension JSONValue {
 
 public enum LayoutLoader {
     /// `sizeRule` returns nil for a type that is not registered.
+    /// The most levels of arrays and objects in the file. The decoder recurses once for each level.
+    public static let maxDepth = 64
+
     public static func load(_ data: Data, sizeRule: (String) -> SizeRule?) -> Result<ValidatedLayout, LayoutFileError> {
+        // Before the decode: a deep file overflowed the stack at each launch.
+        guard JSONDepth.maximum(in: data) <= maxDepth else {
+            return .failure(.unparseable("The file has more than \(maxDepth) levels of arrays and objects, or it is not UTF-8."))
+        }
         let file: LayoutFile
         do {
             file = try JSONDecoder().decode(LayoutFile.self, from: data)

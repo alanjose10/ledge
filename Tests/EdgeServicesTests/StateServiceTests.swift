@@ -271,6 +271,21 @@ private final class Folder {
         }
     }
 
+    // Checks that a UTF-16 file is set aside with no crash: the depth scanner reads UTF-8 only.
+    @Test func utf16FileIsSetAside() async throws {
+        let folder = try Folder()
+        let deep = String(repeating: "[", count: 400) + String(repeating: "]", count: 400)
+        let text = #"[{"topic":"a.x","updatedAt":1700000000,"value":["\#u{2241}","# + deep + "]}]"
+        let data = try #require(text.data(using: .utf16LittleEndian))
+        // The scanner result guards the decode: a wrong result here would crash the test run.
+        try #require(JSONDepth.maximum(in: data) > JSONDepth.limit + 2)
+        try data.write(to: folder.stateFile)
+        let service = folder.makeService()
+        #expect(await service.store.list(prefix: nil).isEmpty)
+        #expect(try Data(contentsOf: folder.badFile) == data)
+        #expect(!folder.exists(folder.stateFile))
+    }
+
     // Checks that a second start does nothing and the service still saves.
     @Test func secondStartDoesNothing() async throws {
         let folder = try Folder()
