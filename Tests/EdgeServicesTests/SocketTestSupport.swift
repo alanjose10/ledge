@@ -53,6 +53,29 @@ final class FakeKeys: KeystrokePosting {
     }
 }
 
+/// A settable Accessibility permission that counts each read. It never calls the system.
+final class FakeAccessibility: AccessibilityChecking {
+    private let state: Mutex<(granted: Bool, reads: Int)>
+
+    init(granted: Bool = true) {
+        state = Mutex((granted, 0))
+    }
+
+    var granted: Bool {
+        get { state.withLock { $0.granted } }
+        set { state.withLock { $0.granted = newValue } }
+    }
+
+    var reads: Int { state.withLock { $0.reads } }
+
+    func isGranted() -> Bool {
+        state.withLock { state in
+            state.reads += 1
+            return state.granted
+        }
+    }
+}
+
 final class FakeCommands: CommandRunning {
     struct Call: Equatable {
         var executable: String

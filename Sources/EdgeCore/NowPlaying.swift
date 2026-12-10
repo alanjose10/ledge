@@ -28,11 +28,14 @@ public struct NowPlayingInfo: Sendable, Equatable, Codable {
     /// "denied" when the app does not let the dashboard read it, "ask" when the user did not answer the prompt yet,
     /// else absent.
     public var permission: String?
+    /// "accessibility" when the last media command failed because the app has no Accessibility permission, and
+    /// the permission was still absent at the last refresh. Else absent.
+    public var controls: String?
 
     public init(
         source: MusicSource, playing: Bool? = nil, title: String? = nil, artist: String? = nil, album: String? = nil,
         artworkUrl: String? = nil, duration: Double? = nil, position: Double? = nil, positionAt: Date? = nil,
-        permission: String? = nil
+        permission: String? = nil, controls: String? = nil
     ) {
         self.source = source
         self.playing = playing
@@ -44,6 +47,7 @@ public struct NowPlayingInfo: Sendable, Equatable, Codable {
         self.position = position
         self.positionAt = positionAt
         self.permission = permission
+        self.controls = controls
     }
 
     /// The position at `now`: it advances from `positionAt` while the track plays. Clamped to 0 to the duration.
@@ -64,6 +68,7 @@ public struct NowPlayingInfo: Sendable, Equatable, Codable {
         info.artist = artist.map { BoundedText.cut($0, max: Self.maxText) }
         info.album = album.map { BoundedText.cut($0, max: Self.maxText) }
         info.permission = permission.map { BoundedText.cut($0, max: Self.maxText) }
+        info.controls = controls.map { BoundedText.cut($0, max: Self.maxText) }
         // A cut URL is a different URL, so a long one is dropped.
         info.artworkUrl = artworkUrl.flatMap { text in
             guard text.utf8.count <= Self.maxArtworkURL, let url = URL(string: text),

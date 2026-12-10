@@ -63,7 +63,9 @@ import EdgeWidgets
 
         let stateService = folderReady ? StateService(directory: directory) : nil
         let store = stateService?.store ?? StateStore()
-        let nowPlaying = NowPlayingService(store: store, backends: [ChromeBackend()])
+        let accessibility = SystemAccessibility()
+        let nowPlaying = NowPlayingService(
+            store: store, backends: [ChromeBackend(accessibility: accessibility)], accessibility: accessibility)
         let runner = ActionRunner(
             workspace: SystemWorkspace(), keys: SystemKeystrokes(), commands: SystemCommands(), media: nowPlaying,
             pages: { model })

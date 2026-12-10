@@ -64,7 +64,7 @@ import EdgeWidgets
         if !errors.isEmpty { menu.addItem(.separator()) }
 
         // Checked each time the menu opens, so the item goes away after the user grants the permission.
-        if !AccessibilityPermission.isGranted, model.layout?.usesActionKind("keystroke") == true {
+        if !AccessibilityPermission.isGranted, model.layout?.needsAccessibility == true {
             menu.addItem(item("Grant Accessibility Permission…", #selector(openAccessibilitySettings)))
             menu.addItem(.separator())
         }

@@ -22,6 +22,11 @@ public enum NowPlayingWidget: BuiltInWidget {
         /// Kept whole: the position bar needs `position(at:)` for each tick.
         var info: NowPlayingInfo
         var icon: String
+        /// `accessibilityText` when the info has `"controls": "accessibility"`, else nil.
+        var controlsNote: String?
+
+        /// The line under the title: the controls note first, else the artist.
+        var secondLine: String? { controlsNote ?? artist }
     }
 
     enum Content: Equatable {
@@ -42,6 +47,7 @@ public enum NowPlayingWidget: BuiltInWidget {
     static let deniedText = "System Settings, Privacy & Security, Automation"
     // Before the first prompt the app is not in the Automation list yet, so only a tap on play/pause can help.
     static let askText = "Tap play/pause to allow Edge Dashboard to control Google Chrome"
+    static let accessibilityText = "Allow Accessibility to use the controls"
 
     /// The lines of the permission state: the first is the title, the second (only when denied) the settings path.
     static func permissionLines(denied: Bool) -> [String] {
@@ -55,7 +61,8 @@ public enum NowPlayingWidget: BuiltInWidget {
         guard let title = nonEmpty(info.title) else { return .empty }
         return .track(Track(
             title: title, artist: nonEmpty(info.artist), artworkURL: artworkURL(info), info: info,
-            icon: playPauseIcon(playing: info.playing)))
+            icon: playPauseIcon(playing: info.playing),
+            controlsNote: info.controls == "accessibility" ? accessibilityText : nil))
     }
 
     private static func nonEmpty(_ text: String?) -> String? {
@@ -77,7 +84,8 @@ public enum NowPlayingWidget: BuiltInWidget {
         return playPauseIcon(playing: nil)
     }
 
-    /// In the permission state only the toggle works: it makes the service ask for the permission.
+    /// In the permission state only the toggle works: it makes the service ask for the permission. With the
+    /// Accessibility note all three stay on, so a tap tries again.
     static func isEnabled(_ command: MediaCommand, in content: Content) -> Bool {
         switch content {
         case .empty: false
@@ -211,10 +219,10 @@ private struct NowPlayingTile: View {
             Text(verbatim: track.title)
                 .font(.system(size: titleSize, weight: .semibold))
                 .foregroundStyle(.white)
-                .lineLimit(track.artist == nil ? 2 : 1)
+                .lineLimit(track.secondLine == nil ? 2 : 1)
                 .truncationMode(.tail)
-            if let artist = track.artist {
-                Text(verbatim: artist)
+            if let line = track.secondLine {
+                Text(verbatim: line)
                     .font(.system(size: titleSize * 0.7))
                     .foregroundStyle(.white.opacity(0.6))
                     .lineLimit(1)

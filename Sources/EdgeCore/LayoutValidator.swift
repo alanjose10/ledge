@@ -69,6 +69,13 @@ extension ValidatedLayout {
     public func usesActionKind(_ kind: String) -> Bool {
         pages.contains { page in page.widgets.contains { $0.spec.config.containsObject(ofKind: kind) } }
     }
+
+    /// True when a control of the layout needs the Accessibility permission: a `keystroke` or `media` action at any
+    /// depth, or a `core.now-playing` widget. Media keys need the permission: without it, macOS drops them.
+    public var needsAccessibility: Bool {
+        usesActionKind("keystroke") || usesActionKind("media")
+            || pages.contains { page in page.widgets.contains { $0.spec.type == "core.now-playing" } }
+    }
 }
 
 private extension JSONValue {

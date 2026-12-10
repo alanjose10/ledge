@@ -69,6 +69,36 @@ private final class RecordingActions: ActionDispatching {
         #expect(NowPlayingWidget.content(from: value(other)) == .permissionNeeded(denied: false))
     }
 
+    // Checks that "controls": "accessibility" gives a second line under the title and keeps the three controls on.
+    @Test func accessibilityLine() {
+        let info = NowPlayingInfo(source: .chrome, title: "Some song", controls: "accessibility")
+        let content = NowPlayingWidget.content(from: value(info))
+        guard case .track(let track) = content else {
+            Issue.record("expected a track")
+            return
+        }
+        #expect(track.title == "Some song")
+        #expect(track.secondLine == "Allow Accessibility to use the controls")
+        #expect(NowPlayingWidget.accessibilityText == "Allow Accessibility to use the controls")
+        for command in MediaCommand.allCases {
+            #expect(NowPlayingWidget.isEnabled(command, in: content))
+        }
+
+        // With no controls field, or with a value that the widget does not know, the second line is the artist.
+        let plain = NowPlayingWidget.content(from: value(NowPlayingInfo(source: .chrome, title: "Song", artist: "Artist")))
+        guard case .track(let plainTrack) = plain else {
+            Issue.record("expected a track")
+            return
+        }
+        #expect(plainTrack.secondLine == "Artist")
+        let other = NowPlayingInfo(source: .chrome, title: "Song", controls: "other")
+        guard case .track(let otherTrack) = NowPlayingWidget.content(from: value(other)) else {
+            Issue.record("expected a track")
+            return
+        }
+        #expect(otherTrack.secondLine == nil)
+    }
+
     // The play/pause icon follows the play state.
     @Test func icons() {
         #expect(NowPlayingWidget.playPauseIcon(playing: true) == "pause.fill")

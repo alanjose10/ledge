@@ -216,7 +216,7 @@ A button runs its `action` when you tap it. An action is an object with a `kind`
 | `keystroke` | `{"kind": "keystroke", "keys": "cmd+shift+p"}` | Sends a key chord to the app in front. It needs the Accessibility permission. |
 | `shortcut` | `{"kind": "shortcut", "name": "Toggle Mic"}` | Runs a shortcut of the Shortcuts app. |
 | `shell` | `{"kind": "shell", "command": "make deploy", "cwd": "~/code/app"}` | Runs the command with `/bin/zsh -lc`. `cwd` is optional. The app stops the command after 30 s. A non-zero exit code is a failure. |
-| `media` | `{"kind": "media", "command": "toggle"}` | Sends a media command to the music source. `command` is `toggle`, `next` or `previous`. See [Now playing](#now-playing). |
+| `media` | `{"kind": "media", "command": "toggle"}` | Sends a media command to the music source. `command` is `toggle`, `next` or `previous`. It needs the Accessibility permission. See [Now playing](#now-playing). |
 | `multi` | `{"kind": "multi", "actions": [{"kind": "open-app", "bundleId": "com.apple.Terminal"}, {"kind": "keystroke", "keys": "cmd+t"}], "delayMs": 300}` | Runs the actions in sequence, with `delayMs` (0 to 10000) between them. It stops at the first failure. |
 
 The modifiers of `keys` are `cmd`, `shift`, `opt`, `ctrl` and `fn`. The key is one character, `f1` to `f20`,
@@ -309,9 +309,16 @@ The app reads the tab title through Apple Events, so it needs the Automation per
 - If you denied it, the widget shows "Allow Edge Dashboard to control Google Chrome" and the settings path.
   Open **System Settings > Privacy & Security > Automation**. Under **EdgeDashboard**, turn on **Google Chrome**.
 
-The controls send the system media keys. The media keys are not yet verified without the Accessibility permission.
-If the controls do nothing, grant the Accessibility permission to EdgeDashboard.
+The controls send the system media keys. The media keys need the Accessibility permission.
+Without the permission, macOS drops the keys with no error. Thus the app sends no key, and the command fails.
+`edgectl media` then prints `action_failed`. The widget shows "Allow Accessibility to use the controls" under the title.
+The controls stay on, so a tap tries again.
+
+To grant the permission, select **Grant Accessibility Permission…** in the menu bar item.
+Then turn on **EdgeDashboard** in the Accessibility settings.
+An ad-hoc build can lose the permission at each build.
 See [Signature and Accessibility permission](#signature-and-accessibility-permission).
+
 A media key goes out only when the app saw a YouTube tab with a title in the last 15 s.
 Without that tab, the command fails, and `edgectl media` prints `action_failed`.
 The reason: with no media app, macOS starts the Music app when it gets a media key.
@@ -364,7 +371,8 @@ The navigation limits:
 
 ## Signature and Accessibility permission
 
-A `keystroke` action needs the Accessibility permission. macOS binds this permission to the signature of the app.
+A `keystroke` action and the now-playing controls need the Accessibility permission.
+macOS binds this permission to the signature of the app.
 An ad-hoc signature changes at each build, so the app loses the permission after each `make app`.
 To keep the permission, sign the app with a stable identity.
 
@@ -399,7 +407,7 @@ The menu has these items:
 
 - The layout error, if one exists.
 - **Socket not available**, if the socket did not start. `edgectl` then cannot connect.
-- **Grant Accessibility Permission…** opens the Accessibility settings. It shows only when the layout has a `keystroke` action and the app does not have the permission.
+- **Grant Accessibility Permission…** opens the Accessibility settings. It shows only when the app does not have the permission and the layout has a `keystroke` action, a `media` action or a `core.now-playing` widget.
 - **Reload Layout** loads the layout file again.
 - **Open Layout File** opens `layout.json` in its default app.
 - **Reveal Config Folder** shows the file in the Finder.

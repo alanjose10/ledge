@@ -637,6 +637,76 @@ private func cause(_ body: () async throws -> Void) async -> String? {
         #expect(try await current(store)?.title?.count == 300)
     }
 
+    // Checks that the topic carries "controls": "accessibility" after a command failed for the Accessibility
+    // permission, while the permission stays absent at each refresh.
+    @Test func accessibilityFailureShowsInTopic() async throws {
+        let store = StateStore()
+        let accessibility = FakeAccessibility(granted: false)
+        let backend = FakeBackend(track("Song"), sendError: AccessibilityNecessary())
+        let service = NowPlayingService(store: store, backends: [backend], accessibility: accessibility)
+
+        // With no failed command, a refresh reads no permission and the field is absent.
+        await service.refresh()
+        #expect(try await current(store)?.controls == nil)
+        #expect(accessibility.reads == 0)
+
+        // The command fails with the fixed cause. The next refresh reads the permission and sets the field.
+        #expect(await cause { try await service.send(.toggle) } == "accessibility permission necessary")
+        await service.refresh()
+        let blocked = try #require(try await current(store))
+        #expect(blocked.controls == "accessibility")
+        #expect(blocked.title == "Song")
+        #expect(accessibility.reads == 1)
+
+        // The permission is still absent at the next refresh: the field stays.
+        await service.refresh()
+        #expect(try await current(store)?.controls == "accessibility")
+
+        // The permission is present at a refresh: the field goes away and stays away.
+        accessibility.granted = true
+        await service.refresh()
+        #expect(try await current(store)?.controls == nil)
+        accessibility.granted = false
+        let reads = accessibility.reads
+        await service.refresh()
+        #expect(try await current(store)?.controls == nil)
+        #expect(accessibility.reads == reads)
+    }
+
+    // Checks that a command failed for another cause, or a command that worked, sets no field.
+    @Test func otherOutcomesSetNoAccessibilityField() async throws {
+        let store = StateStore()
+        let accessibility = FakeAccessibility(granted: false)
+        let failing = FakeBackend(track("Song"), sendError: MediaKeyNotSent())
+        let service = NowPlayingService(store: store, backends: [failing], accessibility: accessibility)
+        await service.refresh()
+        #expect(await cause { try await service.send(.next) } == "media key not sent")
+        await service.refresh()
+        #expect(try await current(store)?.controls == nil)
+
+        let working = FakeBackend(track("Song"))
+        let workingService = NowPlayingService(store: store, backends: [working], accessibility: accessibility)
+        await workingService.refresh()
+        try await workingService.send(.next)
+        await workingService.refresh()
+        #expect(try await current(store)?.controls == nil)
+        #expect(accessibility.reads == 0)
+    }
+
+    // Checks that while the poll runs, the failed command refreshes at once, so the widget shows the hint.
+    @Test func accessibilityFailureRefreshesWhilePolling() async throws {
+        let store = StateStore()
+        let backend = FakeBackend(track("Song"), sendError: AccessibilityNecessary())
+        let service = NowPlayingService(
+            store: store, backends: [backend], interval: .seconds(3600), accessibility: FakeAccessibility(granted: false))
+        try await startAndWaitForTopic(service, store)
+        let queries = backend.queries
+        #expect(await cause { try await service.send(.toggle) } == "accessibility permission necessary")
+        #expect(backend.queries == queries + 1)
+        #expect(try await current(store)?.controls == "accessibility")
+        await service.stop()
+    }
+
     // Checks that a refresh while one is in flight returns at once and queries nothing.
     @Test func overlappingRefreshesDoNotInterleave() async throws {
         let backend = FakeBackend(track("Song"), queryDelay: .milliseconds(100))

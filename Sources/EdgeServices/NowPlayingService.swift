@@ -64,6 +64,7 @@ public actor NowPlayingService: MediaControlling {
     private let limit: Duration
     private let sleep: Sleep
     private let now: @Sendable () -> Date
+    private let accessibility: any AccessibilityChecking
 
     private var table: [MusicSource: NowPlayingInfo] = [:]
     /// The sources whose last query was denied or not decided: a toggle asks for the permission first.
@@ -75,6 +76,9 @@ public actor NowPlayingService: MediaControlling {
     /// Set by `stop`, cleared by `start`. A refresh that ends after a stop writes nothing.
     private var stopped = false
     private var lastChanged: MusicSource?
+    /// True while the last command that reached a backend failed for the Accessibility permission, until a refresh
+    /// reads the permission as present. Only then does a refresh read the permission.
+    private var accessibilityFailed = false
     private var lastPublished: NowPlayingInfo?
     private var refreshing = false
     /// Callers that wait for the refresh in flight to end.
@@ -82,11 +86,11 @@ public actor NowPlayingService: MediaControlling {
     private var sending = false
     private var pollTask: Task<Void, Never>?
 
-    /// `sleep` measures the time limit; tests give a short one.
+    /// `sleep` measures the time limit; tests give a short one. `accessibility` is read with no prompt.
     public init(
         store: StateStore, backends: [any NowPlayingBackend], interval: Duration = .seconds(5),
-        limit: Duration = .seconds(3), sleep: @escaping Sleep = { try await Task.sleep(for: $0) },
-        now: @escaping @Sendable () -> Date = { Date() }
+        limit: Duration = .seconds(3), accessibility: any AccessibilityChecking = SystemAccessibility(),
+        sleep: @escaping Sleep = { try await Task.sleep(for: $0) }, now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.store = store
         self.backends = backends
@@ -94,6 +98,7 @@ public actor NowPlayingService: MediaControlling {
         self.limit = limit
         self.sleep = sleep
         self.now = now
+        self.accessibility = accessibility
     }
 
     /// Starts the poll task. A second call while the task runs does nothing. A topic from an earlier run goes
@@ -132,6 +137,7 @@ public actor NowPlayingService: MediaControlling {
         infoAt = [:]
         deniedAt = [:]
         lastChanged = nil
+        accessibilityFailed = false
         lastPublished = nil
         await store.delete(Self.topic)
     }
@@ -140,7 +146,8 @@ public actor NowPlayingService: MediaControlling {
     ///
     /// A failed or timed-out query keeps the earlier info or denied entry of its source while that entry is at
     /// most `freshness` old, so one bad poll does not turn the controls off. Every other result replaces it at
-    /// once. After `stop`, a refresh writes nothing.
+    /// once. After `stop`, a refresh writes nothing. After a command failed for the Accessibility permission, the
+    /// refresh reads the permission: while it is absent, the published info carries `"controls": "accessibility"`.
     public func refresh() async {
         guard !refreshing else { return }
         refreshing = true
@@ -202,7 +209,14 @@ public actor NowPlayingService: MediaControlling {
         }
         if let first = changed.first { lastChanged = first }
         table = next
-        let active = NowPlayingSelector.active(next, lastChanged: lastChanged).flatMap { next[$0] }
+        var active = NowPlayingSelector.active(next, lastChanged: lastChanged).flatMap { next[$0] }
+        if accessibilityFailed {
+            if accessibility.isGranted() {
+                accessibilityFailed = false
+            } else {
+                active?.controls = "accessibility"
+            }
+        }
 
         guard let active else {
             lastPublished = nil
@@ -227,6 +241,8 @@ public actor NowPlayingService: MediaControlling {
     /// old; else it throws "nothing plays". The reason: a media key goes to the app that owns Now Playing, and
     /// with no owner macOS starts Music. When the last query of the source was denied or not decided, a toggle
     /// first asks for the permission and refreshes, so the first tap on play/pause shows the prompt.
+    /// A command that fails for the Accessibility permission refreshes at once while the poll runs, so the widget
+    /// shows the hint before the next poll.
     public func send(_ command: MediaCommand) async throws {
         guard !sending else { throw Busy() }
         sending = true
@@ -253,9 +269,18 @@ public actor NowPlayingService: MediaControlling {
                 return .failure(error)
             }
         }
+        if case .failure(let error)? = outcome {
+            accessibilityFailed = error is AccessibilityNecessary
+        } else {
+            accessibilityFailed = false
+        }
         switch outcome {
         case nil:
             throw TimedOut()
+        case .failure(let error as AccessibilityNecessary):
+            // A refresh now shows the hint in the widget at once. After stop, nothing publishes.
+            if pollTask != nil { await refresh() }
+            throw error
         case .failure(let error as any FixedCauseError):
             throw error
         case .failure:

@@ -82,9 +82,11 @@ private let sep = "\u{1F}"
 
 private func chrome(
     _ scripts: FakeScripts = FakeScripts(), automation: FakeAutomation = FakeAutomation(), running: Bool = true,
-    keys: FakeMediaKeys = FakeMediaKeys()
+    keys: FakeMediaKeys = FakeMediaKeys(), accessibility: FakeAccessibility = FakeAccessibility()
 ) -> ChromeBackend {
-    ChromeBackend(scripts: scripts, automation: automation, apps: FakeApps(running: running), keys: keys)
+    ChromeBackend(
+        scripts: scripts, automation: automation, apps: FakeApps(running: running), keys: keys,
+        accessibility: accessibility)
 }
 
 /// Starts the poll and waits until the first refresh published the topic.
@@ -248,7 +250,7 @@ private func cause(_ body: () async throws -> Void) async -> String? {
         #expect(await chrome(FakeScripts(.failed(code: -1))).query() == .failed)
     }
 
-    // Checks that each command posts its media key with no permission check, and that a failed post has a fixed cause.
+    // Checks that each command posts its media key with no Automation check, and that a failed post has a fixed cause.
     @Test func sendPostsTheKey() async throws {
         let keys = FakeMediaKeys()
         let automation = FakeAutomation(.denied)
@@ -356,6 +358,61 @@ private func cause(_ body: () async throws -> Void) async -> String? {
         clock.advance(15)
         try await fresh.send(.toggle)
         #expect(keys.keys == [.playPause])
+    }
+
+    // Checks that a key goes out only with the Accessibility permission, and that the freshness rule comes first.
+    @Test func keyNeedsAccessibility() async throws {
+        let tab = ScriptResult.text("www.youtube.com\(sep)Clip - YouTube")
+
+        // Permission absent and a fresh info: no key, and the accessibility cause.
+        let keys = FakeMediaKeys()
+        let absent = FakeAccessibility(granted: false)
+        let blocked = NowPlayingService(store: StateStore(), backends: [chrome(FakeScripts(tab), keys: keys, accessibility: absent)])
+        await blocked.refresh()
+        for command in MediaCommand.allCases {
+            #expect(await cause { try await blocked.send(command) } == "accessibility permission necessary")
+        }
+        #expect(keys.keys.isEmpty)
+
+        // Permission present and a fresh info: one key.
+        let present = FakeAccessibility(granted: true)
+        let allowed = NowPlayingService(store: StateStore(), backends: [chrome(FakeScripts(tab), keys: keys, accessibility: present)])
+        await allowed.refresh()
+        try await allowed.send(.toggle)
+        #expect(keys.keys == [.playPause])
+        #expect(present.reads == 1)
+
+        // Permission absent and no info: the cause is still "nothing plays".
+        let noInfoAccessibility = FakeAccessibility(granted: false)
+        let noInfo = NowPlayingService(
+            store: StateStore(),
+            backends: [chrome(FakeScripts(.text("")), keys: keys, accessibility: noInfoAccessibility)])
+        await noInfo.refresh()
+        #expect(await cause { try await noInfo.send(.toggle) } == "nothing plays")
+        #expect(keys.keys == [.playPause])
+    }
+
+    // Checks that `edgectl media toggle` gets action_failed and exit code 1 when the permission is absent.
+    @Test func mediaWithoutAccessibilityIsActionFailed() async throws {
+        let tab = ScriptResult.text("www.youtube.com\(sep)Clip - YouTube")
+        let keys = FakeMediaKeys()
+        let store = StateStore()
+        let service = NowPlayingService(
+            store: store, backends: [chrome(FakeScripts(tab), keys: keys, accessibility: FakeAccessibility(granted: false))])
+        await service.refresh()
+        let runner = ActionRunner(workspace: RecordingWorkspace(), keys: FakeKeys(), commands: FakeCommands(), media: service, pages: { nil })
+        let handler = EdgeRequestHandler(store: store, runner: runner, reload: {}, claude: ClaudeSessionService(store: store))
+        let command = CLICommand.media(.toggle)
+        guard case .send(let request) = command.step(readStdin: { Data() }) else {
+            Issue.record("the media command sends no request")
+            return
+        }
+        let reply = await handler.handle(request)
+        #expect(reply == .failure(ProtocolError(code: .actionFailed, message: "action failed")))
+        let output = command.output(for: reply)
+        #expect(output.status == 1)
+        #expect(output.stderr == ["edgectl: action_failed: action failed"])
+        #expect(keys.keys.isEmpty)
     }
 
     // Checks the map from the Automation status to the permission, with no system call.

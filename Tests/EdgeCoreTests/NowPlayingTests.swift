@@ -50,6 +50,13 @@ private func info(_ source: MusicSource, playing: Bool?) -> NowPlayingInfo {
         let unknownObject = try #require(try JSONSerialization.jsonObject(with: unknown) as? [String: Any])
         #expect(Set(unknownObject.keys) == ["source", "title"])
         #expect(try EdgeJSON.decoder().decode(NowPlayingInfo.self, from: unknown).playing == nil)
+
+        // The controls field is in the object only when it is set.
+        let blocked = try EdgeJSON.encoder().encode(NowPlayingInfo(source: .chrome, title: "Song", controls: "accessibility"))
+        let blockedObject = try #require(try JSONSerialization.jsonObject(with: blocked) as? [String: Any])
+        #expect(Set(blockedObject.keys) == ["source", "title", "controls"])
+        #expect(blockedObject["controls"] as? String == "accessibility")
+        #expect(try EdgeJSON.decoder().decode(NowPlayingInfo.self, from: blocked).controls == "accessibility")
     }
 
     // Checks that the bounds cut long text, keep only a short https artwork URL with a host, and drop numbers that JSON cannot hold.
@@ -58,8 +65,9 @@ private func info(_ source: MusicSource, playing: Bool?) -> NowPlayingInfo {
         let raw = NowPlayingInfo(
             source: .chrome, playing: true, title: long, artist: long, album: long,
             artworkUrl: "https://example.com/" + String(repeating: "b", count: 3000), duration: .infinity,
-            position: .nan, permission: long)
+            position: .nan, permission: long, controls: long)
         let bounded = raw.bounded()
+        #expect(bounded.controls?.count == 300)
         #expect(bounded.title?.count == 300)
         #expect(bounded.artist?.count == 300)
         #expect(bounded.album?.count == 300)

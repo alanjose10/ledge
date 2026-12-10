@@ -28,7 +28,8 @@ public protocol MediaKeyPosting: Sendable {
 }
 
 /// Posts a media key down and up as system-defined events. The system sends them to the app that plays now.
-/// It does not ask for and does not check the Accessibility permission.
+/// It does not ask for and does not check the Accessibility permission. Without that permission macOS drops the
+/// events with no error, so the caller checks the permission first.
 public struct SystemMediaKeys: MediaKeyPosting {
     public init() {}
 

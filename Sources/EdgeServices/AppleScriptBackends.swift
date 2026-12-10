@@ -132,7 +132,8 @@ public struct SystemRunningApps: RunningAppChecking {
 }
 
 /// Reads the title of one YouTube Music or YouTube tab in Google Chrome. Chrome cannot tell whether the tab
-/// plays, so `playing` stays nil. Commands go out as media keys and need no Automation permission.
+/// plays, so `playing` stays nil. Commands go out as media keys. They need the Accessibility permission and no
+/// Automation permission.
 public struct ChromeBackend: NowPlayingBackend, MediaControlling {
     public static let bundleID = "com.google.Chrome"
 
@@ -140,15 +141,18 @@ public struct ChromeBackend: NowPlayingBackend, MediaControlling {
     private let automation: any AutomationChecking
     private let apps: any RunningAppChecking
     private let keys: any MediaKeyPosting
+    private let accessibility: any AccessibilityChecking
 
     public init(
         scripts: any ScriptRunning = SystemScriptRunner(), automation: any AutomationChecking = SystemAutomation(),
-        apps: any RunningAppChecking = SystemRunningApps(), keys: any MediaKeyPosting = SystemMediaKeys()
+        apps: any RunningAppChecking = SystemRunningApps(), keys: any MediaKeyPosting = SystemMediaKeys(),
+        accessibility: any AccessibilityChecking = SystemAccessibility()
     ) {
         self.scripts = scripts
         self.automation = automation
         self.apps = apps
         self.keys = keys
+        self.accessibility = accessibility
     }
 
     public var source: MusicSource { .chrome }
@@ -174,8 +178,10 @@ public struct ChromeBackend: NowPlayingBackend, MediaControlling {
 
     /// Posts the media key while Chrome runs. The key goes to the app that owns Now Playing, which is not always
     /// Chrome, so `NowPlayingService` calls this only while a recent query shows a YouTube tab.
+    /// Without the Accessibility permission macOS drops the key with no error, so the key then does not go out.
     public func send(_ command: MediaCommand) async throws {
         guard await apps.isRunning(bundleID: Self.bundleID) else { throw NothingPlays() }
+        guard accessibility.isGranted() else { throw AccessibilityNecessary() }
         guard await keys.post(MediaKey(command)) else { throw MediaKeyNotSent() }
     }
 
@@ -244,6 +250,10 @@ public struct ChromeBackend: NowPlayingBackend, MediaControlling {
 
 struct MediaKeyNotSent: FixedCauseError {
     var cause: String { "media key not sent" }
+}
+
+struct AccessibilityNecessary: FixedCauseError {
+    var cause: String { "accessibility permission necessary" }
 }
 
 /// The parse of the script output. The output is untrusted text: the parse is total and never traps.
