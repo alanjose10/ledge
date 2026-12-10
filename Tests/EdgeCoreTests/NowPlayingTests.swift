@@ -74,7 +74,7 @@ private func info(_ source: MusicSource, playing: Bool?) -> NowPlayingInfo {
         for url in ["http://example.com/a.jpg", "file:///tmp/a.jpg", "not a url", "javascript:alert(1)", "https:///a.jpg", "https:a.jpg"] {
             #expect(NowPlayingInfo(source: .chrome, playing: true, artworkUrl: url).bounded().artworkUrl == nil, "\(url)")
         }
-        let https = "https://i.scdn.co/image/abc"
+        let https = "https://example.com/a.png"
         #expect(NowPlayingInfo(source: .chrome, playing: true, artworkUrl: https).bounded().artworkUrl == https)
     }
 }

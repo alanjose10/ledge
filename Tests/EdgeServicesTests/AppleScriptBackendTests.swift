@@ -27,19 +27,37 @@ private struct FakeApps: RunningAppChecking {
     func isRunning(bundleID: String) async -> Bool { running }
 }
 
+/// Gives the answers in turn, and the last answer for ever after.
 private final class FakeAutomation: AutomationChecking {
-    private let value: AutomationPermission
+    private let answers: [AutomationPermission]
     private let count = Mutex(0)
 
-    init(_ value: AutomationPermission = .granted) {
-        self.value = value
+    init(_ answers: AutomationPermission...) {
+        self.answers = answers.isEmpty ? [.granted] : answers
     }
 
     var calls: Int { count.withLock { $0 } }
 
     func permission(bundleID: String) async -> AutomationPermission {
-        count.withLock { $0 += 1 }
-        return value
+        let call = count.withLock { count in
+            defer { count += 1 }
+            return count
+        }
+        return answers[min(call, answers.count - 1)]
+    }
+}
+
+/// A clock that a test sets.
+private final class FakeClock: Sendable {
+    private let date = Mutex(Date(timeIntervalSince1970: 1_000_000))
+
+    var now: Date {
+        get { date.withLock { $0 } }
+        set { date.withLock { $0 = newValue } }
+    }
+
+    func advance(_ seconds: TimeInterval) {
+        date.withLock { $0 += seconds }
     }
 }
 
@@ -84,9 +102,17 @@ private func cause(_ body: () async throws -> Void) async -> String? {
         let script = ChromeBackend.script
         #expect(ChromeBackend.bundleID == "com.google.Chrome")
         #expect(script.hasPrefix("if application id \"com.google.Chrome\" is running then"))
-        for text in ["is running", "application id \"com.google.Chrome\"", "with timeout of 2 seconds", "music.youtube.com"] {
+        for text in [
+            "is running", "application id \"com.google.Chrome\"", "with timeout of 2 seconds", "music.youtube.com",
+            "(get windows)", "properties of", "mode of", "\"normal\"",
+        ] {
             #expect(script.contains(text), "\(text)")
         }
+        // The title comes only from the properties record, after a second check of the URL in that record.
+        #expect(!script.contains("title of tab"))
+        #expect(script.contains("if URL of p starts with \"https://music.youtube.com/\" then return \"music.youtube.com\" & sep & (title of p)"))
+        #expect(script.contains("if URL of p starts with \"https://www.youtube.com/watch\" then return \"www.youtube.com\" & sep & (title of p)"))
+        #expect(!script.contains("\\("))
         for text in ["activate", "execute", "javascript", "open", "close", "make new"] {
             #expect(!script.lowercased().contains(text), "\(text)")
         }
@@ -123,17 +149,19 @@ private func cause(_ body: () async throws -> Void) async -> String? {
         #expect(scripts.sources.isEmpty)
         // A permission check that finds no Chrome gives notRunning, with no script.
         #expect(await chrome(scripts, automation: FakeAutomation(.notRunning)).query() == .notRunning)
+        // A status that the check cannot read gives failed, with no script.
+        #expect(await chrome(scripts, automation: FakeAutomation(.unknown)).query() == .failed)
         #expect(scripts.sources.isEmpty)
     }
 
-    // Checks that a granted (or unknown) permission runs the script and that the output becomes an info.
+    // Checks that a granted permission runs the script and that the output becomes an info.
     @Test func grantedParsesTheTab() async {
         let scripts = FakeScripts(.text("music.youtube.com\(sep)Song A - YouTube Music"))
         #expect(await chrome(scripts).query() == .info(NowPlayingInfo(source: .chrome, playing: nil, title: "Song A")))
         #expect(scripts.sources == [ChromeBackend.script])
 
         let video = FakeScripts(.text("www.youtube.com\(sep)(3) Video B - YouTube"))
-        #expect(await chrome(video, automation: FakeAutomation(.unknown)).query()
+        #expect(await chrome(video).query()
             == .info(NowPlayingInfo(source: .chrome, title: "Video B")))
 
         // An empty output or an output that does not parse means that nothing plays.
@@ -206,20 +234,77 @@ private func cause(_ body: () async throws -> Void) async -> String? {
         #expect(scripts.sources.count == 1)
     }
 
-    // Checks that the service asks for the permission on the first toggle after a denied query, then posts the key.
+    // Checks that the first toggle after a denied query asks for the permission, refreshes, and posts the key
+    // only when that refresh shows the tab.
     @Test func firstToggleAsksForPermission() async throws {
-        let scripts = FakeScripts()
+        let tab = ScriptResult.text("music.youtube.com\(sep)Song - YouTube Music")
+        let scripts = FakeScripts(tab)
         let keys = FakeMediaKeys()
-        let backend = chrome(scripts, automation: FakeAutomation(.notDetermined), keys: keys)
+        // The answers: the poll, the request, then the refresh after the user allowed it.
+        let backend = chrome(scripts, automation: FakeAutomation(.notDetermined, .notDetermined, .granted), keys: keys)
         let service = NowPlayingService(store: StateStore(), backends: [backend])
         await service.refresh()
         #expect(scripts.sources.isEmpty)
+        // Next and previous never ask, and post nothing while the query is denied.
+        #expect(await cause { try await service.send(.next) } == "nothing plays")
+        #expect(scripts.sources.isEmpty)
         try await service.send(.toggle)
-        #expect(scripts.sources == [ChromeBackend.script])
+        #expect(scripts.sources == [ChromeBackend.script, ChromeBackend.script])
         #expect(keys.keys == [.playPause])
-        // Other commands do not ask.
-        try await service.send(.next)
-        #expect(scripts.sources.count == 1)
+        // The query is no longer denied, so the next toggle does not ask.
+        try await service.send(.toggle)
+        #expect(scripts.sources.count == 2)
+        #expect(keys.keys == [.playPause, .playPause])
+
+        // The user does not answer the prompt in time: the refresh is still denied, so no key goes out.
+        let waiting = FakeScripts(tab)
+        let waitingKeys = FakeMediaKeys()
+        let waitingService = NowPlayingService(
+            store: StateStore(), backends: [chrome(waiting, automation: FakeAutomation(.notDetermined), keys: waitingKeys)])
+        await waitingService.refresh()
+        #expect(await cause { try await waitingService.send(.toggle) } == "nothing plays")
+        #expect(waiting.sources == [ChromeBackend.script])
+        #expect(waitingKeys.keys.isEmpty)
+    }
+
+    // Checks that a key goes out only while the last query gave a tab that is at most 15 s old (Important 1).
+    @Test func keyOnlyAfterFreshInfo() async throws {
+        let tab = ScriptResult.text("www.youtube.com\(sep)Clip - YouTube")
+        let keys = FakeMediaKeys()
+        let clock = FakeClock()
+        func service(_ backend: ChromeBackend) -> NowPlayingService {
+            NowPlayingService(store: StateStore(), backends: [backend], now: { clock.now })
+        }
+
+        // Denied, nothing plays, and not running: no key for any command.
+        let states = [
+            chrome(FakeScripts(tab), automation: FakeAutomation(.denied), keys: keys),
+            chrome(FakeScripts(.text("")), keys: keys),
+            chrome(FakeScripts(tab), running: false, keys: keys),
+            chrome(FakeScripts(.failed(code: -1)), keys: keys),
+        ]
+        for backend in states {
+            let service = service(backend)
+            await service.refresh()
+            for command in MediaCommand.allCases {
+                #expect(await cause { try await service.send(command) } == "nothing plays")
+            }
+        }
+        #expect(keys.keys.isEmpty)
+
+        // An info that is 16 s old gives no key.
+        let stale = service(chrome(FakeScripts(tab), keys: keys))
+        await stale.refresh()
+        clock.advance(16)
+        #expect(await cause { try await stale.send(.toggle) } == "nothing plays")
+        #expect(keys.keys.isEmpty)
+
+        // An info that is 15 s old gives one key.
+        let fresh = service(chrome(FakeScripts(tab), keys: keys))
+        await fresh.refresh()
+        clock.advance(15)
+        try await fresh.send(.toggle)
+        #expect(keys.keys == [.playPause])
     }
 
     // Checks the map from the Automation status to the permission, with no system call.

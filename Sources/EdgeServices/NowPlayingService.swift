@@ -53,6 +53,8 @@ public actor NowPlayingService: MediaControlling {
     /// A position further than this from the expected position is a seek, and is published.
     static let seekTolerance: TimeInterval = 2
     static let settle: Duration = .milliseconds(300)
+    /// A media key goes out only while the last query gave an info no older than this.
+    static let freshness: TimeInterval = 15
 
     private let store: StateStore
     private let backends: [any NowPlayingBackend]
@@ -63,6 +65,8 @@ public actor NowPlayingService: MediaControlling {
 
     private var table: [MusicSource: NowPlayingInfo] = [:]
     private var denied: Set<MusicSource> = []
+    /// The time of the last query of each source, only while that query gave an info.
+    private var infoAt: [MusicSource: Date] = [:]
     private var lastChanged: MusicSource?
     private var lastPublished: NowPlayingInfo?
     private var refreshing = false
@@ -114,6 +118,7 @@ public actor NowPlayingService: MediaControlling {
     private func clear() async {
         table = [:]
         denied = []
+        infoAt = [:]
         lastChanged = nil
         lastPublished = nil
         await store.delete(Self.topic)
@@ -136,6 +141,7 @@ public actor NowPlayingService: MediaControlling {
         let time = now()
         var next: [MusicSource: NowPlayingInfo] = [:]
         var nextDenied: Set<MusicSource> = []
+        var nextInfoAt: [MusicSource: Date] = [:]
         for (source, result) in results {
             switch result {
             case .notRunning, .nothingPlays, .failed:
@@ -147,9 +153,11 @@ public actor NowPlayingService: MediaControlling {
                 info.source = source
                 if info.position != nil, info.positionAt == nil { info.positionAt = time }
                 next[source] = info.bounded()
+                nextInfoAt[source] = time
             }
         }
         denied = nextDenied
+        infoAt = nextInfoAt
         let changed = MusicSource.allCases.filter { source in
             guard let info = next[source] else { return false }
             return previous[source].map { !Self.sameExceptPosition($0, info) } ?? true
@@ -174,9 +182,13 @@ public actor NowPlayingService: MediaControlling {
         }
     }
 
-    /// Sends the command to the active source, then refreshes. Errors have fixed causes. A second send while
-    /// one runs throws "busy". When the last query of the source was denied, a toggle first asks for the
-    /// permission, so the first tap on play/pause shows the prompt.
+    /// Sends the command to the active source, then refreshes while the poll runs. Errors have fixed causes.
+    /// A second send while one runs throws "busy".
+    ///
+    /// The command goes out only while the last query of the source gave an info that is at most `freshness`
+    /// old; else it throws "nothing plays". The reason: a media key goes to the app that owns Now Playing, and
+    /// with no owner macOS starts Music. When the last query of the source was denied, a toggle first asks for
+    /// the permission and refreshes, so the first tap on play/pause shows the prompt.
     public func send(_ command: MediaCommand) async throws {
         guard !sending else { throw Busy() }
         sending = true
@@ -189,7 +201,9 @@ public actor NowPlayingService: MediaControlling {
         if command == .toggle, denied.contains(source) {
             // The prompt waits for the user; the limit lets the command go on without that answer.
             _ = await Self.withLimit(limit, sleep: sleep) { await backend.requestPermission() }
+            await refresh()
         }
+        guard hasFreshInfo(source) else { throw NothingPlays() }
         let outcome = await Self.withLimit(limit, sleep: sleep) { () -> Result<Void, any Error> in
             do {
                 try await backend.send(command)
@@ -208,9 +222,17 @@ public actor NowPlayingService: MediaControlling {
         case .success:
             break
         }
+        // After stop, nothing publishes.
+        guard pollTask != nil else { return }
         // The app needs a moment before a query shows the new state.
         try? await Task.sleep(for: Self.settle)
         await refresh()
+    }
+
+    private func hasFreshInfo(_ source: MusicSource) -> Bool {
+        guard let at = infoAt[source] else { return false }
+        let age = now().timeIntervalSince(at)
+        return age >= 0 && age <= Self.freshness
     }
 
     /// Forwards to each backend, each with the time limit.
@@ -233,7 +255,9 @@ public actor NowPlayingService: MediaControlling {
                 race.begin(continuation)
                 race.add(Task { race.finish(await work()) })
                 race.add(Task {
-                    do { try await sleep(limit) } catch { return }
+                    // Also after a sleep error, so the caller never waits for ever. A finished race ignores
+                    // this call, so a sleep that the race cancelled needs no check.
+                    try? await sleep(limit)
                     race.finish(nil)
                 })
             }

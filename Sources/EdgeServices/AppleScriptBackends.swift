@@ -144,7 +144,9 @@ public struct ChromeBackend: NowPlayingBackend, MediaControlling {
         // A script now would show the prompt, and a poll must never do that.
         case .denied, .notDetermined: return .permissionDenied
         case .notRunning: return .notRunning
-        case .granted, .unknown: break
+        // A status that the check cannot read could hide an open prompt, so the poll runs no script.
+        case .unknown: return .failed
+        case .granted: break
         }
         switch await scripts.run(Self.script) {
         case .failed(code: -1743): return .permissionDenied
@@ -154,6 +156,8 @@ public struct ChromeBackend: NowPlayingBackend, MediaControlling {
         }
     }
 
+    /// Posts the media key while Chrome runs. The key goes to the app that owns Now Playing, which is not always
+    /// Chrome, so `NowPlayingService` calls this only while a recent query shows a YouTube tab.
     public func send(_ command: MediaCommand) async throws {
         guard await apps.isRunning(bundleID: Self.bundleID) else { throw NothingPlays() }
         guard await keys.post(MediaKey(command)) else { throw MediaKeyNotSent() }
@@ -167,23 +171,36 @@ public struct ChromeBackend: NowPlayingBackend, MediaControlling {
     }
 
     // The only script. It reads URLs and titles and changes nothing in Chrome. Only the host word and the title
-    // of the one chosen tab leave it. One Apple Event reads all URLs of a window.
+    // of the one chosen tab leave it. It skips incognito windows.
+    // `(get windows)` gives id references, so a focus change does not move `w` to another window. One Apple Event
+    // reads all URLs of a window. A tab can move or close before the next event, so the title comes from one
+    // `properties` record whose own URL is checked again.
     static let script = """
         if application id "com.google.Chrome" is running then
             set sep to character id 31
             with timeout of 2 seconds
                 tell application id "com.google.Chrome"
-                    repeat with w in windows
-                        set urls to URL of tabs of w
-                        repeat with i from 1 to count of urls
-                            if item i of urls starts with "https://music.youtube.com/" then return "music.youtube.com" & sep & (title of tab i of w)
-                        end repeat
+                    repeat with w in (get windows)
+                        if mode of w is "normal" then
+                            set urls to URL of tabs of w
+                            repeat with i from 1 to count of urls
+                                if item i of urls starts with "https://music.youtube.com/" then
+                                    set p to properties of tab i of w
+                                    if URL of p starts with "https://music.youtube.com/" then return "music.youtube.com" & sep & (title of p)
+                                end if
+                            end repeat
+                        end if
                     end repeat
-                    repeat with w in windows
-                        set urls to URL of tabs of w
-                        repeat with i from 1 to count of urls
-                            if item i of urls starts with "https://www.youtube.com/watch" then return "www.youtube.com" & sep & (title of tab i of w)
-                        end repeat
+                    repeat with w in (get windows)
+                        if mode of w is "normal" then
+                            set urls to URL of tabs of w
+                            repeat with i from 1 to count of urls
+                                if item i of urls starts with "https://www.youtube.com/watch" then
+                                    set p to properties of tab i of w
+                                    if URL of p starts with "https://www.youtube.com/watch" then return "www.youtube.com" & sep & (title of p)
+                                end if
+                            end repeat
+                        end if
                     end repeat
                 end tell
             end timeout

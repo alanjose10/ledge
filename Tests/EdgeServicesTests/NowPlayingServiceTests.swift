@@ -12,6 +12,7 @@ private final class FakeBackend: NowPlayingBackend {
         var commands: [MediaCommand] = []
         var queries = 0
         var requests = 0
+        var resultAfterRequest: BackendResult?
         var hung: [CheckedContinuation<Void, Never>] = []
     }
 
@@ -41,6 +42,8 @@ private final class FakeBackend: NowPlayingBackend {
     var commands: [MediaCommand] { state.withLock { $0.commands } }
     var queries: Int { state.withLock { $0.queries } }
     var requests: Int { state.withLock { $0.requests } }
+    /// The calls that hang now.
+    var hanging: Int { state.withLock { $0.hung.count } }
 
     func query() async -> BackendResult {
         state.withLock { $0.queries += 1 }
@@ -55,8 +58,17 @@ private final class FakeBackend: NowPlayingBackend {
         if let sendError { throw sendError }
     }
 
+    /// A request sets `resultAfterRequest` as the result, as a user who allows the prompt does.
+    var resultAfterRequest: BackendResult? {
+        get { state.withLock { $0.resultAfterRequest } }
+        set { state.withLock { $0.resultAfterRequest = newValue } }
+    }
+
     func requestPermission() async {
-        state.withLock { $0.requests += 1 }
+        state.withLock { state in
+            state.requests += 1
+            if let next = state.resultAfterRequest { state.result = next }
+        }
     }
 
     /// Ends each hung call.
@@ -210,9 +222,14 @@ private func cause(_ body: () async throws -> Void) async -> String? {
 
     // Checks that a command goes to the source, and that a refresh follows.
     @Test func sendGoesToActiveSource() async throws {
+        let store = StateStore()
         let backend = FakeBackend(track("Song"))
-        let service = NowPlayingService(store: StateStore(), backends: [backend])
-        await service.refresh()
+        let service = NowPlayingService(store: store, backends: [backend], interval: .seconds(3600))
+        await service.start()
+        let start = ContinuousClock.now
+        while await store.get(NowPlayingService.topic) == nil, ContinuousClock.now - start < .seconds(1) {
+            try await Task.sleep(for: .milliseconds(5))
+        }
         let queries = backend.queries
 
         try await service.send(.next)
@@ -220,6 +237,20 @@ private func cause(_ body: () async throws -> Void) async -> String? {
         #expect(backend.queries == queries + 1)
         // A query that was not denied asks for no permission.
         #expect(backend.requests == 0)
+        await service.stop()
+    }
+
+    // Checks that a send on a service that does not poll refreshes nothing, so nothing publishes after stop.
+    @Test func sendWithNoPollDoesNotRefresh() async throws {
+        let store = StateStore()
+        let backend = FakeBackend(track("Song"))
+        let service = NowPlayingService(store: store, backends: [backend])
+        await service.refresh()
+        await store.delete(NowPlayingService.topic)
+        try await service.send(.next)
+        #expect(backend.commands == [.next])
+        #expect(backend.queries == 1)
+        #expect(await store.get(NowPlayingService.topic) == nil)
     }
 
     // Checks that a command with no active source throws the fixed cause, and that the backend does not get it.
@@ -250,14 +281,23 @@ private func cause(_ body: () async throws -> Void) async -> String? {
         let backend = FakeBackend(.permissionDenied)
         let service = NowPlayingService(store: StateStore(), backends: [backend])
         await service.refresh()
-        try await service.send(.next)
+        #expect(await cause { try await service.send(.next) } == "nothing plays")
         #expect(backend.requests == 0)
-        try await service.send(.toggle)
+        // The user does not allow it: the refresh is still denied, so the command does not go out.
+        #expect(await cause { try await service.send(.toggle) } == "nothing plays")
         #expect(backend.requests == 1)
-        #expect(backend.commands == [.next, .toggle])
+        #expect(backend.commands.isEmpty)
+
+        // The user allows it: the refresh after the request shows the tab, and the command goes out.
+        backend.resultAfterRequest = track("Song")
+        let queries = backend.queries
+        try await service.send(.toggle)
+        #expect(backend.requests == 2)
+        #expect(backend.queries == queries + 1)
+        #expect(backend.commands == [.toggle])
         // The service forwards a direct request to each backend.
         await service.requestPermission()
-        #expect(backend.requests == 2)
+        #expect(backend.requests == 3)
     }
 
     // Checks that a second send while one runs throws "busy" and does not reach the backend.
@@ -267,7 +307,7 @@ private func cause(_ body: () async throws -> Void) async -> String? {
         await service.refresh()
 
         let first = Task { try await service.send(.toggle) }
-        while backend.commands.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        while backend.hanging == 0 { try await Task.sleep(for: .milliseconds(5)) }
         #expect(await cause { try await service.send(.next) } == "busy")
         #expect(backend.commands == [.toggle])
 
@@ -275,7 +315,7 @@ private func cause(_ body: () async throws -> Void) async -> String? {
         try await first.value
         // The flag cleared after the first send.
         let second = Task { try await service.send(.next) }
-        while backend.commands.count < 2 { try await Task.sleep(for: .milliseconds(5)) }
+        while backend.hanging == 0 { try await Task.sleep(for: .milliseconds(5)) }
         backend.release()
         try await second.value
         #expect(backend.commands == [.toggle, .next])
@@ -301,8 +341,32 @@ private func cause(_ body: () async throws -> Void) async -> String? {
         #expect(await cause { try await sendService.send(.next) } == "timed out")
         #expect(sendHangs.commands == [.toggle, .next])
 
+        while queryHangs.hanging < 2 || sendHangs.hanging < 2 { try await Task.sleep(for: .milliseconds(5)) }
         queryHangs.release()
         sendHangs.release()
+    }
+
+    // Checks that stop returns at once while a backend query hangs.
+    @Test func stopReturnsWhileBackendHangs() async throws {
+        let backend = FakeBackend(track("Song"), queryHangs: true)
+        let service = NowPlayingService(store: StateStore(), backends: [backend], limit: .seconds(30))
+        await service.start()
+        while backend.hanging == 0 { try await Task.sleep(for: .milliseconds(5)) }
+        let start = ContinuousClock.now
+        await service.stop()
+        #expect(ContinuousClock.now - start < .seconds(1))
+        backend.release()
+    }
+
+    // Checks that a time limit whose sleep fails ends the wait, and does not wait for the work.
+    @Test func sleepErrorEndsTheWait() async throws {
+        let backend = FakeBackend(queryHangs: true)
+        let value = await NowPlayingService.withLimit(.seconds(30), sleep: { _ in throw OtherError() }) {
+            await backend.query()
+        }
+        #expect(value == nil)
+        while backend.hanging == 0 { try await Task.sleep(for: .milliseconds(5)) }
+        backend.release()
     }
 
     // Checks that stop deletes the topic, and that start deletes an old topic before the first refresh.
