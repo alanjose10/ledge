@@ -263,6 +263,10 @@ On the first start with a bad file, the app shows an empty grid and the error.
 
 `LayoutWatcher` watches the config folder, not the file, because most editors save with
 an atomic rename. It waits 200 ms after the last event and then loads the file. On
+The watcher loads the file only if
+the inode, the size or a time stamp of `layout.json` changed, because `state.json` and the
+socket are in the same folder. A layout file has at most 64 levels of nesting and is UTF-8
+with no byte order mark. On
 reload, an instance keeps its view state if its `id`, `type` and `config` did not change.
 All other instances are made again. The current page stays selected if its name still exists.
 
@@ -346,7 +350,8 @@ public actor StateStore {
 - **TTL.** An entry with a TTL expires at `updatedAt + ttl`. Expiry sends `.removed`. A
   new publish to the same topic replaces the value and the TTL.
 - **Limits.** A value is at most 256 KB as JSON text. The store holds at most 1000
-  topics. A publish above a limit fails with an error.
+  topics. A value has at most 32 levels of arrays and objects. A TTL is at most
+  315 360 000 s (10 years). A publish above a limit fails with an error.
 - **Reserved namespace.** Only host services publish to `core.*`. The socket rejects it.
 - **Persistence.** The store writes all entries to `state.json` in the config folder, at
   most 1 s after a change. At start it loads the file and drops expired entries. A file
@@ -399,10 +404,15 @@ run code as the user.
 
 - **Socket.** A Unix domain socket at
   `~/Library/Application Support/EdgeDashboard/edge.sock`, mode `0600`. The config folder
-  has mode `0700`. No TCP port exists.
+  has mode `0700`. No TCP port exists. The app does not follow a symlink at the config
+  folder path. If the folder cannot be prepared, the app runs with state in memory only,
+  with no `state.json` and no socket.
 - **One instance.** At start the app tries to connect to the socket. If the connection
   succeeds, a second instance exits. If it fails, the app removes the stale file and binds.
-- **Framing.** UTF-8 JSON, one object on each line, at most 1 MB for each line.
+- **Framing.** UTF-8 JSON, one object on each line, at most 1 MiB for each line. A line
+  that is not UTF-8, or that has more than 32 levels of nesting, is `bad_request`. A reply
+  that does not fit in one line becomes the error `too_large`; the client then uses a prefix.
+- **Connections.** At most 64 at one time. The server closes a new connection above the limit.
 - **Request.** `{"id": <number>, "op": <string>, …}`. `id` is optional; the reply repeats it.
 - **Reply.** `{"id": 1, "ok": true, …}` or
   `{"id": 1, "ok": false, "error": {"code": "…", "message": "…"}}`.
@@ -707,3 +717,7 @@ A handoff document for each milestone goes in `../plans/handoff-m<N>.md`.
   panel that does not activate the app; a menu item replaces the warning mark on a
   keystroke button; `EDGE_SOCKET` sets the socket path; dates on the wire are seconds
   since 1970.
+- 2026-12-10: After the milestone 2 review: limits for nesting depth (32; 64 for the layout
+  file), TTL (10 years), reply size (1 MiB) and connections (64); JSON input must be UTF-8;
+  the config folder path must not be a symlink; a folder event reloads the layout only
+  when `layout.json` changed.
