@@ -1,6 +1,7 @@
 import EdgeCore
 import Foundation
 import Testing
+import WebKit
 @testable import EdgeWidgets
 
 private func config(_ json: String) throws -> WebWidget.Config {
@@ -103,6 +104,85 @@ private let fileConfig = url("file:///Users/x/site/page.html")
             #expect(!WebWidget.allows(url(denied), kind: .mainFrame, config: fileConfig), "\(denied)")
             #expect(!WebWidget.allows(url(denied), kind: .subframe, config: fileConfig), "\(denied)")
         }
+    }
+
+    // The rule allows a file URL with no host or with the host `localhost`, and no other host.
+    @Test func navigationPolicyForLocalhostFile() {
+        #expect(WebWidget.allows(url("file://localhost/Users/x/site/other.html"), kind: .mainFrame, config: fileConfig))
+        #expect(WebWidget.allows(url("file://LOCALHOST/Users/x/site/other.html"), kind: .subframe, config: fileConfig))
+        #expect(!WebWidget.allows(url("file://localhost/etc/passwd"), kind: .mainFrame, config: fileConfig))
+        #expect(!WebWidget.allows(url("file://other/Users/x/site/other.html"), kind: .mainFrame, config: fileConfig))
+    }
+
+    // A symbolic link inside the folder that points outside it is denied; a link to a place inside is allowed.
+    @Test func navigationPolicyResolvesSymlinks() throws {
+        var template = Array("/tmp/ewXXXXXX".utf8CString)
+        let root = try #require(mkdtemp(&template).map { String(cString: $0) })
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        let files = FileManager.default
+        try files.createDirectory(atPath: root + "/site/sub", withIntermediateDirectories: true)
+        try files.createDirectory(atPath: root + "/outside", withIntermediateDirectories: true)
+        try Data().write(to: URL(filePath: root + "/site/page.html"))
+        try Data().write(to: URL(filePath: root + "/site/sub/a.html"))
+        try Data().write(to: URL(filePath: root + "/outside/secret.html"))
+        try files.createSymbolicLink(atPath: root + "/site/link", withDestinationPath: root + "/outside")
+        try files.createSymbolicLink(atPath: root + "/site/alias", withDestinationPath: root + "/site/sub")
+        let config = URL(filePath: root + "/site/page.html")
+
+        #expect(!WebWidget.allows(URL(filePath: root + "/site/link/secret.html"), kind: .mainFrame, config: config))
+        #expect(!WebWidget.allows(URL(filePath: root + "/site/link/secret.html"), kind: .subframe, config: config))
+        #expect(WebWidget.allows(URL(filePath: root + "/site/alias/a.html"), kind: .mainFrame, config: config))
+        #expect(WebWidget.allows(URL(filePath: root + "/site/sub/a.html"), kind: .mainFrame, config: config))
+        #expect(WebWidget.canonicalPath(URL(filePath: root + "/site/link/secret.html"))
+            == WebWidget.canonicalPath(URL(filePath: root + "/outside/secret.html")))
+    }
+
+    // A tile on another host goes back to the config URL only after 120 s with no input.
+    @Test func returnHomeForWebConfig() {
+        let other = url("https://other.example/page")
+        #expect(WebWidget.shouldReturnHome(current: other, config: webConfig, idleSeconds: 120))
+        #expect(!WebWidget.shouldReturnHome(current: other, config: webConfig, idleSeconds: 119))
+        #expect(!WebWidget.shouldReturnHome(current: nil, config: webConfig, idleSeconds: 1000))
+        #expect(WebWidget.shouldReturnHome(current: url("about:blank"), config: webConfig, idleSeconds: 1000))
+    }
+
+    // A page on the config host, in any case and on any path, is never forced back.
+    @Test func returnHomeNeverForConfigHost() {
+        for current in ["https://example.com/x", "https://EXAMPLE.com/other?q=1", "http://example.com/"] {
+            #expect(!WebWidget.shouldReturnHome(current: url(current), config: webConfig, idleSeconds: 100_000), "\(current)")
+        }
+    }
+
+    // The host where the config URL arrived after its redirects also counts as home.
+    @Test func returnHomeKeepsRedirectHost() {
+        let config = url("https://example.com/")
+        let landed = url("https://www.example.com/")
+        #expect(!WebWidget.shouldReturnHome(
+            current: url("https://www.example.com/a"), config: config, landed: landed, idleSeconds: 1000))
+        #expect(WebWidget.shouldReturnHome(
+            current: url("https://other.example/a"), config: config, landed: landed, idleSeconds: 1000))
+    }
+
+    // For a file config, home is the folder of the config file.
+    @Test func returnHomeForFileConfig() {
+        #expect(!WebWidget.shouldReturnHome(
+            current: url("file:///Users/x/site/other.html"), config: fileConfig, idleSeconds: 1000))
+        #expect(WebWidget.shouldReturnHome(current: url("https://example.com"), config: fileConfig, idleSeconds: 1000))
+        #expect(WebWidget.shouldReturnHome(current: url("file:///Users/x/other.html"), config: fileConfig, idleSeconds: 1000))
+        #expect(!WebWidget.shouldReturnHome(current: url("https://example.com"), config: fileConfig, idleSeconds: 60))
+    }
+
+    // A refused main-frame load or redirect of the config URL shows the error; a refused tap does not.
+    @Test func refusalShowsErrorOnlyForConfigLoad() {
+        #expect(WebWidget.refusalShowsError(kind: .mainFrame, type: .other, homeLoadPending: true))
+        #expect(WebWidget.refusalShowsError(kind: .mainFrame, type: .reload, homeLoadPending: true))
+        #expect(WebWidget.refusalShowsError(kind: .mainFrame, type: nil, homeLoadPending: true))
+        #expect(!WebWidget.refusalShowsError(kind: .mainFrame, type: .linkActivated, homeLoadPending: true))
+        #expect(!WebWidget.refusalShowsError(kind: .mainFrame, type: .formSubmitted, homeLoadPending: true))
+        #expect(!WebWidget.refusalShowsError(kind: .mainFrame, type: .other, homeLoadPending: false))
+        #expect(!WebWidget.refusalShowsError(kind: .mainFrame, type: nil, homeLoadPending: false))
+        #expect(!WebWidget.refusalShowsError(kind: .subframe, type: .other, homeLoadPending: true))
+        #expect(!WebWidget.refusalShowsError(kind: .newWindow, type: .linkActivated, homeLoadPending: true))
     }
 
     // A cancelled load and a load that WebKit interrupted are not failures; other errors are.

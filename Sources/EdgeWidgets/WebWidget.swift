@@ -11,6 +11,8 @@ public enum WebWidget: BuiltInWidget {
 
     static let refreshRange: ClosedRange<Double> = 5...86_400
     static let zoomRange: ClosedRange<Double> = 0.25...4
+    /// After this time with no user input, a tile that is on another site goes back to the config URL.
+    static let returnHomeIdleSeconds: TimeInterval = 120
 
     public struct Config: Decodable, Sendable, Equatable {
         public var url: URL
@@ -87,11 +89,36 @@ public enum WebWidget: BuiltInWidget {
             || (error.domain == "WebKitErrorDomain" && error.code == 102)
     }
 
+    /// A refused main-frame navigation shows the error overlay only while the config URL loads (its first request
+    /// or a redirect, type `.other` or `.reload`, or its response with no type), never for a tap on a loaded page.
+    static func refusalShowsError(kind: NavigationKind, type: WKNavigationType?, homeLoadPending: Bool) -> Bool {
+        guard homeLoadPending, kind == .mainFrame else { return false }
+        guard let type else { return true }
+        return type == .other || type == .reload
+    }
+
+    /// True when the main frame is on another site and nobody used the tile for `returnHomeIdleSeconds`.
+    /// `landed` is where the last load of the config URL arrived after its redirects; its host also counts as home,
+    /// so a config URL that redirects to another host does not reload in a loop.
+    static func shouldReturnHome(current: URL?, config: URL, landed: URL? = nil, idleSeconds: TimeInterval) -> Bool {
+        guard let current, idleSeconds >= returnHomeIdleSeconds else { return false }
+        if config.isFileURL { return !isInsideFolder(of: config, current) }
+        let onHome = isSameHost(current, config) || landed.map { isSameHost(current, $0) } == true
+        return !onHome
+    }
+
+    private static func isSameHost(_ a: URL, _ b: URL) -> Bool {
+        guard let first = a.host(percentEncoded: false)?.lowercased(), !first.isEmpty,
+            let second = b.host(percentEncoded: false)?.lowercased()
+        else { return false }
+        return first == second
+    }
+
     /// True when `target` is a local file URL under the folder of the file URL `config`.
     private static func isInsideFolder(of config: URL, _ target: URL) -> Bool {
         guard isLocalFile(config), isLocalFile(target),
-            let folder = standardizedPath(config.deletingLastPathComponent()),
-            let path = standardizedPath(target)
+            let folder = canonicalPath(config.deletingLastPathComponent()),
+            let path = canonicalPath(target)
         else { return false }
         let prefix = folder.hasSuffix("/") ? folder : folder + "/"
         return path.hasPrefix(prefix)
@@ -104,12 +131,13 @@ public enum WebWidget: BuiltInWidget {
         return host.isEmpty || host.lowercased() == "localhost"
     }
 
-    /// The decoded path with `.` and `..` removed. A path that is not absolute gives nil,
-    /// because `URL(filePath:)` would resolve it against the current folder.
-    private static func standardizedPath(_ url: URL) -> String? {
+    /// The decoded path with `.` and `..` removed, then with symbolic links resolved, so a link inside the folder
+    /// that points outside it does not pass. A path that is not absolute gives nil, because `URL(filePath:)`
+    /// would resolve it against the current folder.
+    static func canonicalPath(_ url: URL) -> String? {
         let raw = url.path(percentEncoded: false)
         guard raw.hasPrefix("/") else { return nil }
-        return URL(filePath: raw).standardized.path(percentEncoded: false)
+        return URL(filePath: raw).standardized.resolvingSymlinksInPath().path(percentEncoded: false)
     }
 
     @MainActor public static func body(config: Config, context: WidgetContext) -> some View {
@@ -164,9 +192,48 @@ private struct WebTile: View {
     }
 }
 
-/// The panel is never key, so without this the first click on the page would only try to focus the panel.
 private final class WidgetWebView: WKWebView {
+    /// System uptime of the last click, drag, scroll or key press in the page.
+    private var lastInput = ProcessInfo.processInfo.systemUptime
+
+    var idleSeconds: TimeInterval { ProcessInfo.processInfo.systemUptime - lastInput }
+
+    /// The panel is never key, so without this the first click on the page would only try to focus the panel.
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    /// The default menu has Share, Services and Look Up, which give text that the page chose to other apps.
+    override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
+        menu.removeAllItems()
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        noteInput()
+        super.mouseDown(with: event)
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        noteInput()
+        super.rightMouseDown(with: event)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        noteInput()
+        super.mouseDragged(with: event)
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        noteInput()
+        super.scrollWheel(with: event)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        noteInput()
+        super.keyDown(with: event)
+    }
+
+    private func noteInput() {
+        lastInput = ProcessInfo.processInfo.systemUptime
+    }
 }
 
 private struct WebPageView: NSViewRepresentable {
@@ -180,8 +247,10 @@ private struct WebPageView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> WidgetWebView {
         let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .default()
+        // The panel is never key, so no sign-in can happen in the tile; a persistent store would only keep site data.
+        configuration.websiteDataStore = .nonPersistent()
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
+        configuration.mediaTypesRequiringUserActionForPlayback = .all
         let view = WidgetWebView(frame: .zero, configuration: configuration)
         view.navigationDelegate = context.coordinator
         view.uiDelegate = context.coordinator
@@ -192,6 +261,7 @@ private struct WebPageView: NSViewRepresentable {
         context.coordinator.webView = view
         context.coordinator.loadConfigURL()
         context.coordinator.startRefresh()
+        context.coordinator.startHomeWatch()
         return view
     }
 
@@ -201,6 +271,7 @@ private struct WebPageView: NSViewRepresentable {
         if coordinator.config != config {
             coordinator.config = config
             coordinator.retryToken = retryToken
+            coordinator.landed = nil
             view.pageZoom = config.zoom
             coordinator.loadConfigURL()
             coordinator.startRefresh()
@@ -211,7 +282,7 @@ private struct WebPageView: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ view: WidgetWebView, coordinator: WebPageCoordinator) {
-        coordinator.stopRefresh()
+        coordinator.stopTimers()
         view.stopLoading()
         view.navigationDelegate = nil
         view.uiDelegate = nil
@@ -223,8 +294,14 @@ private struct WebPageView: NSViewRepresentable {
     var config: WebWidget.Config
     var failed: Binding<Bool>
     var retryToken: Int
-    weak var webView: WKWebView?
+    weak var webView: WidgetWebView?
+    /// Where the last load of the config URL arrived, after its redirects.
+    var landed: URL?
+    /// The load of the config URL until it commits, fails or the policy refuses it.
+    private var pendingHome: WKNavigation?
     private var refreshTask: Task<Void, Never>?
+    private var homeWatchTask: Task<Void, Never>?
+    private static let homeCheckSeconds: Double = 5
 
     init(config: WebWidget.Config, failed: Binding<Bool>, retryToken: Int) {
         self.config = config
@@ -237,9 +314,9 @@ private struct WebPageView: NSViewRepresentable {
         guard let webView else { return }
         let url = config.url
         if url.isFileURL {
-            webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
+            pendingHome = webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
         } else {
-            webView.load(URLRequest(url: url))
+            pendingHome = webView.load(URLRequest(url: url))
         }
     }
 
@@ -255,9 +332,41 @@ private struct WebPageView: NSViewRepresentable {
         }
     }
 
-    func stopRefresh() {
+    private func stopRefresh() {
         refreshTask?.cancel()
         refreshTask = nil
+    }
+
+    func startHomeWatch() {
+        homeWatchTask?.cancel()
+        homeWatchTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(Self.homeCheckSeconds))
+                guard !Task.isCancelled, let self else { return }
+                self.returnHomeIfIdle()
+            }
+        }
+    }
+
+    func stopTimers() {
+        stopRefresh()
+        homeWatchTask?.cancel()
+        homeWatchTask = nil
+    }
+
+    private func returnHomeIfIdle() {
+        guard let webView, !webView.isLoading else { return }
+        if WebWidget.shouldReturnHome(
+            current: webView.url, config: config.url, landed: landed, idleSeconds: webView.idleSeconds)
+        {
+            loadConfigURL()
+        }
+    }
+
+    private func homeLoadRefused() {
+        pendingHome = nil
+        layoutLog.error("The navigation policy refused the web page of the config")
+        setFailed(true)
     }
 
     private func setFailed(_ value: Bool) {
@@ -285,6 +394,12 @@ private struct WebPageView: NSViewRepresentable {
         let allowed =
             !navigationAction.shouldPerformDownload
             && WebWidget.allows(navigationAction.request.url, kind: kind, config: config.url)
+        if !allowed,
+            WebWidget.refusalShowsError(
+                kind: kind, type: navigationAction.navigationType, homeLoadPending: pendingHome != nil)
+        {
+            homeLoadRefused()
+        }
         decisionHandler(allowed ? .allow : .cancel)
     }
 
@@ -292,7 +407,12 @@ private struct WebPageView: NSViewRepresentable {
         _ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
         decisionHandler: @escaping @MainActor @Sendable (WKNavigationResponsePolicy) -> Void
     ) {
-        decisionHandler(navigationResponse.canShowMIMEType ? .allow : .cancel)
+        let allowed = navigationResponse.canShowMIMEType
+        let kind: WebWidget.NavigationKind = navigationResponse.isForMainFrame ? .mainFrame : .subframe
+        if !allowed, WebWidget.refusalShowsError(kind: kind, type: nil, homeLoadPending: pendingHome != nil) {
+            homeLoadRefused()
+        }
+        decisionHandler(allowed ? .allow : .cancel)
     }
 
     func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
@@ -316,15 +436,24 @@ private struct WebPageView: NSViewRepresentable {
         }
     }
 
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        if let navigation, navigation === pendingHome {
+            pendingHome = nil
+            landed = webView.url
+        }
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         setFailed(false)
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) {
+        if let navigation, navigation === pendingHome { pendingHome = nil }
         loadDidFail(error)
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) {
+        if let navigation, navigation === pendingHome { pendingHome = nil }
         loadDidFail(error)
     }
 
