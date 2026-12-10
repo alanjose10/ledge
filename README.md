@@ -4,6 +4,10 @@ Edge Dashboard is a macOS app for the Corsair Xeneon Edge, a 2560×720 touch str
 It shows a grid of widgets and shortcut buttons in a panel that covers the full display.
 The panel stays on all Spaces and never takes the focus from the active app.
 
+![The dashboard with the system graph, the session pet, the Claude Code sessions, the usage tile, the music tile, app buttons, the clock and the weather](assets/dashboard.png)
+
+The picture shows sample data.
+
 ## Build and run
 
 You need macOS 15 or later and a Swift 6 toolchain.
