@@ -255,6 +255,7 @@ The app never edits the Claude Code settings. You add the hooks yourself:
 3. Open `~/.claude/settings.json`.
 4. If the file has no `hooks` object, copy the `hooks` object into it.
 5. If the file has a `hooks` object, merge the new entries into it. Keep your own hooks.
+   If an event name is already there, add the new group to the list of that event. Do not replace the list.
 6. Start a new Claude Code session.
 
 Each hook entry runs `edgectl claude-hook` and has `"async": true`, so Claude Code does not wait for it.
@@ -290,7 +291,9 @@ The app reads the tab title each 5 s. It skips incognito windows.
 { "id": "music", "type": "core.now-playing", "frame": [4, 0, 4, 2] }
 ```
 
-The widget shows the title of the tab and three controls: previous, play/pause and next.
+The widget shows a text and three controls: previous, play/pause and next.
+For a YouTube video, the text is the video title.
+For YouTube Music, the text is `YouTube Music`, because that site puts no song name in its tab title.
 Chrome does not tell if the tab plays, so the widget shows no play state, no artwork and no progress bar.
 
 The app reads the tab title through Apple Events, so it needs the Automation permission for Google Chrome:
