@@ -43,6 +43,7 @@ Each entry is a point where the code departs from the plan (`m3-claude-music-web
 - **Media keys go to the current player.** The keys control the app that the system treats as the current player, which is not always the Chrome tab.
 - **First match only.** With several YouTube tabs, the widget shows the first YouTube Music tab, else the first video tab, not the tab that plays.
 - **Web widget processor use.** A heavy page runs at full speed in the visible panel.
+- **A row tap selects the app, not the window.** The hook gives only the bundle identifier of the terminal. With some sessions in one terminal app, a tap cannot go to the window or the tab of one session.
 - **Media keys need a stable signature.** macOS ties the Accessibility permission to the signature. An ad-hoc build can lose the permission at each build. The owner made the self-signed identity `Edge Dashboard Signing` on 2026-12-10; build with `CODESIGN_IDENTITY="Edge Dashboard Signing" make app`.
 - **`edgectl media` and a slow Chrome.** The failure reply waits for one query. With a slow answer from Chrome, `edgectl` reports a timeout and not the cause.
 - **Unused code.** The code for artwork, artist, progress and several sources stays for a later source. The Chrome source never reaches it.
@@ -52,7 +53,7 @@ Each entry is a point where the code departs from the plan (`m3-claude-music-web
 
 None of these ran in the build. Each needs a person, Chrome, a permission prompt or a second display.
 
-Done by the owner on 2026-12-10, in the simulator, with a build that has the identity `Edge Dashboard Signing`: step 1 (the app starts, and the widgets of milestone 2 work), step 4 (the Automation prompt and the title), step 5 (play/pause, next and previous work for YouTube and for YouTube Music, with the Accessibility permission), and the first part of step 7 (a `core.web` widget shows its page). The other steps are open.
+Done by the owner on 2026-12-10, in the simulator, with a build that has the identity `Edge Dashboard Signing`: step 1 (the app starts, and the widgets of milestone 2 work), step 4 (the Automation prompt and the title), step 5 (play/pause, next and previous work for YouTube and for YouTube Music, with the Accessibility permission), and the first part of step 7 (a `core.web` widget shows its page). Also done on 2026-12-10, with a build from `main`: the hooks block (session rows show with their states), and a tap on a session row (Ghostty comes to the front when a different app is at the front). The song name shows for YouTube Music. Open: the web widget link tap and its return after 120 s, `Start at Login`, and a full work day.
 
 1. Start the app (`make run`) and confirm that the widgets of milestone 2 still work.
 2. Add the hooks block from `edgectl claude-hook --print-settings` to `~/.claude/settings.json`. Start a Claude Code session. Confirm a row with the states `working`, `needs-you`, `done`, and that the row goes away at the end of the session.
