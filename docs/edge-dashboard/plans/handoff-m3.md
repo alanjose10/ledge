@@ -42,7 +42,7 @@ Read each public declaration in the source before you use it. This table is a ma
 
 ## Before the first task of milestone 3
 
-- **The manual checks of milestones 1 and 2 are open.** See both deviations logs. Do them first, because milestone 3 builds on the widgets and the socket.
+- **Manual checks.** The owner did the simulator checks of milestone 2 on 2026-12-10, and all passed. The `keystroke` checks and the panel checks on a second display are still open; see both deviations logs.
 - **A stable code signature identity** is necessary for the `keystroke` check and for the Apple Events permission of `media`. The README has the steps.
 
 ## Items left from the reviews

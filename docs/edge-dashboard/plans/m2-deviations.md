@@ -40,14 +40,12 @@ Each entry is a point where the code departs from the plan or from the spec as i
 
 ## Manual checks that are still open
 
-The build Mac has one display, and no person was at the screen during the build. The checks of milestone 1 in `m1-deviations.md` are also still open.
+The build Mac has one display. The panel checks of milestone 1 in `m1-deviations.md` need a second display and are still open.
 
-- The three topic widgets (`core.text`, `core.progress`, `core.status-list`) on screen with live values from `edgectl publish`, and the placeholder when the topic has no value.
-- A `core.button` with `stateTopic`: icon, label, color and badge change after a publish.
-- A `shell` button runs its command, and a command that fails gives the red flash.
+Done by the owner on 2026-12-10, in the simulator, all passed: the three topic widgets with live values and the placeholder after a TTL; a button with `stateTopic` (icon, label, color, badge); a `shell` button and the red flash of a command that fails; no focus change after a tap; Quit from the menu (state saved, socket file removed); state restored after a restart; `make install`.
+
+Still open:
+
 - A `keystroke` button in the simulator, with the Accessibility permission and a stable signature (`CODESIGN_IDENTITY`): the keys go to the app in front.
 - The `Grant Accessibility Permission…` item shows when the layout has a `keystroke` action and the permission is absent, opens the Accessibility settings, and goes away after the grant.
-- No focus change after a tap in the simulator: the app in front stays active and keeps its key window.
-- Quit from the menu: the app saves `state.json` and removes `edge.sock`. The `SIGTERM` path is checked; the menu path is not.
 - The simulator: the close button clears `Show Simulator`; a second `open` shows it again; it does not hide when a different app is active.
-- `make install`, and `edgectl` from `~/.local/bin`.
