@@ -1,0 +1,8 @@
+{
+  "session_id": "0b7c2e4a-5d1f-4c3e-9a8b-1f2e3d4c5b6a",
+  "transcript_path": "/Users/example/.claude/projects/-Users-example-code-proj/0b7c2e4a-5d1f-4c3e-9a8b-1f2e3d4c5b6a.jsonl",
+  "cwd": "/Users/example/code/proj",
+  "permission_mode": "default",
+  "hook_event_name": "StopFailure",
+  "error": "rate_limit"
+}
