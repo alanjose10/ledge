@@ -110,13 +110,13 @@ One Swift package with these targets **[call]**:
 
 | Target | Kind | Depends on | Content |
 |---|---|---|---|
-| `EdgeCore` | library | Foundation only | `JSONValue`, layout model and validation, `StateStore`, action model, protocol types and codec |
+| `EdgeCore` | library | Foundation, CoreGraphics | `JSONValue`, layout model and validation, `StateStore`, action model, protocol types and codec |
 | `EdgeServices` | library | `EdgeCore` | `ActionRunner`, executors, `NowPlayingService`, `ClaudeSessionMapper`, `SocketServer` |
 | `EdgeWidgets` | library | `EdgeCore` | `WidgetRegistry`, grid views, built-in widgets |
 | `EdgeShell` | executable | all libraries | App delegate, panel, simulator, display handling, menu bar item, layout watcher |
 | `edgectl` | executable | `EdgeCore` | CLI client |
 
-`EdgeCore` has no AppKit or SwiftUI import, so its tests run without a UI. The language
+`EdgeCore` has no AppKit or SwiftUI import, so its tests run without a UI. It imports Foundation and CoreGraphics. The language
 mode is Swift 6. The deployment target is macOS 15 **[call]**; one user means that older
 systems give no benefit.
 
@@ -169,8 +169,11 @@ The dashboard is one borderless `NSPanel` that covers the full `frame` of the ta
 3. A display whose pixel size is 2560×720.
 4. No target. The app shows no panel. The simulator opens if `Show Simulator` is on; it is on until the user sets it to off.
 
-The app never puts the panel on the main display automatically, because the panel covers
-the full screen above all windows.
+The app never puts the panel on the main display, also not when the user selected that
+display earlier. The panel covers the full screen above the menu bar, so on the main
+display it covers the menu bar item, which is the only control of the app. The `Display`
+menu shows the main display as a disabled item. A display that the user selected and that
+later becomes the main display is skipped.
 
 ### 6.3 Simulator
 
@@ -691,3 +694,6 @@ A handoff document for each milestone goes in `../plans/handoff-m<N>.md`.
 - 2026-12-10: After the plan review: the `page` action has the fields `name`, `index` or `to`;
   `Show Simulator` is on by default; the default layout of each milestone has only the
   widget types of that milestone, and the app never writes it over an existing file.
+- 2026-12-10: During milestone 1: the panel never goes on the main display, also not for a
+  saved selection; `EdgeCore` can import CoreGraphics; the file watch also reacts to
+  attribute changes, so a save that truncates the file is seen.

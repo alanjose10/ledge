@@ -18,7 +18,7 @@
 - No third-party dependencies.
 - Bundle identifier and log subsystem: `io.github.alanjose10.EdgeDashboard`.
 - Config folder: `~/Library/Application Support/EdgeDashboard/`, mode `0700`. Layout file: `layout.json` in that folder.
-- `EdgeCore` imports Foundation only. No AppKit, no SwiftUI.
+- `EdgeCore` imports Foundation and CoreGraphics only. No AppKit, no SwiftUI.
 - Each public struct has a public memberwise `init` with the property names as labels, also where an Interfaces block does not show it. Other targets and the tests make these values directly.
 - A widget never uses a fixed pixel size. All sizes are multiples of `GridMetrics.unit` (§6.4).
 - A widget works with tap only. No hover, no right click, no keyboard (§3).
