@@ -11,6 +11,7 @@ import EdgeWidgets
     private var displayManager: DisplayManager?
     private var statusItem: StatusItemController?
     private var layoutStore: LayoutStore?
+    private let stateStore = StateStore()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let registry = WidgetRegistry()
@@ -21,8 +22,8 @@ import EdgeWidgets
         let runner = ActionRunner(workspace: SystemWorkspace(), keys: SystemKeystrokes(), commands: SystemCommands(), pages: { model })
         let actions = runner.dispatcher(origin: .layout)
 
-        let panelGrid = GridView(model: model, registry: registry, actions: actions)
-        let simulatorGrid = GridView(model: model, registry: registry, actions: actions)
+        let panelGrid = GridView(model: model, registry: registry, actions: actions, state: stateStore)
+        let simulatorGrid = GridView(model: model, registry: registry, actions: actions, state: stateStore)
 
         let panel = DashboardPanel(content: panelGrid)
         let displayManager = DisplayManager(panel: panel, defaults: defaults)
