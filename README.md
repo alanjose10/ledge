@@ -67,7 +67,7 @@ Each widget type supports only some sizes:
 | Type | Sizes (columns × rows) | Config |
 |---|---|---|
 | `core.clock` | 2×1, 3×2, 4×2 | `hour24`, `showSeconds`, `showDate`, `timeZone` |
-| `core.button` | 1×1, 2×1, 2×2 | `icon` (an SF Symbol name, or `app`), `label`, `color`, `action` (necessary), `stateTopic` |
+| `core.button` | 1×1, 2×1, 2×2 | `icon` (an SF Symbol name, or `app`), `iconApp`, `label`, `color`, `action` (necessary), `stateTopic` |
 | `core.text` | any | `topic` (necessary), `placeholder` |
 | `core.progress` | 2×1 or larger | `topic` (necessary), `placeholder` |
 | `core.status-list` | 3×2 or larger | `topic` (necessary), `placeholder` |
@@ -77,6 +77,9 @@ Each widget type supports only some sizes:
 
 A grid cell is higher than it is wide. A 1×1 or 2×2 button is drawn as a square in the middle of its cells.
 The 3×2 size of `core.now-playing` shows no artwork.
+
+The icon `app` shows the icon of the app that an `open-app` action opens.
+For another action, set `iconApp` to a bundle identifier to show the icon of that app.
 
 The button actions are in [Actions](#actions). The topic widgets are in [Topic widgets](#topic-widgets).
 The other widgets are in [Claude Code sessions](#claude-code-sessions), [Now playing](#now-playing)

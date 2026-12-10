@@ -102,6 +102,21 @@ private func config(_ json: String) throws -> ButtonWidget.Config {
         #expect(ButtonWidget.iconChoice("app", action: action) == .app(bundleID: "com.apple.Safari"))
     }
 
+    // The value "app" with an action that opens no app gives the icon of `iconApp`. The action wins when it has an app.
+    @Test func iconChoiceForIconApp() throws {
+        let shell = Action.shell(command: "true", cwd: nil)
+        #expect(ButtonWidget.iconChoice("app", action: shell, iconApp: "com.google.Chrome") == .app(bundleID: "com.google.Chrome"))
+        #expect(ButtonWidget.iconChoice("gear", action: shell, iconApp: "com.google.Chrome") == .symbol("gear"))
+        let open = Action.openApp(bundleID: "com.apple.Safari", path: nil)
+        #expect(ButtonWidget.iconChoice("app", action: open, iconApp: "com.google.Chrome") == .app(bundleID: "com.apple.Safari"))
+        // A value that is not a bundle identifier is a config error.
+        let bad = JSONValue.object([
+            "icon": .string("app"), "iconApp": .string("/Applications/X.app"),
+            "action": .object(["kind": .string("page"), "target": .string("next")]),
+        ])
+        #expect(throws: (any Error).self) { try bad.decode(ButtonWidget.Config.self) }
+    }
+
     // The value "app" with any other action gives no icon.
     @Test func iconChoiceForAppWithOtherActions() {
         let others: [Action] = [

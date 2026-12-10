@@ -11,26 +11,35 @@ public enum ButtonWidget: BuiltInWidget {
 
     public struct Config: Decodable, Sendable, Equatable {
         public var icon: String?
+        /// The bundle identifier of the app whose icon the value "app" shows, for an action that opens no app.
+        public var iconApp: String?
         public var label: String?
         public var color: String?
         public var action: Action
         public var stateTopic: Topic?
 
         public init(
-            icon: String? = nil, label: String? = nil, color: String? = nil, action: Action, stateTopic: Topic? = nil
+            icon: String? = nil, iconApp: String? = nil, label: String? = nil, color: String? = nil, action: Action,
+            stateTopic: Topic? = nil
         ) {
             self.icon = icon
+            self.iconApp = iconApp
             self.label = label
             self.color = color
             self.action = action
             self.stateTopic = stateTopic
         }
 
-        private enum Key: String, CodingKey { case icon, label, color, action, stateTopic }
+        private enum Key: String, CodingKey { case icon, iconApp, label, color, action, stateTopic }
 
         public init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: Key.self)
             icon = try c.decodeIfPresent(String.self, forKey: .icon)
+            iconApp = try c.decodeIfPresent(String.self, forKey: .iconApp)
+            if let iconApp, !ClaudeSession.isValidTerminal(iconApp) {
+                throw DecodingError.dataCorruptedError(
+                    forKey: .iconApp, in: c, debugDescription: "iconApp must be a bundle identifier")
+            }
             label = try c.decodeIfPresent(String.self, forKey: .label)
             color = try c.decodeIfPresent(String.self, forKey: .color)
             action = try c.decode(Action.self, forKey: .action)
@@ -68,12 +77,14 @@ public enum ButtonWidget: BuiltInWidget {
         return icon
     }
 
-    /// The value "app" gives the icon of the app of an `open-app` action with a bundle identifier, else no icon.
-    /// The bundle identifier comes only from the action, because a state value must not select an app.
-    static func iconChoice(_ icon: String?, action: Action) -> IconChoice {
+    /// The value "app" gives the icon of the app of an `open-app` action with a bundle identifier. For another
+    /// action it gives the icon of the `iconApp` of the config, else no icon.
+    /// The bundle identifier comes only from the config, because a state value must not select an app.
+    static func iconChoice(_ icon: String?, action: Action, iconApp: String? = nil) -> IconChoice {
         guard let icon else { return .none }
         guard icon == appIconValue else { return .symbol(icon) }
         if case .openApp(let bundleID?, _) = action, !bundleID.isEmpty { return .app(bundleID: bundleID) }
+        if let iconApp, !iconApp.isEmpty { return .app(bundleID: iconApp) }
         return .none
     }
 
@@ -197,7 +208,7 @@ private struct ButtonTile: View {
     }
 
     private var tileIcon: ButtonWidget.TileIcon? {
-        ButtonWidget.tileIcon(ButtonWidget.iconChoice(appearance.icon, action: config.action), apps: apps)
+        ButtonWidget.tileIcon(ButtonWidget.iconChoice(appearance.icon, action: config.action, iconApp: config.iconApp), apps: apps)
     }
 
     private var symbolSize: CGFloat { 56 * unit * scale }
