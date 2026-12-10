@@ -106,9 +106,9 @@ public actor StateStore {
     }
 
     public func publish(_ topic: Topic, _ value: JSONValue, ttl: TimeInterval? = nil) throws {
-        if let ttl, !(ttl > 0) { throw StateError.invalidTTL }
-        guard try EdgeJSON.encoder().encode(value).count <= Self.maxValueBytes else { throw StateError.tooLarge }
         expireDue()
+        if let ttl, !(ttl > 0 && ttl.isFinite) { throw StateError.invalidTTL }
+        guard try EdgeJSON.encoder().encode(value).count <= Self.maxValueBytes else { throw StateError.tooLarge }
         if entries[topic] == nil, entries.count >= Self.maxTopics { throw StateError.tooManyTopics }
         let current = now()
         let entry = StateEntry(topic: topic, value: value, updatedAt: current, expiresAt: ttl.map { current.addingTimeInterval($0) })
@@ -139,7 +139,8 @@ public actor StateStore {
 
     public func subscribe(_ pattern: TopicPattern) -> AsyncStream<StateChange> {
         expireDue()
-        let (stream, continuation) = AsyncStream<StateChange>.makeStream(bufferingPolicy: .bufferingNewest(256))
+        // Above `maxTopics`, so a new subscriber to all topics gets each current entry.
+        let (stream, continuation) = AsyncStream<StateChange>.makeStream(bufferingPolicy: .bufferingNewest(4096))
         for entry in sortedEntries() where pattern.matches(entry.topic) {
             continuation.yield(.set(entry))
         }

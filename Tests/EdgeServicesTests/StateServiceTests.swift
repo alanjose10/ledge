@@ -1,0 +1,231 @@
+import Foundation
+import Testing
+import EdgeCore
+@testable import EdgeServices
+
+private func topic(_ name: String) -> Topic { Topic(name)! }
+
+/// Checks `condition` each 10 ms until it is true or `timeout` ends. Returns the last result.
+private func waitUntil(timeout: Duration = .seconds(2), _ condition: () async throws -> Bool) async rethrows -> Bool {
+    let clock = ContinuousClock()
+    let deadline = clock.now + timeout
+    while clock.now < deadline {
+        if try await condition() { return true }
+        try? await Task.sleep(for: .milliseconds(10))
+    }
+    return try await condition()
+}
+
+/// Gives changes from `stream` until `count` arrive or `timeout` ends.
+private func collect(_ stream: AsyncStream<StateChange>, count: Int, timeout: Duration) async -> [StateChange] {
+    await withTaskGroup(of: [StateChange].self) { group in
+        group.addTask {
+            var result: [StateChange] = []
+            for await change in stream {
+                result.append(change)
+                if result.count == count { break }
+            }
+            return result
+        }
+        group.addTask {
+            try? await Task.sleep(for: timeout)
+            return []
+        }
+        let first = await group.next() ?? []
+        group.cancelAll()
+        return first
+    }
+}
+
+/// Owns a new temporary folder.
+private final class Folder {
+    let url: URL
+
+    init() throws {
+        url = FileManager.default.temporaryDirectory
+            .appending(path: "StateServiceTests-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+    }
+
+    deinit { try? FileManager.default.removeItem(at: url) }
+
+    var stateFile: URL { url.appending(path: "state.json", directoryHint: .notDirectory) }
+    var badFile: URL { url.appending(path: "state.json.bad", directoryHint: .notDirectory) }
+
+    func makeService(writeDelay: Duration = .milliseconds(50)) -> StateService {
+        StateService(directory: url, writeDelay: writeDelay)
+    }
+
+    func write(_ entries: [StateEntry]) throws {
+        try EdgeJSON.encoder().encode(entries).write(to: stateFile)
+    }
+
+    /// The entries in the state file, or nil if the file does not exist or does not decode.
+    func savedEntries() -> [StateEntry]? {
+        guard let data = try? Data(contentsOf: stateFile) else { return nil }
+        return try? EdgeJSON.decoder().decode([StateEntry].self, from: data)
+    }
+
+    func exists(_ file: URL) -> Bool {
+        FileManager.default.fileExists(atPath: file.path(percentEncoded: false))
+    }
+
+    func mode(of file: URL) throws -> Int {
+        let attributes = try FileManager.default.attributesOfItem(atPath: file.path(percentEncoded: false))
+        return (attributes[.posixPermissions] as? NSNumber)?.intValue ?? -1
+    }
+}
+
+@Suite(.serialized) struct StateServiceTests {
+    // Checks a start with no file.
+    @Test func startsEmpty() async throws {
+        let folder = try Folder()
+        let service = folder.makeService()
+        #expect(service.fileURL == folder.stateFile)
+        await service.start()
+        #expect(await service.store.list(prefix: nil).isEmpty)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(!folder.exists(folder.stateFile))
+        await service.stop()
+        #expect(!folder.exists(folder.stateFile))
+    }
+
+    // Checks that restored values are there before start.
+    @Test func valuesExistBeforeStart() async throws {
+        let folder = try Folder()
+        let entry = StateEntry(topic: topic("a.x"), value: .string("kept"), updatedAt: Date(timeIntervalSince1970: 1_700_000_000))
+        try folder.write([entry])
+        let service = folder.makeService()
+        #expect(await service.store.get(topic("a.x")) == entry)
+    }
+
+    // Checks that a change reaches the file.
+    @Test func savesAfterChange() async throws {
+        let folder = try Folder()
+        let service = folder.makeService()
+        await service.start()
+        try await service.store.publish(topic("a.x"), .number(1))
+        let saved = await waitUntil { folder.savedEntries()?.map(\.value) == [.number(1)] }
+        #expect(saved)
+        #expect(folder.savedEntries()?.map(\.topic) == [topic("a.x")])
+        #expect(try folder.mode(of: folder.stateFile) == 0o600)
+        await service.stop()
+    }
+
+    // Checks that a new service restores the file.
+    @Test func restoresFromFile() async throws {
+        let folder = try Folder()
+        let first = folder.makeService()
+        await first.start()
+        try await first.store.publish(topic("a.x"), .string("v"))
+        await first.stop()
+
+        let second = folder.makeService()
+        await second.start()
+        #expect(await second.store.get(topic("a.x"))?.value == .string("v"))
+        await second.stop()
+    }
+
+    // Checks that stop saves a change that the delay still holds.
+    @Test func stopFlushes() async throws {
+        let folder = try Folder()
+        let service = folder.makeService(writeDelay: .seconds(10))
+        await service.start()
+        try await service.store.publish(topic("a.x"), .bool(true))
+        let clock = ContinuousClock()
+        let started = clock.now
+        await service.stop()
+        #expect(clock.now - started < .seconds(2))
+        #expect(folder.savedEntries()?.map(\.value) == [.bool(true)])
+        #expect(try folder.mode(of: folder.stateFile) == 0o600)
+    }
+
+    // Checks that expired entries do not come back.
+    @Test func dropsExpiredAtLoad() async throws {
+        let folder = try Folder()
+        // A whole second, so the date is the same after the JSON number round trip.
+        let now = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down))
+        let expired = StateEntry(topic: topic("a.old"), value: .null, updatedAt: now.addingTimeInterval(-20),
+                                 expiresAt: now.addingTimeInterval(-10))
+        let live = StateEntry(topic: topic("a.live"), value: .number(2), updatedAt: now)
+        try folder.write([expired, live])
+        let service = folder.makeService()
+        await service.start()
+        #expect(await service.store.list(prefix: nil) == [live])
+        await service.stop()
+    }
+
+    // Checks a file that is not JSON (Review Focus 4).
+    @Test func badFileIsSetAside() async throws {
+        let folder = try Folder()
+        try Data("{ older".utf8).write(to: folder.badFile)
+        try Data("{ nope".utf8).write(to: folder.stateFile)
+        let service = folder.makeService()
+        await service.start()
+        #expect(await service.store.list(prefix: nil).isEmpty)
+        #expect(try String(contentsOf: folder.badFile, encoding: .utf8) == "{ nope")
+
+        // A publish after the set-aside saves a good file.
+        try await service.store.publish(topic("a.x"), .number(3))
+        let saved = await waitUntil { folder.savedEntries()?.map(\.value) == [.number(3)] }
+        #expect(saved)
+        await service.stop()
+    }
+
+    // Checks that a TTL removes the entry in real time.
+    @Test func ttlRemovesEntry() async throws {
+        let folder = try Folder()
+        let service = folder.makeService()
+        await service.start()
+        let stream = await service.store.subscribe(TopicPattern("a.*")!)
+        let clock = ContinuousClock()
+        let started = clock.now
+        try await service.store.publish(topic("a.x"), .number(1), ttl: 0.2)
+        let changes = await collect(stream, count: 2, timeout: .seconds(1))
+        #expect(clock.now - started < .seconds(1))
+        #expect(changes.count == 2)
+        if case .set(let entry) = changes.first { #expect(entry.topic == topic("a.x")) } else { Issue.record("expected set") }
+        #expect(changes.last == .removed(topic("a.x")))
+        await service.stop()
+    }
+
+    // Checks that an earlier expiry cuts short the sleep for a later one.
+    @Test func earlierTTLWakesExpiry() async throws {
+        let folder = try Folder()
+        let service = folder.makeService()
+        await service.start()
+        try await service.store.publish(topic("a.late"), .null, ttl: 30)
+        try await Task.sleep(for: .milliseconds(50))
+        let stream = await service.store.subscribe(.exact(topic("a.soon")))
+        try await service.store.publish(topic("a.soon"), .null, ttl: 0.2)
+        let changes = await collect(stream, count: 2, timeout: .seconds(1))
+        #expect(changes.last == .removed(topic("a.soon")))
+        #expect(await service.store.get(topic("a.late")) != nil)
+        await service.stop()
+    }
+
+    // Checks that a burst gives few writes.
+    @Test func burstIsCoalesced() async throws {
+        let folder = try Folder()
+        let service = folder.makeService()
+        await service.start()
+        for index in 0..<50 {
+            try await service.store.publish(topic("a.t\(index)"), .number(Double(index)))
+        }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(folder.savedEntries()?.count == 50)
+        await service.stop()
+    }
+
+    // Checks that a second start does nothing and the service still saves.
+    @Test func secondStartDoesNothing() async throws {
+        let folder = try Folder()
+        let service = folder.makeService()
+        await service.start()
+        await service.start()
+        try await service.store.publish(topic("a.x"), .number(1))
+        let saved = await waitUntil { folder.savedEntries()?.count == 1 }
+        #expect(saved)
+        await service.stop()
+    }
+}

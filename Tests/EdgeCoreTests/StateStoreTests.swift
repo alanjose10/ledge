@@ -200,6 +200,46 @@ private func topic(_ name: String) -> Topic { Topic(name)! }
         #expect(await store.revision == 2)
     }
 
+    // Checks that a publish that fails still removes due entries.
+    @Test func failedPublishExpiresDue() async throws {
+        let clock = TestClock(t0)
+        let store = makeStore(clock)
+        try await store.publish(topic("a"), .null, ttl: 5)
+        let stream = await store.subscribe(.all)
+        clock.now = t0.addingTimeInterval(5)
+        await #expect(throws: StateError.invalidTTL) {
+            try await store.publish(topic("b"), .null, ttl: 0)
+        }
+        #expect(await store.revision == 2)
+        let changes = await collect(stream, count: 2)
+        #expect(changes.last == .removed(topic("a")))
+    }
+
+    // Checks that a TTL that is not finite is not valid.
+    @Test func nonFiniteTTLIsInvalid() async throws {
+        let store = makeStore(TestClock(t0))
+        for ttl in [TimeInterval.infinity, -TimeInterval.infinity, TimeInterval.nan] {
+            await #expect(throws: StateError.invalidTTL) {
+                try await store.publish(topic("a"), .null, ttl: ttl)
+            }
+        }
+        #expect(await store.get(topic("a")) == nil)
+    }
+
+    // Checks that a new subscriber to all topics gets each current entry when many topics exist.
+    @Test func subscriberGetsManyCurrentEntries() async throws {
+        let store = makeStore(TestClock(t0))
+        for index in 0..<600 {
+            try await store.publish(topic("t\(index)"), .number(Double(index)))
+        }
+        let changes = await collect(await store.subscribe(.all), count: 600)
+        #expect(changes.count == 600)
+        let topics = changes.compactMap { change -> String? in
+            if case .set(let entry) = change { return entry.topic.name } else { return nil }
+        }
+        #expect(Set(topics).count == 600)
+    }
+
     // Checks that entry dates encode as seconds and survive JSONValue.decode.
     @Test func entryJSONUsesSeconds() throws {
         let entry = StateEntry(topic: topic("a.b"), value: .object(["k": .number(1)]),
