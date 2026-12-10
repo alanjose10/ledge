@@ -85,7 +85,7 @@ public enum ClaudeSessionsWidget: BuiltInWidget {
     }
 
     // The fixed parts of the tile above the list, in grid units. The tile view uses the same values.
-    static let tilePadding: CGFloat = 16
+    static let tilePadding: CGFloat = WidgetTheme.padding
     static let headerHeight: CGFloat = 36
     static let headerSpacing: CGFloat = 8
 
@@ -131,10 +131,10 @@ public enum ClaudeSessionsWidget: BuiltInWidget {
 
     static func color(_ state: ClaudeSessionState) -> Color {
         switch state {
-        case .needsYou: .orange
-        case .working: .accentColor
-        case .done: .green
-        case .idle: .gray
+        case .needsYou: WidgetTheme.orange
+        case .working: WidgetTheme.blue
+        case .done: WidgetTheme.green
+        case .idle: WidgetTheme.gray
         }
     }
 
@@ -188,13 +188,11 @@ private struct ClaudeSessionsTile: View {
 
     private func header(needsYou count: Int) -> some View {
         HStack(spacing: 12 * unit) {
-            Text("Claude Code")
-                .font(.system(size: 26 * unit, weight: .semibold))
-                .foregroundStyle(.white)
+            TileCaption(text: "Claude Code", unit: unit)
             if count > 0 {
                 Text("\(count)")
-                    .font(.system(size: 20 * unit, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(.white)
+                    .font(.system(size: 19 * unit, weight: .bold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(.black)
                     .padding(.horizontal, 10 * unit)
                     .padding(.vertical, 2 * unit)
                     .background(ClaudeSessionsWidget.color(.needsYou), in: Capsule())
@@ -209,12 +207,23 @@ private struct ClaudeSessionsTile: View {
     private func list(_ rows: [ClaudeSessionsWidget.Row], capacity: Int, now: Date) -> some View {
         let visible = StatusListWidget.visibleRows(itemCount: rows.count, capacity: capacity)
         return VStack(alignment: .leading, spacing: 0) {
-            ForEach(rows.prefix(visible.shown)) { row in
+            let shown = Array(rows.prefix(visible.shown))
+            ForEach(Array(shown.enumerated()), id: \.element.id) { index, row in
                 rowView(row, now: now)
+                    .overlay(alignment: .top) {
+                        // A tinted row has its own edge, so a line next to it is noise.
+                        if index > 0, !ClaudeSessionsWidget.isEmphasized(row.state),
+                            !ClaudeSessionsWidget.isEmphasized(shown[index - 1].state)
+                        {
+                            WidgetTheme.separator
+                                .frame(height: max(1, unit))
+                                .padding(.leading, (style.inset + style.dotSize + style.spacing) * unit)
+                        }
+                    }
             }
             if visible.more > 0 {
                 Text(verbatim: ClaudeSessionsWidget.overflowText(more: visible.more))
-                    .foregroundStyle(.white.opacity(0.5))
+                    .foregroundStyle(WidgetTheme.secondary)
                     .padding(.horizontal, style.inset * unit)
                     .frame(height: rowHeight)
             }
@@ -234,11 +243,11 @@ private struct ClaudeSessionsTile: View {
                     .fill(ClaudeSessionsWidget.color(row.state))
                     .frame(width: style.dotSize * unit, height: style.dotSize * unit)
                 Text(verbatim: row.project)
-                    .fontWeight(emphasized ? .bold : .medium)
-                    .foregroundStyle(.white)
+                    .fontWeight(emphasized ? .semibold : .medium)
+                    .foregroundStyle(WidgetTheme.primary)
                 if let detail = ClaudeSessionsWidget.detailText(row) {
                     Text(verbatim: detail)
-                        .foregroundStyle(.white.opacity(0.5))
+                        .foregroundStyle(WidgetTheme.secondary)
                         .layoutPriority(-1)
                 }
                 Spacer(minLength: 8 * unit)
@@ -250,21 +259,21 @@ private struct ClaudeSessionsTile: View {
                 }
                 Text(verbatim: ClaudeSessionsWidget.elapsedText(since: row.since, now: now))
                     .monospacedDigit()
-                    .foregroundStyle(.white.opacity(0.7))
+                    .foregroundStyle(WidgetTheme.secondary)
                     .layoutPriority(1)
             }
             .padding(.horizontal, style.inset * unit)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background {
                 if emphasized {
-                    RoundedRectangle(cornerRadius: style.cornerRadius * unit)
-                        .fill(ClaudeSessionsWidget.color(row.state).opacity(0.35))
+                    RoundedRectangle(cornerRadius: style.cornerRadius * unit, style: .continuous)
+                        .fill(ClaudeSessionsWidget.color(row.state).opacity(0.22))
                 }
             }
             .padding(.vertical, style.gap * unit)
             .frame(height: rowHeight)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
     }
 }

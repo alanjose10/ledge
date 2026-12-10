@@ -208,15 +208,15 @@ private struct WebTile: View {
             .overlay {
                 if failed { unavailable }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 16 * unit))
+            .clipShape(WidgetTheme.tileShape(unit: unit))
             .tileBackground(unit: unit)
     }
 
     private var unavailable: some View {
         VStack(spacing: 12 * unit) {
             Text("Page not available")
-                .font(.system(size: 26 * unit, weight: .medium))
-                .foregroundStyle(.white.opacity(0.6))
+                .font(.system(size: 24 * unit, weight: .medium))
+                .foregroundStyle(WidgetTheme.secondary)
                 .lineLimit(2)
                 .minimumScaleFactor(0.5)
                 .multilineTextAlignment(.center)
@@ -224,16 +224,16 @@ private struct WebTile: View {
                 retryToken += 1
             } label: {
                 Text("Retry")
-                    .font(.system(size: 24 * unit, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .font(.system(size: 22 * unit, weight: .semibold))
+                    .foregroundStyle(WidgetTheme.primary)
                     .padding(.horizontal, 24 * unit)
                     .padding(.vertical, 10 * unit)
-                    .background(.white.opacity(0.15), in: Capsule())
+                    .background(WidgetTheme.fill, in: Capsule())
                     .contentShape(Capsule())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
         }
-        .padding(16 * unit)
+        .padding(WidgetTheme.padding * unit)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(WidgetTheme.tileColor)
     }

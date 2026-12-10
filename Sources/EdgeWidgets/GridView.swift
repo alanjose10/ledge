@@ -101,9 +101,7 @@ struct ErrorTile: View {
         .minimumScaleFactor(0.5)
         .padding(10 * unit)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(
-            RoundedRectangle(cornerRadius: 16 * unit)
-                .fill(Color(red: 0.4, green: 0.06, blue: 0.06)))
-        .clipShape(RoundedRectangle(cornerRadius: 16 * unit))
+        .tileBackground(Color(red: 0.36, green: 0.07, blue: 0.06), unit: unit)
+        .clipShape(WidgetTheme.tileShape(unit: unit))
     }
 }

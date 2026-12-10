@@ -199,7 +199,7 @@ private struct ButtonTile: View {
     private var symbolSize: CGFloat { 56 * unit * scale }
 
     private var tileColor: Color {
-        if failed { return .red }
+        if failed { return WidgetTheme.red }
         return WidgetTheme.color(hex: appearance.colorHex) ?? WidgetTheme.tileColor
     }
 
@@ -209,11 +209,11 @@ private struct ButtonTile: View {
         let icon = tileIcon
         let labelText = ButtonWidget.labelText(label: appearance.label, hasIcon: icon != nil, action: config.action)
         Button(action: tap) {
-            VStack(spacing: 8 * unit) {
+            VStack(spacing: 10 * unit) {
                 switch icon {
                 case .symbol(let name)?:
                     Image(systemName: name)
-                        .font(.system(size: symbolSize))
+                        .font(.system(size: symbolSize, weight: .medium))
                 case .image(let image)?:
                     Image(nsImage: image)
                         .renderingMode(.original)
@@ -228,7 +228,7 @@ private struct ButtonTile: View {
                 }
                 if let labelText {
                     Text(labelText)
-                        .font(.system(size: 28 * unit * scale, weight: .medium))
+                        .font(.system(size: (icon == nil ? 28 : 22) * unit * scale, weight: .medium))
                         .lineLimit(2)
                         .minimumScaleFactor(0.4)
                         .multilineTextAlignment(.center)
@@ -243,13 +243,13 @@ private struct ButtonTile: View {
         .overlay(alignment: .topTrailing) {
             if let badge = appearance.badge {
                 Text(badge)
-                    .font(.system(size: 20 * unit, weight: .semibold).monospacedDigit())
+                    .font(.system(size: 20 * unit, weight: .bold, design: .rounded).monospacedDigit())
                     .lineLimit(1)
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 8 * unit)
+                    .padding(.horizontal, 9 * unit)
                     .padding(.vertical, 2 * unit)
-                    .background(.red, in: Capsule())
-                    .padding(8 * unit)
+                    .background(WidgetTheme.red, in: Capsule())
+                    .padding(12 * unit)
                     .allowsHitTesting(false)
             }
         }
@@ -279,11 +279,12 @@ private struct TileStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .background(base, in: RoundedRectangle(cornerRadius: 16 * unit))
+            .background { TileSurface(color: base, unit: unit) }
             .overlay {
-                RoundedRectangle(cornerRadius: 16 * unit)
-                    .fill(.white.opacity(configuration.isPressed ? 0.25 : 0))
+                WidgetTheme.tileShape(unit: unit)
+                    .fill(.white.opacity(configuration.isPressed ? 0.18 : 0))
             }
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }

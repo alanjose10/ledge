@@ -73,7 +73,7 @@ private struct ClockView: View {
     let unit: CGFloat
 
     private var showsDate: Bool { config.showDate && size.rows > 1 }
-    private var timeFont: CGFloat { (size.rows > 1 ? 120 : 80) * unit }
+    private var timeFont: CGFloat { (size.rows > 1 ? 132 : 84) * unit }
 
     var body: some View {
         // The minute schedule keeps the redraw rate low when seconds are off.
@@ -86,21 +86,22 @@ private struct ClockView: View {
 
     private func content(at date: Date) -> some View {
         let zone = TimeZone.current
-        return VStack(spacing: 8 * unit) {
-            Text(ClockWidget.timeText(date, config: config, locale: .current, systemZone: zone))
-                .font(.system(size: timeFont, weight: .light).monospacedDigit())
-                .lineLimit(1)
-                .minimumScaleFactor(0.3)
+        return VStack(spacing: 2 * unit) {
             if showsDate {
-                Text(ClockWidget.dateText(date, config: config, locale: .current, systemZone: zone))
-                    .font(.system(size: 36 * unit))
-                    .foregroundStyle(.white.opacity(0.7))
+                Text(ClockWidget.dateText(date, config: config, locale: .current, systemZone: zone).uppercased())
+                    .font(.system(size: 26 * unit, weight: .semibold))
+                    .tracking(2 * unit)
+                    .foregroundStyle(WidgetTheme.red)
                     .lineLimit(1)
                     .minimumScaleFactor(0.3)
             }
+            Text(ClockWidget.timeText(date, config: config, locale: .current, systemZone: zone))
+                .font(.system(size: timeFont, weight: .light, design: .rounded).monospacedDigit())
+                .foregroundStyle(WidgetTheme.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.3)
         }
-        .foregroundStyle(.white)
-        .padding(16 * unit)
+        .padding(WidgetTheme.padding * unit)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .tileBackground(unit: unit)
     }

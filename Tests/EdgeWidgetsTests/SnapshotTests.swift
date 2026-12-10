@@ -1,0 +1,100 @@
+import AppKit
+import SwiftUI
+import Testing
+import EdgeCore
+@testable import EdgeWidgets
+
+private struct NoActions: ActionDispatching {
+    func run(_ action: Action) async -> Result<Void, ActionError> { .success(()) }
+}
+
+/// Draws each page of a layout into a PNG file, so a person can examine a style change with no dashboard panel.
+/// It runs only with `EDGE_SNAPSHOT_DIR`. `EDGE_SNAPSHOT_LAYOUT` names a layout file; the default layout is used
+/// without it. The window is never shown, and the web widget loads no page.
+private let snapshotDirectory = ProcessInfo.processInfo.environment["EDGE_SNAPSHOT_DIR"]
+
+@MainActor @Suite struct SnapshotTests {
+
+    private func value<T: Encodable>(_ item: T) throws -> JSONValue {
+        try EdgeJSON.decoder().decode(JSONValue.self, from: EdgeJSON.encoder().encode(item))
+    }
+
+    private func sampleState() async throws -> StateStore {
+        let store = StateStore()
+        let now = Date()
+        let sessions: [(String, ClaudeSessionState, String?, String?, TimeInterval)] = [
+            ("dashboard", .needsYou, "Restyle the widgets", "Permission needed to run a command", 95),
+            ("api-server", .working, "Add the rate limit", nil, 340),
+            ("website", .working, "Fix the build", nil, 42),
+            ("notes", .done, "Sort the reading list", nil, 1260),
+            ("dotfiles", .idle, nil, nil, 8200),
+        ]
+        for (index, item) in sessions.enumerated() {
+            let session = ClaudeSession(
+                sessionId: "s\(index)", project: item.0, title: item.2, state: item.1,
+                since: now.addingTimeInterval(-item.4), at: now, message: item.3)
+            try await store.publish(Topic("claude.session.s\(index)")!, try value(session))
+        }
+        let music = NowPlayingInfo(
+            source: .chrome, playing: true, title: "Midnight City", artist: "M83",
+            duration: 243, position: 71, positionAt: now)
+        try await store.publish(Topic("core.now-playing")!, try value(music))
+        try await store.publish(Topic("note")!, .string("Hello"))
+        try await store.publish(
+            Topic("mac.power")!, .object(["title": .string("Power"), "text": .string("82% on battery")]))
+        try await store.publish(
+            Topic("mac.disk")!,
+            .object(["label": .string("Disk 55% used"), "value": .number(0.55), "state": .string("ok")]))
+        try await store.publish(
+            Topic("dev.services")!,
+            .object([
+                "items": .array([
+                    .object(["label": .string("web"), "state": .string("ok"), "detail": .string("3000")]),
+                    .object(["label": .string("api"), "state": .string("ok"), "detail": .string("8000")]),
+                    .object(["label": .string("db"), "state": .string("error"), "detail": .string("5432")]),
+                    .object(["label": .string("cache"), "state": .string("idle"), "detail": .string("6379")]),
+                ])
+            ]))
+        try await store.publish(
+            Topic("github.reviews")!,
+            .object(["title": .string("Reviews"), "text": .string("3 to review"), "color": .string("#FF9F0A")]))
+        return store
+    }
+
+    // Draws each page with sample state and writes one PNG file for each page.
+    @Test(.enabled(if: snapshotDirectory != nil)) func drawPages() async throws {
+        let directory = URL(fileURLWithPath: try #require(snapshotDirectory))
+        let registry = WidgetRegistry()
+        registerBuiltIns(registry, loadsWebPages: false)
+        let json: Data
+        if let path = ProcessInfo.processInfo.environment["EDGE_SNAPSHOT_LAYOUT"] {
+            json = try Data(contentsOf: URL(fileURLWithPath: path))
+        } else {
+            json = Data(DefaultLayout.json.utf8)
+        }
+        let layout = try LayoutLoader.load(json, sizeRule: registry.sizeRule(for:)).get()
+        let model = DashboardModel()
+        model.apply(layout: layout, error: nil)
+        let store = try await sampleState()
+
+        let size = CGSize(width: 2560, height: 720)
+        let host = NSHostingView(
+            rootView: GridView(model: model, registry: registry, actions: NoActions(), state: store)
+                .environment(\.colorScheme, .dark))
+        host.frame = CGRect(origin: .zero, size: size)
+        // The window gives the views their tasks. It is never put on a display.
+        let window = NSWindow(
+            contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = host
+
+        for (index, name) in model.pageNames.enumerated() {
+            try model.switchPage(.index(index))
+            try await Task.sleep(for: .milliseconds(700))
+            host.layoutSubtreeIfNeeded()
+            let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            let data = try #require(bitmap.representation(using: .png, properties: [:]))
+            try data.write(to: directory.appendingPathComponent("page-\(index)-\(name).png"))
+        }
+    }
+}

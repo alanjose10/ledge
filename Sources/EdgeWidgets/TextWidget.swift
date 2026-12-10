@@ -51,28 +51,24 @@ private struct TextTile: View {
     }
 
     var body: some View {
-        VStack(spacing: 8 * unit) {
+        VStack(alignment: .leading, spacing: 6 * unit) {
             if let content = TextWidget.content(from: observer.entry?.value) {
                 if let title = content.title {
-                    Text(title)
-                        .font(.system(size: 22 * unit, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.6))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.5)
+                    TileCaption(text: title, unit: unit)
                 }
                 Text(content.text)
-                    .font(.system(size: 48 * unit, weight: .semibold))
-                    .foregroundStyle(WidgetTheme.color(hex: content.colorHex) ?? .white)
+                    .font(.system(size: 44 * unit, weight: .semibold, design: .rounded))
+                    .foregroundStyle(WidgetTheme.color(hex: content.colorHex) ?? WidgetTheme.primary)
                     .lineLimit(3)
                     .minimumScaleFactor(0.3)
-                    .multilineTextAlignment(.center)
-                    .frame(maxHeight: .infinity)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             } else if let placeholder = config.placeholder {
                 PlaceholderText(text: placeholder, unit: unit)
-                    .frame(maxHeight: .infinity)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .padding(16 * unit)
+        .padding(WidgetTheme.padding * unit)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .tileBackground(unit: unit)
         .task { await observer.run() }

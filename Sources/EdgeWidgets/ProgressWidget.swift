@@ -34,9 +34,9 @@ public enum ProgressWidget: BuiltInWidget {
 
     static func color(_ state: State) -> Color {
         switch state {
-        case .running: .accentColor
-        case .ok: .green
-        case .failed: .red
+        case .running: WidgetTheme.blue
+        case .ok: WidgetTheme.green
+        case .failed: WidgetTheme.red
         }
     }
 
@@ -60,24 +60,26 @@ private struct ProgressTile: View {
     var body: some View {
         Group {
             if let content = ProgressWidget.content(from: observer.entry?.value) {
-                VStack(alignment: .leading, spacing: 12 * unit) {
+                VStack(alignment: .leading, spacing: 14 * unit) {
                     HStack(alignment: .firstTextBaseline, spacing: 8 * unit) {
                         Text(content.label ?? "")
                             .lineLimit(1)
+                            .foregroundStyle(WidgetTheme.primary)
                         Spacer(minLength: 0)
                         Text("\(Int((content.fraction * 100).rounded()))%")
                             .monospacedDigit()
+                            .foregroundStyle(WidgetTheme.secondary)
                     }
-                    .font(.system(size: 28 * unit, weight: .medium))
+                    .font(.system(size: 26 * unit, weight: .medium))
                     .minimumScaleFactor(0.5)
-                    .foregroundStyle(.white)
                     bar(content)
                 }
             } else if let placeholder = config.placeholder {
                 PlaceholderText(text: placeholder, unit: unit)
             }
         }
-        .padding(16 * unit)
+        .padding(.horizontal, WidgetTheme.padding * unit)
+        .padding(.vertical, 16 * unit)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .tileBackground(unit: unit)
         .task { await observer.run() }
@@ -85,7 +87,7 @@ private struct ProgressTile: View {
 
     private func bar(_ content: ProgressWidget.Content) -> some View {
         Capsule()
-            .fill(.white.opacity(0.15))
+            .fill(WidgetTheme.fill)
             .overlay(alignment: .leading) {
                 GeometryReader { proxy in
                     Capsule()
@@ -93,6 +95,6 @@ private struct ProgressTile: View {
                         .frame(width: proxy.size.width * content.fraction)
                 }
             }
-            .frame(height: 16 * unit)
+            .frame(height: 10 * unit)
     }
 }

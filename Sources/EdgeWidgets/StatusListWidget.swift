@@ -45,11 +45,11 @@ public enum StatusListWidget: BuiltInWidget {
 
     static func color(_ state: ItemState) -> Color {
         switch state {
-        case .ok: .green
-        case .warn: .yellow
-        case .error: .red
-        case .running: .accentColor
-        case .idle: .gray
+        case .ok: WidgetTheme.green
+        case .warn: WidgetTheme.yellow
+        case .error: WidgetTheme.red
+        case .running: WidgetTheme.blue
+        case .idle: WidgetTheme.gray
         }
     }
 
@@ -82,7 +82,8 @@ private struct StatusListTile: View {
                 PlaceholderText(text: placeholder, unit: unit)
             }
         }
-        .padding(16 * unit)
+        .padding(.horizontal, WidgetTheme.padding * unit)
+        .padding(.vertical, 16 * unit)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .tileBackground(unit: unit)
         .task { await observer.run() }
@@ -93,10 +94,17 @@ private struct StatusListTile: View {
         return VStack(alignment: .leading, spacing: 0) {
             ForEach(0..<visible.shown, id: \.self) { index in
                 row(items[index])
+                    .overlay(alignment: .top) {
+                        if index > 0 {
+                            WidgetTheme.separator
+                                .frame(height: max(1, unit))
+                                .padding(.leading, 26 * unit)
+                        }
+                    }
             }
             if visible.more > 0 {
                 Text("+\(visible.more) more")
-                    .foregroundStyle(.white.opacity(0.5))
+                    .foregroundStyle(WidgetTheme.secondary)
                     .frame(height: rowHeight)
             }
         }
@@ -105,16 +113,16 @@ private struct StatusListTile: View {
     }
 
     private func row(_ item: StatusListWidget.Item) -> some View {
-        HStack(spacing: 12 * unit) {
+        HStack(spacing: 14 * unit) {
             Circle()
                 .fill(StatusListWidget.color(item.state))
-                .frame(width: 14 * unit, height: 14 * unit)
+                .frame(width: 12 * unit, height: 12 * unit)
             Text(item.label)
-                .foregroundStyle(.white)
+                .foregroundStyle(WidgetTheme.primary)
             Spacer(minLength: 8 * unit)
             if let detail = item.detail {
                 Text(detail)
-                    .foregroundStyle(.white.opacity(0.5))
+                    .foregroundStyle(WidgetTheme.secondary)
                     .layoutPriority(-1)
             }
         }

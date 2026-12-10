@@ -160,8 +160,9 @@ private struct NowPlayingTile: View {
     var body: some View {
         let content = NowPlayingWidget.content(from: observer.entry?.value)
         GeometryReader { proxy in
-            let side = min(proxy.size.height - 32 * unit, (proxy.size.width - 32 * unit) * 0.35)
-            HStack(spacing: 20 * unit) {
+            let inset = 2 * WidgetTheme.padding * unit
+            let side = min(proxy.size.height - inset, (proxy.size.width - inset) * 0.35)
+            HStack(spacing: 24 * unit) {
                 if content.showsArtwork {
                     artwork(content, side: max(side, 0))
                 }
@@ -174,18 +175,20 @@ private struct NowPlayingTile: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             }
-            .padding(16 * unit)
+            .padding(WidgetTheme.padding * unit)
         }
-        .tileBackground(failed ? .red : WidgetTheme.tileColor, unit: unit)
+        .tileBackground(failed ? WidgetTheme.red : WidgetTheme.tileColor, unit: unit)
         .task { await observer.run() }
     }
 
     @ViewBuilder private func artwork(_ content: NowPlayingWidget.Content, side: CGFloat) -> some View {
         let glyph = ZStack {
-            Rectangle().fill(.white.opacity(0.1))
+            Rectangle().fill(
+                LinearGradient(
+                    colors: [Color(white: 0.3), Color(white: 0.17)], startPoint: .top, endPoint: .bottom))
             Image(systemName: "music.note")
-                .font(.system(size: side * 0.4))
-                .foregroundStyle(.white.opacity(0.5))
+                .font(.system(size: side * 0.38, weight: .medium))
+                .foregroundStyle(WidgetTheme.tertiary)
         }
         Group {
             if case .track(let track) = content, let url = track.artworkURL {
@@ -197,7 +200,7 @@ private struct NowPlayingTile: View {
             }
         }
         .frame(width: side, height: side)
-        .clipShape(RoundedRectangle(cornerRadius: 12 * unit))
+        .clipShape(WidgetTheme.innerShape(unit: unit))
     }
 
     @ViewBuilder private func text(_ content: NowPlayingWidget.Content) -> some View {
@@ -205,8 +208,8 @@ private struct NowPlayingTile: View {
         switch content {
         case .empty:
             Text(verbatim: NowPlayingWidget.emptyText)
-                .font(.system(size: titleSize))
-                .foregroundStyle(.white.opacity(0.4))
+                .font(.system(size: titleSize, weight: .medium))
+                .foregroundStyle(WidgetTheme.tertiary)
                 .lineLimit(3)
                 .minimumScaleFactor(0.7)
                 .truncationMode(.tail)
@@ -221,7 +224,7 @@ private struct NowPlayingTile: View {
             if lines.count > 1 {
                 Text(verbatim: lines[1])
                     .font(.system(size: titleSize * 0.7))
-                    .foregroundStyle(.white.opacity(0.6))
+                    .foregroundStyle(WidgetTheme.secondary)
                     .lineLimit(2)
                     .truncationMode(.tail)
             }
@@ -234,7 +237,7 @@ private struct NowPlayingTile: View {
             if let line = track.secondLine {
                 Text(verbatim: line)
                     .font(.system(size: titleSize * 0.7))
-                    .foregroundStyle(.white.opacity(0.6))
+                    .foregroundStyle(WidgetTheme.secondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
@@ -247,23 +250,23 @@ private struct NowPlayingTile: View {
                 HStack(spacing: 10 * unit) {
                     Text(verbatim: NowPlayingWidget.timeText(progress.position))
                     ZStack(alignment: .leading) {
-                        Capsule().fill(.white.opacity(0.2))
+                        Capsule().fill(WidgetTheme.fill)
                         GeometryReader { bar in
                             Capsule().fill(.white).frame(width: bar.size.width * progress.fraction)
                         }
                     }
-                    .frame(height: 6 * unit)
+                    .frame(height: 5 * unit)
                     Text(verbatim: NowPlayingWidget.timeText(progress.duration))
                 }
-                .font(.system(size: 18 * unit).monospacedDigit())
-                .foregroundStyle(.white.opacity(0.7))
+                .font(.system(size: 17 * unit, weight: .medium).monospacedDigit())
+                .foregroundStyle(WidgetTheme.secondary)
                 .lineLimit(1)
             }
         }
     }
 
     private func controls(_ content: NowPlayingWidget.Content) -> some View {
-        HStack(spacing: 12 * unit) {
+        HStack(spacing: 0) {
             control("backward.fill", .previous, content)
             control(NowPlayingWidget.icon(of: content), .toggle, content)
             control("forward.fill", .next, content)
@@ -284,14 +287,18 @@ private struct NowPlayingTile: View {
                 }
             }
         } label: {
+            // The center control is a filled circle, as in the player of iOS. The whole cell takes the touch.
+            let isMain = command == .toggle
             Image(systemName: icon)
-                .font(.system(size: 30 * unit))
-                .foregroundStyle(.white)
+                .font(.system(size: (isMain ? 30 : 34) * unit))
+                .foregroundStyle(isMain ? .black : WidgetTheme.primary)
+                .frame(maxWidth: 76 * unit, maxHeight: 76 * unit)
+                .aspectRatio(1, contentMode: .fit)
+                .background { if isMain { Circle().fill(WidgetTheme.primary) } }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 12 * unit))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.35)
     }

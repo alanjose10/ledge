@@ -217,6 +217,19 @@ EDGE_DASHBOARD_HOME=$home .build/debug/edgectl layout problems
 kill $pid
 ```
 
+## Draw the pages to PNG files
+
+To examine a style change with no panel, draw each page of a layout into a PNG file.
+The window is never shown. The web widget loads no page, and the tiles show fixed sample state.
+
+```sh
+EDGE_SNAPSHOT_DIR=/tmp/edge-pages swift test --filter SnapshotTests
+```
+
+Make the folder first. The test writes one file for each page, with the name `page-<index>-<name>.png`.
+Without `EDGE_SNAPSHOT_LAYOUT`, the test uses the default layout. Set it to the path of a layout file to draw that file.
+Without `EDGE_SNAPSHOT_DIR`, the test does not run.
+
 ## State
 
 The app keeps a store of topics. Each topic has a JSON value. Widgets show the values of topics.
