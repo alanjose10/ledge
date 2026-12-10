@@ -9,6 +9,7 @@ let package = Package(
         .target(name: "EdgeServices", dependencies: ["EdgeCore"]),
         .target(name: "EdgeWidgets", dependencies: ["EdgeCore"]),
         .executableTarget(name: "EdgeShell", dependencies: ["EdgeCore", "EdgeServices", "EdgeWidgets"]),
+        .executableTarget(name: "edgectl", dependencies: ["EdgeCore"]),
         .testTarget(name: "EdgeCoreTests", dependencies: ["EdgeCore"]),
         .testTarget(name: "EdgeServicesTests", dependencies: ["EdgeServices", "EdgeCore"]),
         .testTarget(name: "EdgeWidgetsTests", dependencies: ["EdgeWidgets", "EdgeCore"]),

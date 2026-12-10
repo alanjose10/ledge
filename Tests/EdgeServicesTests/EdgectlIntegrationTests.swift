@@ -1,0 +1,276 @@
+import Darwin
+import Foundation
+import Testing
+import EdgeCore
+@testable import EdgeServices
+
+private final class Token {}
+
+private struct EdgectlError: Error, CustomStringConvertible {
+    var description: String
+}
+
+private struct Finished {
+    var status: Int32
+    var stdout: String
+    var stderr: String
+}
+
+/// A running `edgectl` process. Its output goes to files, so a full pipe never blocks it.
+private final class Edgectl: @unchecked Sendable {
+    static let timeLimit: TimeInterval = 10
+
+    private let process = Process()
+    private let exited = DispatchSemaphore(value: 0)
+    private let stdoutURL: URL
+    private let stderrURL: URL
+
+    init(_ arguments: [String], socket: String, folder: String, stdin: String? = nil) throws {
+        let binary = Bundle(for: Token.self).bundleURL.deletingLastPathComponent().appendingPathComponent("edgectl")
+        guard FileManager.default.isExecutableFile(atPath: binary.path(percentEncoded: false)) else {
+            throw EdgectlError(description: "edgectl is not at \(binary.path(percentEncoded: false)); run swift build first")
+        }
+        let name = URL(filePath: folder).appending(path: UUID().uuidString)
+        stdoutURL = name.appendingPathExtension("out")
+        stderrURL = name.appendingPathExtension("err")
+        FileManager.default.createFile(atPath: stdoutURL.path(percentEncoded: false), contents: nil)
+        FileManager.default.createFile(atPath: stderrURL.path(percentEncoded: false), contents: nil)
+        process.executableURL = binary
+        process.arguments = arguments
+        process.environment = ["EDGE_SOCKET": socket]
+        process.standardOutput = try FileHandle(forWritingTo: stdoutURL)
+        process.standardError = try FileHandle(forWritingTo: stderrURL)
+        // A file and not a pipe: a write to a pipe of a process that exited would raise SIGPIPE here.
+        if let stdin {
+            let stdinURL = name.appendingPathExtension("in")
+            try Data(stdin.utf8).write(to: stdinURL)
+            process.standardInput = try FileHandle(forReadingFrom: stdinURL)
+        } else {
+            process.standardInput = FileHandle.nullDevice
+        }
+        let exited = self.exited
+        process.terminationHandler = { _ in exited.signal() }
+        try process.run()
+    }
+
+    var stdout: String { (try? String(contentsOf: stdoutURL, encoding: .utf8)) ?? "" }
+
+    /// Waits for the exit. A process that runs past the time limit is stopped, and the wait throws.
+    func wait() throws -> Finished {
+        if exited.wait(timeout: .now() + Edgectl.timeLimit) == .timedOut {
+            process.terminate()
+            throw EdgectlError(description: "edgectl ran longer than \(Int(Edgectl.timeLimit)) s")
+        }
+        process.waitUntilExit()
+        return Finished(
+            status: process.terminationStatus,
+            stdout: stdout,
+            stderr: (try? String(contentsOf: stderrURL, encoding: .utf8)) ?? "")
+    }
+
+    /// Waits until stdout holds `line` as a full line, for at most the time limit.
+    func waitForLine(_ line: String) -> Bool {
+        let deadline = Date().addingTimeInterval(Edgectl.timeLimit)
+        while Date() < deadline {
+            if stdout.split(separator: "\n", omittingEmptySubsequences: false).contains(Substring(line)) { return true }
+            usleep(20_000)
+        }
+        return false
+    }
+
+    func terminate() {
+        guard process.isRunning else { return }
+        process.terminate()
+        process.waitUntilExit()
+    }
+}
+
+/// A server on a new temporary socket, with a fake workspace and fake pages.
+private final class Fixture {
+    let folder: String
+    let socket: String
+    let store = StateStore()
+    let pages = RecordingPages()
+    private let server: SocketServer
+
+    init() throws {
+        folder = try makeTemporaryDirectory()
+        socket = folder + "/edge.sock"
+        let pages = self.pages
+        let runner = ActionRunner(workspace: RecordingWorkspace(), pages: { pages })
+        server = SocketServer(path: socket, handler: EdgeRequestHandler(store: store, runner: runner, reload: {}))
+        try server.start()
+    }
+
+    func stopServer() {
+        server.stop()
+    }
+
+    func stop() {
+        server.stop()
+        try? FileManager.default.removeItem(atPath: folder)
+    }
+
+    func start(_ arguments: [String], stdin: String? = nil) throws -> Edgectl {
+        try Edgectl(arguments, socket: socket, folder: folder, stdin: stdin)
+    }
+
+    func run(_ arguments: [String], stdin: String? = nil) throws -> Finished {
+        try start(arguments, stdin: stdin).wait()
+    }
+}
+
+@Suite(.serialized) struct EdgectlIntegrationTests {
+    // Checks publish then get through the real binary.
+    @Test func publishThenGet() throws {
+        let fixture = try Fixture()
+        defer { fixture.stop() }
+
+        // Publish exits with 0 and prints nothing.
+        let publish = try fixture.run(["publish", "ci.build", #"{"state":"running","label":"api tests"}"#])
+        #expect(publish.status == 0)
+        #expect(publish.stdout.isEmpty)
+        #expect(publish.stderr.isEmpty)
+
+        // Get prints the value as one line of JSON with sorted keys.
+        let get = try fixture.run(["state", "get", "ci.build"])
+        #expect(get.status == 0)
+        #expect(get.stdout == #"{"label":"api tests","state":"running"}"# + "\n")
+
+        // Ping prints ok.
+        let ping = try fixture.run(["ping"])
+        #expect(ping.status == 0)
+        #expect(ping.stdout == "ok\n")
+    }
+
+    // Checks a value from stdin and a TTL.
+    @Test func publishFromStdinWithTTL() async throws {
+        let fixture = try Fixture()
+        defer { fixture.stop() }
+
+        // The value comes from stdin, and the TTL gives the entry an expiry.
+        let publish = try fixture.run(["publish", "a.b", "-", "--ttl", "600"], stdin: #"{"n": 3}"# + "\n")
+        #expect(publish.status == 0)
+        let entry = await fixture.store.get(Topic("a.b")!)
+        #expect(entry?.value == .object(["n": .number(3)]))
+        #expect(entry?.expiresAt != nil)
+
+        // Empty stdin is not JSON.
+        let empty = try fixture.run(["publish", "a.c", "-"], stdin: "")
+        #expect(empty.status == 1)
+        #expect(empty.stderr == "edgectl: the value is not JSON\n")
+    }
+
+    // Checks list and delete.
+    @Test func listAndDelete() throws {
+        let fixture = try Fixture()
+        defer { fixture.stop() }
+        #expect(try fixture.run(["publish", "a.x", "1"]).status == 0)
+        #expect(try fixture.run(["publish", "a.y", "2"]).status == 0)
+        #expect(try fixture.run(["publish", "b.z", "3"]).status == 0)
+
+        // List with a prefix prints one line for each entry: topic, tab, value.
+        let list = try fixture.run(["state", "list", "a."])
+        #expect(list.status == 0)
+        #expect(list.stdout == "a.x\t1\na.y\t2\n")
+
+        // Delete exits with 0 and prints nothing.
+        let delete = try fixture.run(["state", "delete", "a.x"])
+        #expect(delete.status == 0)
+        #expect(delete.stdout.isEmpty)
+
+        // A second delete gets not_found and exits with 1.
+        let again = try fixture.run(["state", "delete", "a.x"])
+        #expect(again.status == 1)
+        #expect(again.stderr.contains("not_found"))
+    }
+
+    // Checks watch.
+    @Test func watchPrintsChanges() throws {
+        let fixture = try Fixture()
+        defer { fixture.stop() }
+        #expect(try fixture.run(["publish", "a.x", "1"]).status == 0)
+
+        let watch = try fixture.start(["state", "watch", "a.*"])
+        defer { watch.terminate() }
+
+        // A new subscription gets each current entry, so the set line shows with no new publish.
+        #expect(watch.waitForLine("set\ta.x\t1"))
+
+        // The set line proves the subscription is live, so a delete now gives a removed line.
+        #expect(try fixture.run(["state", "delete", "a.x"]).status == 0)
+        #expect(watch.waitForLine("removed\ta.x"))
+
+        // A server that closes the connection ends the watch with exit 0.
+        fixture.stopServer()
+        #expect(try watch.wait().status == 0)
+    }
+
+    // Checks error replies and bad input.
+    @Test func errorsExitWithOne() throws {
+        let fixture = try Fixture()
+        defer { fixture.stop() }
+
+        // A core topic is read-only.
+        let reserved = try fixture.run(["publish", "core.x", "1"])
+        #expect(reserved.status == 1)
+        #expect(reserved.stderr.contains("reserved_topic"))
+
+        // A value that is not JSON fails before any connection: with no server it still exits with 1, not 2.
+        let missing = try Edgectl(["publish", "a.b", "nope"], socket: fixture.folder + "/absent.sock", folder: fixture.folder).wait()
+        #expect(missing.status == 1)
+        #expect(missing.stderr == "edgectl: the value is not JSON\n")
+
+        // An upper case topic is not valid.
+        let invalid = try fixture.run(["publish", "A.b", "1"])
+        #expect(invalid.status == 1)
+        #expect(invalid.stderr.contains("invalid_topic"))
+
+        // A usage error prints the message and the usage text.
+        let usage = try fixture.run(["dance"])
+        #expect(usage.status == 1)
+        #expect(usage.stderr.hasPrefix("edgectl: "))
+        #expect(usage.stderr.contains("edgectl state watch <pattern>"))
+    }
+
+    // Checks the exit code when no server runs.
+    @Test func noServerExitsWithTwo() throws {
+        let folder = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+
+        let start = Date()
+        let result = try Edgectl(["ping"], socket: folder + "/absent.sock", folder: folder).wait()
+        #expect(result.status == 2)
+        #expect(result.stderr == "edgectl: the app does not run\n")
+        #expect(Date().timeIntervalSince(start) < 1)
+    }
+
+    // Checks the page command.
+    @Test func pageRuns() async throws {
+        let fixture = try Fixture()
+        defer { fixture.stop() }
+
+        // The reserved word next sends a page target.
+        #expect(try fixture.run(["page", "next"]).status == 0)
+        // Any other word is a page name.
+        #expect(try fixture.run(["page", "Work"]).status == 0)
+        let pages = fixture.pages
+        #expect(await MainActor.run { pages.targets } == [.next, .name("Work")])
+    }
+
+    // Checks two publishers at the same instant (Review Focus 1).
+    @Test func concurrentPublishers() throws {
+        let fixture = try Fixture()
+        defer { fixture.stop() }
+
+        // Start all 20 processes first, then wait for each.
+        let running = try (0..<20).map { try fixture.start(["publish", "c.t\($0)", "\($0)"]) }
+        let results = try running.map { try $0.wait() }
+        #expect(results.allSatisfy { $0.status == 0 })
+
+        // The list has all 20 entries.
+        let list = try fixture.run(["state", "list", "c."])
+        #expect(list.status == 0)
+        #expect(list.stdout.split(separator: "\n").count == 20)
+    }
+}

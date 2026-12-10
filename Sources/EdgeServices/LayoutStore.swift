@@ -15,9 +15,7 @@ public struct LayoutSnapshot: Sendable {
 
 /// Loads `layout.json` and loads it again after each change to it.
 public final class LayoutStore: @unchecked Sendable {
-    public static var defaultDirectory: URL {
-        URL.applicationSupportDirectory.appending(path: "EdgeDashboard", directoryHint: .isDirectory)
-    }
+    public static var defaultDirectory: URL { EdgePaths.configDirectory }
 
     public let fileURL: URL
     private let directory: URL
