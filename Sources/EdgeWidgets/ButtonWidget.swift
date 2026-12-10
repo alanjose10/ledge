@@ -129,6 +129,10 @@ public enum ButtonWidget: BuiltInWidget {
 
     /// The side of an app icon in grid units. An app icon is the subject of its tile, so it takes the room that the
     /// tile has: about half of the tile height with a label, and more with no label. A cell is 160 by 180 units.
+    static func isSquare(_ size: GridSize) -> Bool {
+        size.columns == size.rows
+    }
+
     static func appIconSide(size: GridSize, hasLabel: Bool) -> CGFloat {
         switch (size.rows > 1, size.columns > 1) {
         case (true, _): hasLabel ? 176 : 224
@@ -205,6 +209,10 @@ private struct ButtonTile: View {
 
     private var scale: CGFloat { size.rows > 1 ? 1.5 : 1 }
 
+    /// A grid cell is higher than it is wide. A tile with the same number of columns and rows is thus drawn
+    /// as a square in the middle of its cells.
+    private var isSquare: Bool { ButtonWidget.isSquare(size) }
+
     var body: some View {
         let icon = tileIcon
         let labelText = ButtonWidget.labelText(label: appearance.label, hasIcon: icon != nil, action: config.action)
@@ -240,6 +248,7 @@ private struct ButtonTile: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(TileStyle(base: tileColor, unit: unit))
+        .aspectRatio(isSquare ? 1 : nil, contentMode: .fit)
         .overlay(alignment: .topTrailing) {
             if let badge = appearance.badge {
                 Text(badge)

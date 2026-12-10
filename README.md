@@ -72,8 +72,11 @@ Each widget type supports only some sizes:
 | `core.progress` | 2×1 or larger | `topic` (necessary), `placeholder` |
 | `core.status-list` | 3×2 or larger | `topic` (necessary), `placeholder` |
 | `claude.sessions` | 4×2, 4×4, 6×4 | none |
-| `core.now-playing` | 4×2, 5×2, 6×2, 6×4 | none |
+| `core.now-playing` | 3×2, 4×2, 5×2, 6×2, 6×4 | none |
 | `core.web` | 2×1 or larger | `url` (necessary), `refreshSeconds`, `zoom` |
+
+A grid cell is higher than it is wide. A 1×1 or 2×2 button is drawn as a square in the middle of its cells.
+The 3×2 size of `core.now-playing` shows no artwork.
 
 The button actions are in [Actions](#actions). The topic widgets are in [Topic widgets](#topic-widgets).
 The other widgets are in [Claude Code sessions](#claude-code-sessions), [Now playing](#now-playing)

@@ -170,15 +170,18 @@ private final class RecordingActions: ActionDispatching {
         #expect(url(nil) == nil)
     }
 
-    // The widget is registered with the four fixed sizes.
+    // The widget is registered with the five fixed sizes. Only the 3-column size has no room for the artwork.
     @Test func isRegisteredWithFixedSizes() {
         #expect(NowPlayingWidget.type == "core.now-playing")
         let rule = NowPlayingWidget.sizeRule
+        #expect(rule.allows(GridSize(columns: 3, rows: 2)))
+        #expect(!NowPlayingWidget.hasArtworkRoom(GridSize(columns: 3, rows: 2)))
+        #expect(NowPlayingWidget.hasArtworkRoom(GridSize(columns: 4, rows: 2)))
         #expect(rule.allows(GridSize(columns: 4, rows: 2)))
         #expect(rule.allows(GridSize(columns: 5, rows: 2)))
         #expect(rule.allows(GridSize(columns: 6, rows: 2)))
         #expect(rule.allows(GridSize(columns: 6, rows: 4)))
-        #expect(!rule.allows(GridSize(columns: 3, rows: 2)))
+        #expect(!rule.allows(GridSize(columns: 2, rows: 2)))
         #expect(!rule.allows(GridSize(columns: 4, rows: 4)))
         #expect(!rule.allows(GridSize(columns: 7, rows: 2)))
         #expect(!rule.allows(GridSize(columns: 6, rows: 3)))
@@ -186,6 +189,7 @@ private final class RecordingActions: ActionDispatching {
 
     // The two-row sizes use the small title, and 6x4 uses the large title.
     @Test func titleSizeForEachSize() {
+        #expect(NowPlayingWidget.titleSize(for: GridSize(columns: 3, rows: 2)) == 30)
         #expect(NowPlayingWidget.titleSize(for: GridSize(columns: 4, rows: 2)) == 30)
         #expect(NowPlayingWidget.titleSize(for: GridSize(columns: 5, rows: 2)) == 30)
         #expect(NowPlayingWidget.titleSize(for: GridSize(columns: 6, rows: 2)) == 30)

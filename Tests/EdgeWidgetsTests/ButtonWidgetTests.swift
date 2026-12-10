@@ -196,4 +196,11 @@ private func config(_ json: String) throws -> ButtonWidget.Config {
         // The icon takes about half of the height of the largest tile.
         #expect(ButtonWidget.appIconSide(size: large, hasLabel: true) >= 160)
     }
+
+    // Checks that only a tile with the same number of columns and rows is drawn as a square.
+    @Test func sameCountTilesAreSquares() {
+        #expect(ButtonWidget.isSquare(GridSize(columns: 1, rows: 1)))
+        #expect(ButtonWidget.isSquare(GridSize(columns: 2, rows: 2)))
+        #expect(!ButtonWidget.isSquare(GridSize(columns: 2, rows: 1)))
+    }
 }

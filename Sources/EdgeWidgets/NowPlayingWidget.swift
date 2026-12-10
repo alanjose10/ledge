@@ -6,7 +6,7 @@ public enum NowPlayingWidget: BuiltInWidget {
     public static let type = "core.now-playing"
     public static let displayName = "Now playing"
     public static let sizeRule = SizeRule.fixed([
-        GridSize(columns: 4, rows: 2), GridSize(columns: 5, rows: 2), GridSize(columns: 6, rows: 2),
+        GridSize(columns: 3, rows: 2), GridSize(columns: 4, rows: 2), GridSize(columns: 5, rows: 2), GridSize(columns: 6, rows: 2),
         GridSize(columns: 6, rows: 4),
     ])
 
@@ -18,6 +18,11 @@ public enum NowPlayingWidget: BuiltInWidget {
     /// The title has one line when a second line is under it, else two. The view cuts a longer title at the tail.
     static func titleLineLimit(_ track: Track) -> Int {
         track.secondLine == nil ? 2 : 1
+    }
+
+    /// A 3-column tile has no room for the artwork next to the title.
+    static func hasArtworkRoom(_ size: GridSize) -> Bool {
+        size.columns >= 4
     }
 
     /// No fields. Unknown fields are ignored.
@@ -163,7 +168,7 @@ private struct NowPlayingTile: View {
             let inset = 2 * WidgetTheme.padding * unit
             let side = min(proxy.size.height - inset, (proxy.size.width - inset) * 0.35)
             HStack(spacing: 24 * unit) {
-                if content.showsArtwork {
+                if content.showsArtwork, NowPlayingWidget.hasArtworkRoom(context.size) {
                     artwork(content, side: max(side, 0))
                 }
                 VStack(alignment: .leading, spacing: 8 * unit) {
