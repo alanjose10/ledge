@@ -208,6 +208,11 @@ private func cause(_ body: () async throws -> Void) async -> String? {
         #expect(ChromeTab.title(from: " - YouTube Music", host: "music.youtube.com") == "YouTube Music")
         #expect(ChromeTab.title(from: "", host: "music.youtube.com") == "YouTube Music")
         #expect(ChromeTab.title(from: "Song - YouTube Music", host: "music.youtube.com") == "Song")
+        // The form that the real site gives while a song plays.
+        #expect(ChromeTab.title(from: "Que Sera Sera | YouTube Music", host: "music.youtube.com") == "Que Sera Sera")
+        #expect(ChromeTab.title(from: " | YouTube Music", host: "music.youtube.com") == "YouTube Music")
+        #expect(ChromeTab.title(from: "A | YouTube Music | YouTube Music", host: "music.youtube.com") == "A | YouTube Music")
+        #expect(ChromeTab.title(from: "A | YouTube Music", host: "www.youtube.com") == "A | YouTube Music")
         #expect(ChromeTab.title(from: "", host: "www.youtube.com") == nil)
         #expect(ChromeTab.title(from: " - YouTube", host: "www.youtube.com") == nil)
         #expect(ChromeTab.title(from: "(12)  - YouTube", host: "www.youtube.com") == nil)

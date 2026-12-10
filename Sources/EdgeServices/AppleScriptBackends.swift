@@ -283,9 +283,13 @@ enum ChromeTab {
         while name.last?.isWhitespace == true { name = name.dropLast() }
         switch host {
         case musicHost:
-            if name.hasSuffix(" - YouTube Music") { name = name.dropLast(" - YouTube Music".count) }
+            // A real tab gives "<song> | YouTube Music". The form with " - " is kept for older versions of the site.
+            for suffix in [" | YouTube Music", " - YouTube Music"] where name.hasSuffix(suffix) {
+                name = name.dropLast(suffix.count)
+                break
+            }
             name = trimmed(name)
-            // YouTube Music keeps its own name as the tab title also while a song plays, so that name is an info.
+            // In some states the tab title is only the name of the site, so that name is an info.
             if name.isEmpty { name = "YouTube Music" }
         case videoHost:
             if name.hasSuffix(" - YouTube") { name = name.dropLast(" - YouTube".count) }

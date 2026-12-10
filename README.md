@@ -298,7 +298,7 @@ The app reads the tab title each 5 s. It skips incognito windows.
 
 The widget shows a text and three controls: previous, play/pause and next.
 For a YouTube video, the text is the video title.
-For YouTube Music, the text is `YouTube Music`, because that site puts no song name in its tab title.
+For YouTube Music, the text is the song name. In some states that site gives no song name in its tab title, and the text is then `YouTube Music`.
 Chrome does not tell if the tab plays, so the widget shows no play state, no artwork and no progress bar.
 
 The app reads the tab title through Apple Events, so it needs the Automation permission for Google Chrome:
