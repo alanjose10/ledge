@@ -6,6 +6,7 @@
     registry.register(TextWidget.self)
     registry.register(ProgressWidget.self)
     registry.register(StatusListWidget.self)
+    registry.register(UsageWidget.self)
     registry.register(ClaudeSessionsWidget.self)
     if loadsWebPages {
         registry.register(WebWidget.self)

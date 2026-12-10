@@ -316,6 +316,50 @@ Each value has a time limit of 300 seconds, so a stopped script leaves no old da
 The script uses the network only with `EDGE_GITHUB=1`, through `gh`.
 Set `EDGE_DRY_RUN=1` to print each command and publish nothing.
 
+## Usage widget
+
+`core.usage` shows how much of a limit is used, when the limit resets, and if the rate is too high.
+Its config has a `topic` and an optional `placeholder`. The size is at least 2×2.
+A tile of 2 rows and 4 or more columns puts the windows side by side. Other sizes put them in a column.
+
+The value is an object with a `windows` array of 1 to 4 windows, and an optional `title`:
+
+```json
+{"title": "Usage", "windows": [
+  {"label": "Current", "used": 34, "resetsAt": 1800008040, "period": 18000},
+  {"label": "Weekly", "used": 22, "resetsAt": 1800388800, "period": 604800}
+]}
+```
+
+- `used` is a percentage from 0 to 100.
+- `resetsAt` is in seconds since 1970. After that time the window shows 0%.
+- `period` is the length of the window in seconds. With `resetsAt`, it gives the pace.
+
+The white mark on the bar shows the part of the window that is over.
+The number is green while the used part is at or below the mark.
+It is orange when the limit comes before the reset at the same rate, and the tile shows `Runs out in …`.
+It is red from 90%. A value older than 15 minutes shows its age at the top right.
+
+### Claude Code plan usage
+
+Claude Code gives the plan usage only to a status line command, and only to subscribers.
+`examples/claude-usage.sh` reads that JSON from stdin and publishes the two windows to `usage.claude`.
+It sends four numbers and no other field. It needs `jq`.
+Add one line to your status line script, after the line that reads stdin into `input`:
+
+```sh
+printf '%s' "$input" | sh /path/to/examples/claude-usage.sh >/dev/null 2>&1 &
+```
+
+Then add the widget to the layout:
+
+```json
+{"id": "usage", "type": "core.usage", "frame": [8, 0, 2, 4], "config": {"topic": "usage.claude"}}
+```
+
+The numbers change only while a Claude Code session is in operation, because only then does the status line run.
+Claude Code gives no separate number for one model.
+
 ## Actions
 
 A button runs its `action` when you tap it. An action is an object with a `kind`:

@@ -58,6 +58,21 @@ private let snapshotDirectory = ProcessInfo.processInfo.environment["EDGE_SNAPSH
         try await store.publish(
             Topic("github.reviews")!,
             .object(["title": .string("Reviews"), "text": .string("3 to review"), "color": .string("#FF9F0A")]))
+        try await store.publish(
+            Topic("usage.claude")!,
+            .object([
+                "title": .string("Usage"),
+                "windows": .array([
+                    .object([
+                        "label": .string("Current"), "used": .number(34),
+                        "resetsAt": .number(now.timeIntervalSince1970 + 8040), "period": .number(18_000),
+                    ]),
+                    .object([
+                        "label": .string("Weekly"), "used": .number(52),
+                        "resetsAt": .number(now.timeIntervalSince1970 + 388_800), "period": .number(604_800),
+                    ]),
+                ]),
+            ]))
         return store
     }
 
