@@ -20,5 +20,7 @@
 	<true/>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Edge Dashboard reads the title of the YouTube Music or YouTube tab in Google Chrome to show what plays.</string>
 </dict>
 </plist>

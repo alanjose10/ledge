@@ -95,6 +95,8 @@ final class FakeMedia: MediaControlling {
         recorded.withLock { $0.append(command) }
         if let error { throw error }
     }
+
+    func requestPermission() async {}
 }
 
 @MainActor final class RecordingPages: PageSwitching {

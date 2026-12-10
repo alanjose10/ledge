@@ -1,52 +1,88 @@
 import Foundation
+import Synchronization
 import Testing
 import EdgeCore
 @testable import EdgeServices
 
-/// A backend with a settable result. It records each command and counts each query.
-private final class FakeBackend: NowPlayingBackend, @unchecked Sendable {
-    let source: MusicSource
-    private let lock = NSLock()
-    private var _result: BackendResult
-    private var _commands: [MediaCommand] = []
-    private var _queries = 0
-    private let sendSucceeds: Bool
-    private let queryDelay: Duration?
+/// A backend with a settable result. It records each command, counts each query and each permission request,
+/// and can hang until `release` with no answer to cancellation, as a script that waits for the prompt does.
+private final class FakeBackend: NowPlayingBackend {
+    private struct State {
+        var result: BackendResult
+        var commands: [MediaCommand] = []
+        var queries = 0
+        var requests = 0
+        var hung: [CheckedContinuation<Void, Never>] = []
+    }
 
-    init(_ source: MusicSource, _ result: BackendResult = .notRunning, sendSucceeds: Bool = true, queryDelay: Duration? = nil) {
-        self.source = source
-        _result = result
-        self.sendSucceeds = sendSucceeds
+    let source: MusicSource = .chrome
+    private let state: Mutex<State>
+    private let sendError: (any Error)?
+    private let queryDelay: Duration?
+    private let queryHangs: Bool
+    private let sendHangs: Bool
+
+    init(
+        _ result: BackendResult = .notRunning, sendError: (any Error)? = nil, queryDelay: Duration? = nil,
+        queryHangs: Bool = false, sendHangs: Bool = false
+    ) {
+        state = Mutex(State(result: result))
+        self.sendError = sendError
         self.queryDelay = queryDelay
+        self.queryHangs = queryHangs
+        self.sendHangs = sendHangs
     }
 
     var result: BackendResult {
-        get { lock.withLock { _result } }
-        set { lock.withLock { _result = newValue } }
+        get { state.withLock { $0.result } }
+        set { state.withLock { $0.result = newValue } }
     }
 
-    var commands: [MediaCommand] { lock.withLock { _commands } }
-    var queries: Int { lock.withLock { _queries } }
+    var commands: [MediaCommand] { state.withLock { $0.commands } }
+    var queries: Int { state.withLock { $0.queries } }
+    var requests: Int { state.withLock { $0.requests } }
 
     func query() async -> BackendResult {
-        lock.withLock { _queries += 1 }
+        state.withLock { $0.queries += 1 }
+        if queryHangs { await hang() }
         if let queryDelay { try? await Task.sleep(for: queryDelay) }
         return result
     }
 
-    func send(_ command: MediaCommand) async -> Bool {
-        lock.withLock { _commands.append(command) }
-        return sendSucceeds
+    func send(_ command: MediaCommand) async throws {
+        state.withLock { $0.commands.append(command) }
+        if sendHangs { await hang() }
+        if let sendError { throw sendError }
+    }
+
+    func requestPermission() async {
+        state.withLock { $0.requests += 1 }
+    }
+
+    /// Ends each hung call.
+    func release() {
+        let hung = state.withLock { state in
+            defer { state.hung = [] }
+            return state.hung
+        }
+        hung.forEach { $0.resume() }
+    }
+
+    private func hang() async {
+        await withCheckedContinuation { continuation in
+            state.withLock { $0.hung.append(continuation) }
+        }
     }
 }
 
-private let t0 = Date(timeIntervalSince1970: 1_000_000)
+private struct OtherError: Error {}
 
-private func track(
-    _ source: MusicSource, _ title: String, playing: Bool = true, position: Double? = nil, at: Date = t0
-) -> BackendResult {
+private let t0 = Date(timeIntervalSince1970: 1_000_000)
+private let shortSleep: NowPlayingService.Sleep = { _ in try await Task.sleep(for: .milliseconds(50)) }
+
+private func track(_ title: String, playing: Bool? = nil, position: Double? = nil, at: Date? = t0) -> BackendResult {
     .info(NowPlayingInfo(
-        source: source, playing: playing, title: title, artist: "Artist", duration: 215, position: position,
+        source: .chrome, playing: playing, title: title, artist: "Artist", duration: 215, position: position,
         positionAt: position == nil ? nil : at))
 }
 
@@ -55,71 +91,81 @@ private func current(_ store: StateStore) async throws -> NowPlayingInfo? {
     return try entry.value.decode(NowPlayingInfo.self)
 }
 
+private func cause(_ body: () async throws -> Void) async -> String? {
+    do {
+        try await body()
+        return nil
+    } catch {
+        return (error as? any FixedCauseError)?.cause ?? "not a fixed cause"
+    }
+}
+
 @Suite struct NowPlayingServiceTests {
-    // Checks that the info of the one source that plays goes to core.now-playing.
+    // Checks that the info of the source goes to core.now-playing.
     @Test func publishesActiveSource() async throws {
         let store = StateStore()
-        let spotify = FakeBackend(.spotify, track(.spotify, "Song"))
-        let service = NowPlayingService(store: store, backends: [spotify, FakeBackend(.music)])
+        let service = NowPlayingService(store: store, backends: [FakeBackend(track("Song", playing: true))])
         await service.refresh()
         let info = try #require(try await current(store))
         #expect(NowPlayingService.topic.name == "core.now-playing")
-        #expect(info.source == .spotify)
+        #expect(info.source == .chrome)
         #expect(info.title == "Song")
-        #expect(info.playing)
+        #expect(info.playing == true)
     }
 
-    // Checks that no topic exists when nothing runs, and that the topic goes when the last source stops (Review Focus 5).
+    // Checks that no topic exists when nothing runs, and that the topic goes when the source stops (Review Focus 5).
     @Test func nothingRunsMeansNoTopic() async throws {
         let store = StateStore()
-        let spotify = FakeBackend(.spotify)
-        let service = NowPlayingService(store: store, backends: [spotify, FakeBackend(.music)])
+        let backend = FakeBackend()
+        let service = NowPlayingService(store: store, backends: [backend])
         await service.refresh()
         #expect(await store.get(NowPlayingService.topic) == nil)
         #expect(await store.revision == 0)
 
-        spotify.result = track(.spotify, "Song")
+        backend.result = track("Song")
         await service.refresh()
         #expect(try await current(store)?.title == "Song")
 
-        spotify.result = .notRunning
+        backend.result = .notRunning
         await service.refresh()
         #expect(await store.get(NowPlayingService.topic) == nil)
 
-        // A failed query also removes the source.
-        spotify.result = track(.spotify, "Song")
-        await service.refresh()
-        spotify.result = .failed
-        await service.refresh()
-        #expect(await store.get(NowPlayingService.topic) == nil)
+        // A failed query and a source that plays nothing also remove the topic.
+        for result in [BackendResult.failed, .nothingPlays] {
+            backend.result = track("Song")
+            await service.refresh()
+            backend.result = result
+            await service.refresh()
+            #expect(await store.get(NowPlayingService.topic) == nil)
+        }
     }
 
-    // Checks that a denied permission shows as a paused info with the permission field.
+    // Checks that a denied permission shows as an info with the permission field and no playing field.
     @Test func permissionDeniedIsShown() async throws {
         let store = StateStore()
-        let service = NowPlayingService(store: store, backends: [FakeBackend(.spotify), FakeBackend(.music, .permissionDenied)])
+        let service = NowPlayingService(store: store, backends: [FakeBackend(.permissionDenied)])
         await service.refresh()
         let info = try #require(try await current(store))
-        #expect(info.source == .music)
+        #expect(info.source == .chrome)
         #expect(info.permission == "denied")
-        #expect(info.playing == false)
+        #expect(info.playing == nil)
         #expect(info.title == nil)
     }
 
     // Checks that the same info with a position that advanced by the real time is not published again.
     @Test func unchangedInfoIsNotPublishedAgain() async throws {
         let store = StateStore()
-        let spotify = FakeBackend(.spotify, track(.spotify, "Song", position: 42.5, at: t0))
-        let service = NowPlayingService(store: store, backends: [spotify])
+        let backend = FakeBackend(track("Song", playing: true, position: 42.5, at: t0))
+        let service = NowPlayingService(store: store, backends: [backend])
         await service.refresh()
         let revision = await store.revision
         #expect(revision == 1)
 
-        spotify.result = track(.spotify, "Song", position: 47.5, at: t0.addingTimeInterval(5))
+        backend.result = track("Song", playing: true, position: 47.5, at: t0.addingTimeInterval(5))
         await service.refresh()
         #expect(await store.revision == revision)
         // A drift of less than 2 s is not a seek.
-        spotify.result = track(.spotify, "Song", position: 53.9, at: t0.addingTimeInterval(10))
+        backend.result = track("Song", playing: true, position: 53.9, at: t0.addingTimeInterval(10))
         await service.refresh()
         #expect(await store.revision == revision)
     }
@@ -127,78 +173,168 @@ private func current(_ store: StateStore) async throws -> NowPlayingInfo? {
     // Checks that a position jump of 30 s is published.
     @Test func seekIsPublished() async throws {
         let store = StateStore()
-        let spotify = FakeBackend(.spotify, track(.spotify, "Song", position: 42.5, at: t0))
-        let service = NowPlayingService(store: store, backends: [spotify])
+        let backend = FakeBackend(track("Song", playing: true, position: 42.5, at: t0))
+        let service = NowPlayingService(store: store, backends: [backend])
         await service.refresh()
         let revision = await store.revision
 
-        spotify.result = track(.spotify, "Song", position: 77.5, at: t0.addingTimeInterval(5))
+        backend.result = track("Song", playing: true, position: 77.5, at: t0.addingTimeInterval(5))
         await service.refresh()
         #expect(await store.revision == revision + 1)
         #expect(try await current(store)?.position == 77.5)
     }
 
-    // Checks that the last changed source wins when both play.
-    @Test func lastChangedWinsWhenBothPlay() async throws {
+    // Checks that a position with no time gets the time of the refresh.
+    @Test func positionGetsATime() async throws {
         let store = StateStore()
-        let spotify = FakeBackend(.spotify, track(.spotify, "Spotify song"))
-        let music = FakeBackend(.music, track(.music, "Music song"))
-        let service = NowPlayingService(store: store, backends: [spotify, music])
-        await service.refresh()
-        #expect(try await current(store)?.source == .spotify)
-
-        music.result = track(.music, "Next music song")
+        let t1 = t0.addingTimeInterval(60)
+        let backend = FakeBackend(track("Song", position: 10, at: nil))
+        let service = NowPlayingService(store: store, backends: [backend], now: { t1 })
         await service.refresh()
         let info = try #require(try await current(store))
-        #expect(info.source == .music)
-        #expect(info.title == "Next music song")
+        #expect(info.position == 10)
+        #expect(info.positionAt == t1)
     }
 
-    // Checks that a command goes to the active source only, and that a refresh follows.
-    @Test func sendGoesToActiveSource() async throws {
+    // Checks that an artwork URL above the limit is dropped before the publish.
+    @Test func longArtworkIsDropped() async throws {
         let store = StateStore()
-        let spotify = FakeBackend(.spotify, track(.spotify, "Song"))
-        let music = FakeBackend(.music, track(.music, "Other", playing: false))
-        let service = NowPlayingService(store: store, backends: [spotify, music])
+        let url = "https://example.com/" + String(repeating: "a", count: 3000)
+        let backend = FakeBackend(.info(NowPlayingInfo(source: .chrome, title: "Song", artworkUrl: url)))
+        let service = NowPlayingService(store: store, backends: [backend])
         await service.refresh()
-        let queries = spotify.queries
+        let info = try #require(try await current(store))
+        #expect(info.title == "Song")
+        #expect(info.artworkUrl == nil)
+    }
+
+    // Checks that a command goes to the source, and that a refresh follows.
+    @Test func sendGoesToActiveSource() async throws {
+        let backend = FakeBackend(track("Song"))
+        let service = NowPlayingService(store: StateStore(), backends: [backend])
+        await service.refresh()
+        let queries = backend.queries
 
         try await service.send(.next)
-        #expect(spotify.commands == [.next])
-        #expect(music.commands.isEmpty)
-        #expect(spotify.queries == queries + 1)
+        #expect(backend.commands == [.next])
+        #expect(backend.queries == queries + 1)
+        // A query that was not denied asks for no permission.
+        #expect(backend.requests == 0)
     }
 
-    // Checks that a command with no active source throws the fixed cause, and that no backend gets it.
+    // Checks that a command with no active source throws the fixed cause, and that the backend does not get it.
     @Test func sendWithNothingActiveThrows() async throws {
-        let spotify = FakeBackend(.spotify)
-        let music = FakeBackend(.music)
-        let service = NowPlayingService(store: StateStore(), backends: [spotify, music])
+        let backend = FakeBackend()
+        let service = NowPlayingService(store: StateStore(), backends: [backend])
         await service.refresh()
-        let error = await #expect(throws: (any Error).self) { try await service.send(.toggle) }
-        #expect((error as? any FixedCauseError)?.cause == "nothing plays")
-        #expect(spotify.commands.isEmpty)
-        #expect(music.commands.isEmpty)
+        #expect(await cause { try await service.send(.toggle) } == "nothing plays")
+        #expect(backend.commands.isEmpty)
     }
 
-    // Checks that a backend that fails the command gives the fixed cause.
+    // Checks that the fixed cause of a backend error passes through, and that another error becomes "media failed".
     @Test func sendFailureIsFixedCause() async throws {
-        let spotify = FakeBackend(.spotify, track(.spotify, "Song"), sendSucceeds: false)
-        let service = NowPlayingService(store: StateStore(), backends: [spotify])
+        let fixed = FakeBackend(track("Song"), sendError: MediaKeyNotSent())
+        let fixedService = NowPlayingService(store: StateStore(), backends: [fixed])
+        await fixedService.refresh()
+        #expect(await cause { try await fixedService.send(.toggle) } == "media key not sent")
+        #expect(fixed.commands == [.toggle])
+
+        let other = FakeBackend(track("Song"), sendError: OtherError())
+        let otherService = NowPlayingService(store: StateStore(), backends: [other])
+        await otherService.refresh()
+        #expect(await cause { try await otherService.send(.toggle) } == "media failed")
+    }
+
+    // Checks that a toggle after a denied query asks the backend for the permission first, and other commands do not.
+    @Test func toggleAfterDenialRequestsPermission() async throws {
+        let backend = FakeBackend(.permissionDenied)
+        let service = NowPlayingService(store: StateStore(), backends: [backend])
         await service.refresh()
-        let error = await #expect(throws: (any Error).self) { try await service.send(.toggle) }
-        #expect((error as? any FixedCauseError)?.cause == "media failed")
-        #expect(spotify.commands == [.toggle])
+        try await service.send(.next)
+        #expect(backend.requests == 0)
+        try await service.send(.toggle)
+        #expect(backend.requests == 1)
+        #expect(backend.commands == [.next, .toggle])
+        // The service forwards a direct request to each backend.
+        await service.requestPermission()
+        #expect(backend.requests == 2)
+    }
+
+    // Checks that a second send while one runs throws "busy" and does not reach the backend.
+    @Test func secondSendIsBusy() async throws {
+        let backend = FakeBackend(track("Song"), sendHangs: true)
+        let service = NowPlayingService(store: StateStore(), backends: [backend], limit: .seconds(30))
+        await service.refresh()
+
+        let first = Task { try await service.send(.toggle) }
+        while backend.commands.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(await cause { try await service.send(.next) } == "busy")
+        #expect(backend.commands == [.toggle])
+
+        backend.release()
+        try await first.value
+        // The flag cleared after the first send.
+        let second = Task { try await service.send(.next) }
+        while backend.commands.count < 2 { try await Task.sleep(for: .milliseconds(5)) }
+        backend.release()
+        try await second.value
+        #expect(backend.commands == [.toggle, .next])
+    }
+
+    // Checks that a backend that never answers cannot stall the refresh or the send.
+    @Test func hungBackendTimesOut() async throws {
+        let store = StateStore()
+        let queryHangs = FakeBackend(track("Song"), queryHangs: true)
+        let service = NowPlayingService(store: store, backends: [queryHangs], sleep: shortSleep)
+        await service.refresh()
+        #expect(queryHangs.queries == 1)
+        #expect(await store.get(NowPlayingService.topic) == nil)
+        // The flag cleared, so a second refresh queries again.
+        await service.refresh()
+        #expect(queryHangs.queries == 2)
+
+        let sendHangs = FakeBackend(track("Song"), sendHangs: true)
+        let sendService = NowPlayingService(store: StateStore(), backends: [sendHangs], sleep: shortSleep)
+        await sendService.refresh()
+        #expect(await cause { try await sendService.send(.toggle) } == "timed out")
+        // The busy flag cleared after the timeout.
+        #expect(await cause { try await sendService.send(.next) } == "timed out")
+        #expect(sendHangs.commands == [.toggle, .next])
+
+        queryHangs.release()
+        sendHangs.release()
+    }
+
+    // Checks that stop deletes the topic, and that start deletes an old topic before the first refresh.
+    @Test func stopDeletesTheTopic() async throws {
+        let store = StateStore()
+        try await store.publish(NowPlayingService.topic, .string("old"))
+        let backend = FakeBackend(.notRunning)
+        let service = NowPlayingService(store: store, backends: [backend], interval: .milliseconds(20))
+        await service.start()
+        let start = ContinuousClock.now
+        while backend.queries == 0, ContinuousClock.now - start < .seconds(1) {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(await store.get(NowPlayingService.topic) == nil)
+
+        backend.result = track("Song")
+        while await store.get(NowPlayingService.topic) == nil, ContinuousClock.now - start < .seconds(2) {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(try await current(store)?.title == "Song")
+        await service.stop()
+        #expect(await store.get(NowPlayingService.topic) == nil)
     }
 
     // Checks that the poll follows a change in less than 1 s, that a second start makes no second loop, and that stop ends the loop.
     @Test func pollRefreshes() async throws {
         let store = StateStore()
-        let spotify = FakeBackend(.spotify)
-        let service = NowPlayingService(store: store, backends: [spotify], interval: .milliseconds(50))
+        let backend = FakeBackend()
+        let service = NowPlayingService(store: store, backends: [backend], interval: .milliseconds(50))
         await service.start()
         await service.start()
-        spotify.result = track(.spotify, "Song")
+        backend.result = track("Song")
         let start = ContinuousClock.now
         while await store.get(NowPlayingService.topic) == nil, ContinuousClock.now - start < .seconds(1) {
             try await Task.sleep(for: .milliseconds(10))
@@ -206,32 +342,31 @@ private func current(_ store: StateStore) async throws -> NowPlayingInfo? {
         #expect(try await current(store)?.title == "Song")
 
         // One loop queries about once each 50 ms; two loops would query about twice as often.
-        let before = spotify.queries
+        let before = backend.queries
         try await Task.sleep(for: .milliseconds(500))
-        #expect(spotify.queries - before <= 13)
+        #expect(backend.queries - before <= 13)
 
         await service.stop()
-        let stopped = spotify.queries
+        let stopped = backend.queries
         try await Task.sleep(for: .milliseconds(200))
-        #expect(spotify.queries == stopped)
+        #expect(backend.queries == stopped)
     }
 
     // Checks that a title of 1000 characters is 300 in the store.
     @Test func longTextIsCut() async throws {
         let store = StateStore()
-        let spotify = FakeBackend(.spotify, track(.spotify, String(repeating: "x", count: 1000)))
-        let service = NowPlayingService(store: store, backends: [spotify])
+        let service = NowPlayingService(store: store, backends: [FakeBackend(track(String(repeating: "x", count: 1000)))])
         await service.refresh()
         #expect(try await current(store)?.title?.count == 300)
     }
 
     // Checks that a refresh while one is in flight returns at once and queries nothing.
     @Test func overlappingRefreshesDoNotInterleave() async throws {
-        let spotify = FakeBackend(.spotify, track(.spotify, "Song"), queryDelay: .milliseconds(100))
-        let service = NowPlayingService(store: StateStore(), backends: [spotify])
+        let backend = FakeBackend(track("Song"), queryDelay: .milliseconds(100))
+        let service = NowPlayingService(store: StateStore(), backends: [backend])
         async let first: Void = service.refresh()
         async let second: Void = service.refresh()
         _ = await (first, second)
-        #expect(spotify.queries == 1)
+        #expect(backend.queries == 1)
     }
 }

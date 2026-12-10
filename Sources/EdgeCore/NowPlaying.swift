@@ -5,7 +5,7 @@ public enum MediaCommand: String, Sendable, Codable, CaseIterable {
 }
 
 public enum MusicSource: String, Sendable, Codable, CaseIterable {
-    case spotify, music
+    case chrome
 }
 
 /// The value of `core.now-playing`. The text fields come from a music app, so they are untrusted.
@@ -14,7 +14,8 @@ public struct NowPlayingInfo: Sendable, Equatable, Codable {
     public static let maxArtworkURL = 2048
 
     public var source: MusicSource
-    public var playing: Bool
+    /// nil when the source cannot tell. Chrome always gives nil.
+    public var playing: Bool?
     public var title: String?
     public var artist: String?
     public var album: String?
@@ -28,7 +29,7 @@ public struct NowPlayingInfo: Sendable, Equatable, Codable {
     public var permission: String?
 
     public init(
-        source: MusicSource, playing: Bool, title: String? = nil, artist: String? = nil, album: String? = nil,
+        source: MusicSource, playing: Bool? = nil, title: String? = nil, artist: String? = nil, album: String? = nil,
         artworkUrl: String? = nil, duration: Double? = nil, position: Double? = nil, positionAt: Date? = nil,
         permission: String? = nil
     ) {
@@ -48,21 +49,25 @@ public struct NowPlayingInfo: Sendable, Equatable, Codable {
     public func position(at now: Date) -> Double? {
         guard let position else { return nil }
         var value = position
-        if playing, let positionAt { value += now.timeIntervalSince(positionAt) }
+        if playing == true, let positionAt { value += now.timeIntervalSince(positionAt) }
         if let duration { value = min(value, duration) }
         return max(0, value)
     }
 
-    /// The info with each text cut, an artwork URL kept only for `https`, and each number that JSON cannot
-    /// hold removed. The service publishes only bounded infos.
+    /// The info with each text cut, an artwork URL kept only for `https` with a host and at most
+    /// `maxArtworkURL` bytes, and each number that JSON cannot hold removed. The service publishes only bounded
+    /// infos.
     public func bounded() -> NowPlayingInfo {
         var info = self
-        info.title = title.map { ClaudeHookEvent.cut($0, Self.maxText) }
-        info.artist = artist.map { ClaudeHookEvent.cut($0, Self.maxText) }
-        info.album = album.map { ClaudeHookEvent.cut($0, Self.maxText) }
-        info.permission = permission.map { ClaudeHookEvent.cut($0, Self.maxText) }
-        info.artworkUrl = artworkUrl.map { ClaudeHookEvent.cut($0, Self.maxArtworkURL) }.flatMap { text in
-            URL(string: text)?.scheme?.lowercased() == "https" ? text : nil
+        info.title = title.map { BoundedText.cut($0, max: Self.maxText) }
+        info.artist = artist.map { BoundedText.cut($0, max: Self.maxText) }
+        info.album = album.map { BoundedText.cut($0, max: Self.maxText) }
+        info.permission = permission.map { BoundedText.cut($0, max: Self.maxText) }
+        // A cut URL is a different URL, so a long one is dropped.
+        info.artworkUrl = artworkUrl.flatMap { text in
+            guard text.utf8.count <= Self.maxArtworkURL, let url = URL(string: text),
+                  url.scheme?.lowercased() == "https", let host = url.host(), !host.isEmpty else { return nil }
+            return text
         }
         info.duration = duration.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
         info.position = position.flatMap { $0.isFinite ? $0 : nil }

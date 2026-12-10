@@ -37,10 +37,10 @@ public struct ClaudeHookEvent: Sendable, Equatable, Codable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         func optional(_ key: CodingKeys, _ limit: Int) -> String? {
-            (try? container.decodeIfPresent(String.self, forKey: key)).map { Self.cut($0, limit) }
+            (try? container.decodeIfPresent(String.self, forKey: key)).map { BoundedText.cut($0, max: limit) }
         }
-        sessionID = Self.cut(try container.decode(String.self, forKey: .sessionID), 200)
-        eventName = Self.cut(try container.decode(String.self, forKey: .eventName), 200)
+        sessionID = BoundedText.cut(try container.decode(String.self, forKey: .sessionID), max: 200)
+        eventName = BoundedText.cut(try container.decode(String.self, forKey: .eventName), max: 200)
         cwd = optional(.cwd, 1024)
         toolName = optional(.toolName, 300)
         notificationType = optional(.notificationType, 300)
@@ -48,21 +48,6 @@ public struct ClaudeHookEvent: Sendable, Equatable, Codable {
         sessionTitle = optional(.sessionTitle, 300)
         agentID = optional(.agentID, 300)
         source = optional(.source, 300)
-    }
-
-    /// At most `limit` characters and at most `4 * limit` UTF-8 bytes, cut on a character boundary.
-    /// The byte bound matters because one character can hold any number of combining scalars.
-    /// `NowPlayingInfo` uses it too.
-    static func cut(_ text: String, _ limit: Int) -> String {
-        var end = text.startIndex
-        var count = 0
-        while end < text.endIndex, count < limit {
-            let next = text.index(after: end)
-            if text.utf8.distance(from: text.startIndex, to: next) > 4 * limit { break }
-            end = next
-            count += 1
-        }
-        return String(text[..<end])
     }
 
     /// Decodes only the nine fields above, straight from the bytes of a full hook payload. nil if the bytes are

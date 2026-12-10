@@ -59,8 +59,8 @@ import EdgeWidgets
 
         let stateService = folderReady ? StateService(directory: directory) : nil
         let store = stateService?.store ?? StateStore()
-        // No backends and no poll yet: the real backends and the poll start come in later steps of milestone 3.
-        let nowPlaying = NowPlayingService(store: store, backends: [])
+        // No poll yet: a later step of milestone 3 starts it.
+        let nowPlaying = NowPlayingService(store: store, backends: [ChromeBackend()])
         let runner = ActionRunner(
             workspace: SystemWorkspace(), keys: SystemKeystrokes(), commands: SystemCommands(), media: nowPlaying,
             pages: { model })
