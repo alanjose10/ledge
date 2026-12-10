@@ -20,7 +20,7 @@ public enum LayoutFileError: Error, Sendable, Equatable {
     }
 }
 
-public enum WidgetProblem: Sendable, Hashable {
+public enum WidgetProblem: Error, Sendable, Hashable {
     case unknownType(String), outOfBounds, unsupportedSize, overlaps(String), badConfig(String)
 
     public var message: String {

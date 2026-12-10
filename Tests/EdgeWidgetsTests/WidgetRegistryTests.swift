@@ -1,0 +1,120 @@
+import CoreGraphics
+import SwiftUI
+import Testing
+import EdgeCore
+@testable import EdgeWidgets
+
+private struct NoActions: ActionDispatching {
+    func run(_ action: Action) async -> Result<Void, ActionError> { .success(()) }
+}
+
+@MainActor private final class CallCounter {
+    var count = 0
+}
+
+private let metrics = GridMetrics(container: CGSize(width: 2560, height: 720), grid: GridSize(columns: 16, rows: 4))
+
+private func placed(_ type: String, config: JSONValue = .emptyObject, problem: WidgetProblem? = nil) -> PlacedWidget {
+    PlacedWidget(
+        spec: WidgetSpec(id: "w1", type: type, frame: GridFrame(x: 0, y: 0, w: 1, h: 1), config: config),
+        problem: problem)
+}
+
+private func problem(_ result: Result<AnyView, WidgetProblem>) -> WidgetProblem? {
+    if case .failure(let problem) = result { return problem }
+    return nil
+}
+
+private func isAny(_ rule: SizeRule?) -> Bool {
+    if case .any = rule { return true }
+    return false
+}
+
+@MainActor @Suite struct WidgetRegistryTests {
+    struct Probe: BuiltInWidget {
+        struct Config: Decodable, Sendable {
+            var text: String = "default"
+            var count: Int = 1
+
+            private enum Key: String, CodingKey { case text, count }
+
+            init(from decoder: any Decoder) throws {
+                let c = try decoder.container(keyedBy: Key.self)
+                if let text = try c.decodeIfPresent(String.self, forKey: .text) { self.text = text }
+                if let count = try c.decodeIfPresent(Int.self, forKey: .count) { self.count = count }
+            }
+        }
+
+        static let type = "test.probe"
+        static let displayName = "Probe"
+        static let sizeRule = SizeRule.any
+
+        static func body(config: Config, context: WidgetContext) -> Text { Text(config.text) }
+    }
+
+    // A registered type reports its size rule; an unknown type reports nil; a second registration replaces the first.
+    @Test func registersAndReportsSizeRule() {
+        let registry = WidgetRegistry()
+        registry.register(Probe.self)
+        #expect(isAny(registry.sizeRule(for: "test.probe")))
+        #expect(isAny(registry.sizeRules["test.probe"]))
+        #expect(registry.sizeRule(for: "nope") == nil)
+
+        let one = GridSize(columns: 1, rows: 1)
+        registry.register(WidgetDescriptor(
+            type: "test.probe", displayName: "Probe 2", sizeRule: .fixed([one]), make: { _ in AnyView(EmptyView()) }))
+        guard case .fixed(let sizes) = registry.sizeRule(for: "test.probe") else {
+            Issue.record("The second registration did not replace the first.")
+            return
+        }
+        #expect(sizes == [one])
+        #expect(registry.sizeRules.count == 1)
+    }
+
+    // An empty config object uses the config defaults and makes a view.
+    @Test func makesViewWithEmptyConfig() {
+        let registry = WidgetRegistry()
+        registry.register(Probe.self)
+        let result = registry.makeView(for: placed("test.probe"), metrics: metrics, actions: NoActions())
+        #expect(problem(result) == nil)
+    }
+
+    // A config value of the wrong type becomes a badConfig problem.
+    @Test func badConfigBecomesProblem() {
+        let registry = WidgetRegistry()
+        registry.register(Probe.self)
+        let config: JSONValue = .object(["count": .string("three")])
+        let result = registry.makeView(for: placed("test.probe", config: config), metrics: metrics, actions: NoActions())
+        guard case .badConfig(let text) = problem(result) else {
+            Issue.record("Expected badConfig, got \(String(describing: problem(result)))")
+            return
+        }
+        #expect(!text.isEmpty)
+    }
+
+    // A non-decoding error from make becomes a badConfig problem with the error description.
+    @Test func otherErrorBecomesBadConfig() {
+        struct Boom: Error {}
+        let registry = WidgetRegistry()
+        registry.register(WidgetDescriptor(
+            type: "test.boom", displayName: "Boom", sizeRule: .any, make: { _ in throw Boom() }))
+        let result = registry.makeView(for: placed("test.boom"), metrics: metrics, actions: NoActions())
+        #expect(problem(result) == .badConfig(String(describing: Boom())))
+    }
+
+    // A problem from the validator is returned as is, and make is not called.
+    @Test func validatorProblemIsPassedThrough() {
+        let counter = CallCounter()
+        let registry = WidgetRegistry()
+        registry.register(WidgetDescriptor(
+            type: "test.count", displayName: "Count", sizeRule: .any,
+            make: { _ in
+                counter.count += 1
+                return AnyView(EmptyView())
+            }))
+        let result = registry.makeView(
+            for: placed("test.count", problem: .outOfBounds), metrics: metrics, actions: NoActions())
+        #expect(problem(result) == .outOfBounds)
+        #expect(counter.count == 0)
+    }
+}
