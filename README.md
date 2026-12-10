@@ -276,6 +276,25 @@ edgectl publish mic.state '{"icon":"mic.slash","label":"Muted","color":"#FF3B30"
 edgectl publish mic.state '{"badge":3}'
 ```
 
+### Status page example
+
+`examples/status-feed.sh` publishes local data for a `Status` page:
+
+| Topic | Widget | Data |
+|---|---|---|
+| `mac.power` | `core.text` | The battery charge and the power source. |
+| `mac.disk` | `core.progress` | The used part of the data volume. |
+| `dev.services` | `core.status-list` | One row for each local port in `EDGE_PORTS`. |
+| `github.reviews` | `core.text` | The pull requests that wait for your review. Only with `EDGE_GITHUB=1`. |
+
+```sh
+EDGE_PORTS="db:5432 api:8080" examples/status-feed.sh --loop 60
+```
+
+Each value has a time limit of 300 seconds, so a stopped script leaves no old data.
+The script uses the network only with `EDGE_GITHUB=1`, through `gh`.
+Set `EDGE_DRY_RUN=1` to print each command and publish nothing.
+
 ## Actions
 
 A button runs its `action` when you tap it. An action is an object with a `kind`:
