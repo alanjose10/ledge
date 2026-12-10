@@ -1,0 +1,48 @@
+import EdgeCore
+import Observation
+
+@MainActor @Observable public final class DashboardModel: PageSwitching {
+    public private(set) var layout: ValidatedLayout?
+    /// The `LayoutFileError.message` of the last load, or nil.
+    public private(set) var layoutError: String?
+    public private(set) var pageIndex: Int = 0
+
+    public var pageNames: [String] { layout?.pages.map(\.name) ?? [] }
+
+    public init() {}
+
+    /// A nil `layout` together with an error keeps the existing layout.
+    public func apply(layout newLayout: ValidatedLayout?, error: LayoutFileError?) {
+        layoutError = error?.message
+        if newLayout == nil, error != nil { return }
+        let names = newLayout?.pages.map(\.name) ?? []
+        let currentName = pageNames.indices.contains(pageIndex) ? pageNames[pageIndex] : nil
+        layout = newLayout
+        if let currentName, names.indices.contains(pageIndex), names[pageIndex] == currentName {
+            // Keep the index, so that a reload does not jump between pages with the same name.
+            return
+        }
+        pageIndex = currentName.flatMap { names.firstIndex(of: $0) } ?? 0
+    }
+
+    public func switchPage(_ target: PageTarget) throws {
+        let count = pageNames.count
+        guard count > 0 else { throw ActionError.failed("No layout is loaded.") }
+        switch target {
+        case .name(let name):
+            guard let index = pageNames.firstIndex(of: name) else {
+                throw ActionError.failed("The page \"\(name)\" does not exist.")
+            }
+            pageIndex = index
+        case .index(let index):
+            guard pageNames.indices.contains(index) else {
+                throw ActionError.failed("The page index \(index) is out of range.")
+            }
+            pageIndex = index
+        case .next:
+            pageIndex = (pageIndex + 1) % count
+        case .previous:
+            pageIndex = (pageIndex - 1 + count) % count
+        }
+    }
+}

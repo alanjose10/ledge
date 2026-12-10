@@ -1,0 +1,96 @@
+import Foundation
+import Testing
+@testable import EdgeCore
+
+private func layout(_ widgets: String, grid: String = #"{"columns":16,"rows":4}"#) -> Data {
+    Data(#"{"version":1,"grid":\#(grid),"pages":[{"name":"p","widgets":[\#(widgets)]}]}"#.utf8)
+}
+
+private func rules(_ type: String) -> SizeRule? {
+    switch type {
+    case "t.any": return .any
+    case "t.one": return .fixed([GridSize(columns: 1, rows: 1)])
+    default: return nil
+    }
+}
+
+private func widget(_ id: String, _ type: String, _ frame: String) -> String {
+    #"{"id":"\#(id)","type":"\#(type)","frame":\#(frame)}"#
+}
+
+private func fileError(_ text: String) -> LayoutFileError? {
+    fileError(Data(text.utf8))
+}
+
+private func fileError(_ data: Data) -> LayoutFileError? {
+    if case .failure(let error) = LayoutLoader.load(data, sizeRule: rules) { return error }
+    return nil
+}
+
+private func problems(_ widgets: String) throws -> [WidgetProblem?] {
+    let validated = try LayoutLoader.load(layout(widgets), sizeRule: rules).get()
+    return validated.pages[0].widgets.map(\.problem)
+}
+
+@Suite struct LayoutValidatorTests {
+    // Checks each file-level error: parse, version, grid, pages and duplicate id.
+    @Test func fileErrors() {
+        if case .unparseable = fileError("not json") {} else { Issue.record("expected .unparseable") }
+        #expect(fileError(#"{"version":2,"grid":{"columns":16,"rows":4},"pages":[{"name":"a","widgets":[]}]}"#) == .unsupportedVersion(2))
+        #expect(fileError(#"{"version":1,"grid":{"columns":0,"rows":4},"pages":[{"name":"a","widgets":[]}]}"#) == .invalidGrid)
+        #expect(fileError(#"{"version":1,"grid":{"columns":16,"rows":4},"pages":[]}"#) == .noPages)
+        let dup = #"{"version":1,"grid":{"columns":16,"rows":4},"pages":["#
+            + #"{"name":"a","widgets":[\#(widget("a", "t.any", "[0,0,1,1]"))]},"#
+            + #"{"name":"b","widgets":[\#(widget("a", "t.any", "[0,0,1,1]"))]}]}"#
+        #expect(fileError(dup) == .duplicateID("a"))
+    }
+
+    // Checks that an empty Data value gives .unparseable.
+    @Test func emptyDataIsUnparseable() {
+        if case .unparseable = fileError(Data()) {} else { Issue.record("expected .unparseable") }
+    }
+
+    // Checks each widget problem and its precedence on one page.
+    @Test func widgetProblems() throws {
+        let widgets = [
+            widget("a", "t.any", "[0,0,2,2]"),
+            widget("b", "nope.type", "[8,0,1,1]"),
+            widget("c", "t.any", "[15,0,2,1]"),
+            widget("d", "t.one", "[4,0,2,1]"),
+            widget("e", "t.any", "[1,1,2,2]"),
+            widget("f", "t.any", "[6,0,1,1]"),
+        ].joined(separator: ",")
+        let result = try problems(widgets)
+        #expect(result == [nil, .unknownType("nope.type"), .outOfBounds, .unsupportedSize, .overlaps("a"), nil])
+    }
+
+    // Checks that extreme or negative frames are out of bounds and never trap.
+    @Test func hostileFrames() throws {
+        let frames = [
+            "[0,0,0,1]", "[0,0,-1,1]", "[-1,0,1,1]",
+            "[9223372036854775807,0,1,1]", "[1,0,9223372036854775807,1]",
+        ]
+        for frame in frames {
+            let result = try problems(widget("a", "t.any", frame))
+            #expect(result == [.outOfBounds], "frame \(frame)")
+        }
+    }
+
+    // Checks that an out-of-bounds widget does not cause an overlap problem on a later widget.
+    @Test func outOfBoundsWidgetDoesNotBlockOthers() throws {
+        let widgets = [widget("a", "t.any", "[14,0,4,1]"), widget("b", "t.any", "[15,0,1,1]")]
+            .joined(separator: ",")
+        let result = try problems(widgets)
+        #expect(result == [.outOfBounds, nil])
+    }
+
+    // Checks that two widgets with the same frame on different pages do not overlap.
+    @Test func sameFrameOnDifferentPagesIsFine() throws {
+        let page = { (name: String, id: String) in
+            #"{"name":"\#(name)","widgets":[\#(widget(id, "t.any", "[0,0,2,2]"))]}"#
+        }
+        let text = #"{"version":1,"grid":{"columns":16,"rows":4},"pages":[\#(page("a", "x")),\#(page("b", "y"))]}"#
+        let validated = try LayoutLoader.load(Data(text.utf8), sizeRule: rules).get()
+        #expect(validated.pages.flatMap(\.widgets).map(\.problem) == [nil, nil])
+    }
+}

@@ -1,0 +1,159 @@
+import AppKit
+import EdgeCore
+import EdgeServices
+import EdgeWidgets
+
+/// The menu bar item (§6.5). It builds its menu again each time the menu opens.
+@MainActor final class StatusItemController: NSObject, NSMenuDelegate {
+    static let showSimulatorKey = "showSimulator"
+
+    private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    private let menu = NSMenu()
+    private let model: DashboardModel
+    private let displayManager: DisplayManager
+    private let defaults: UserDefaults
+    private let setSimulatorShown: @MainActor (Bool) -> Void
+
+    /// Nil until the app makes the store. The layout items are disabled until then.
+    var layoutStore: LayoutStore?
+    /// False until the store starts. A reload of a store that did not start does nothing.
+    var canReload = false
+
+    init(
+        model: DashboardModel, displayManager: DisplayManager, defaults: UserDefaults = .standard,
+        setSimulatorShown: @escaping @MainActor (Bool) -> Void
+    ) {
+        self.model = model
+        self.displayManager = displayManager
+        self.defaults = defaults
+        self.setSimulatorShown = setSimulatorShown
+        super.init()
+        menu.autoenablesItems = false
+        menu.delegate = self
+        statusItem.menu = menu
+        refresh()
+    }
+
+    /// Sets the button image from the layout error of the model.
+    func refresh() {
+        let image = if model.layoutError == nil {
+            NSImage(systemSymbolName: "rectangle.split.3x1", accessibilityDescription: "Edge Dashboard")
+        } else {
+            NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: "Layout error")
+        }
+        image?.isTemplate = true
+        statusItem.button?.image = image
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+
+        if let error = model.layoutError {
+            let item = NSMenuItem(title: error, action: nil, keyEquivalent: "")
+            item.isEnabled = false
+            menu.addItem(item)
+            menu.addItem(.separator())
+        }
+
+        let hasStore = layoutStore != nil
+        menu.addItem(item("Reload Layout", #selector(reloadLayout), enabled: hasStore && canReload))
+        menu.addItem(item("Open Layout File", #selector(openLayoutFile), enabled: hasStore))
+        menu.addItem(item("Reveal Config Folder", #selector(revealConfigFolder), enabled: hasStore))
+
+        let pages = NSMenuItem(title: "Page", action: nil, keyEquivalent: "")
+        pages.submenu = pageMenu()
+        pages.isEnabled = model.layout != nil
+        menu.addItem(pages)
+
+        let displays = NSMenuItem(title: "Display", action: nil, keyEquivalent: "")
+        displays.submenu = displayMenu()
+        menu.addItem(displays)
+
+        let simulator = item("Show Simulator", #selector(toggleSimulator))
+        simulator.state = defaults.bool(forKey: Self.showSimulatorKey) ? .on : .off
+        menu.addItem(simulator)
+
+        menu.addItem(.separator())
+        let quit = NSMenuItem(
+            title: "Quit Edge Dashboard", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        quit.target = NSApp
+        menu.addItem(quit)
+    }
+
+    // MARK: - Submenus
+
+    private func pageMenu() -> NSMenu {
+        let submenu = NSMenu()
+        submenu.autoenablesItems = false
+        for (index, name) in model.pageNames.enumerated() {
+            let entry = item(name, #selector(selectPage(_:)))
+            entry.tag = index
+            entry.state = index == model.pageIndex ? .on : .off
+            submenu.addItem(entry)
+        }
+        return submenu
+    }
+
+    private func displayMenu() -> NSMenu {
+        let submenu = NSMenu()
+        submenu.autoenablesItems = false
+        let selected = displayManager.selectedUUID
+
+        let automatic = item("Automatic", #selector(selectDisplay(_:)))
+        automatic.state = selected == nil ? .on : .off
+        submenu.addItem(automatic)
+
+        for display in displayManager.displays {
+            let name = display.name.isEmpty ? "Display \(display.uuid.prefix(8))" : display.name
+            let entry = item(name, #selector(selectDisplay(_:)))
+            entry.representedObject = display.uuid
+            entry.state = display.uuid == selected ? .on : .off
+            if display.isMain {
+                // The panel sits above the menu bar. On the main display it would cover this item
+                // and leave no way to move it.
+                entry.title = name + " (main display)"
+                entry.isEnabled = false
+            }
+            submenu.addItem(entry)
+        }
+        return submenu
+    }
+
+    private func item(_ title: String, _ action: Selector, enabled: Bool = true) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        item.target = self
+        item.isEnabled = enabled
+        return item
+    }
+
+    // MARK: - Actions
+
+    @objc private func reloadLayout() {
+        layoutStore?.reloadNow()
+    }
+
+    @objc private func openLayoutFile() {
+        guard let layoutStore else { return }
+        NSWorkspace.shared.open(layoutStore.fileURL)
+    }
+
+    @objc private func revealConfigFolder() {
+        guard let layoutStore else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([layoutStore.fileURL])
+    }
+
+    @objc private func selectPage(_ sender: NSMenuItem) {
+        // A page from this menu always exists, so the only failure is a reload in between.
+        try? model.switchPage(.index(sender.tag))
+    }
+
+    @objc private func selectDisplay(_ sender: NSMenuItem) {
+        displayManager.selectedUUID = sender.representedObject as? String
+    }
+
+    @objc private func toggleSimulator() {
+        let shown = !defaults.bool(forKey: Self.showSimulatorKey)
+        defaults.set(shown, forKey: Self.showSimulatorKey)
+        setSimulatorShown(shown)
+    }
+}

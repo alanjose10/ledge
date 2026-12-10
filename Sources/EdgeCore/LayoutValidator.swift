@@ -1,0 +1,143 @@
+import Foundation
+
+public enum LayoutFileError: Error, Sendable, Equatable {
+    case unreadable(String)
+    case unparseable(String)
+    case unsupportedVersion(Int)
+    case invalidGrid
+    case noPages
+    case duplicateID(String)
+
+    public var message: String {
+        switch self {
+        case .unreadable(let reason): return "The layout file cannot be read: \(reason)"
+        case .unparseable(let reason): return "The layout file is not valid: \(reason)"
+        case .unsupportedVersion(let version): return "The layout version \(version) is not supported."
+        case .invalidGrid: return "The grid needs at least 1 column and 1 row."
+        case .noPages: return "The layout has no pages."
+        case .duplicateID(let id): return "The widget id \"\(id)\" is used more than once."
+        }
+    }
+}
+
+public enum WidgetProblem: Error, Sendable, Hashable {
+    case unknownType(String), outOfBounds, unsupportedSize, overlaps(String), badConfig(String)
+
+    public var message: String {
+        switch self {
+        case .unknownType(let type): return "The widget type \"\(type)\" is unknown."
+        case .outOfBounds: return "The widget does not fit in the grid."
+        case .unsupportedSize: return "The widget does not support this size."
+        case .overlaps(let id): return "The widget overlaps the widget \"\(id)\"."
+        case .badConfig(let reason): return "The widget config is not valid: \(reason)"
+        }
+    }
+}
+
+public struct PlacedWidget: Sendable, Hashable {
+    public var spec: WidgetSpec
+    public var problem: WidgetProblem?
+
+    public init(spec: WidgetSpec, problem: WidgetProblem?) {
+        self.spec = spec
+        self.problem = problem
+    }
+}
+
+public struct ValidatedPage: Sendable, Equatable {
+    public var name: String
+    public var widgets: [PlacedWidget]
+
+    public init(name: String, widgets: [PlacedWidget]) {
+        self.name = name
+        self.widgets = widgets
+    }
+}
+
+public struct ValidatedLayout: Sendable, Equatable {
+    public var grid: GridSize
+    public var pages: [ValidatedPage]
+
+    public init(grid: GridSize, pages: [ValidatedPage]) {
+        self.grid = grid
+        self.pages = pages
+    }
+}
+
+public enum LayoutLoader {
+    /// `sizeRule` returns nil for a type that is not registered.
+    public static func load(_ data: Data, sizeRule: (String) -> SizeRule?) -> Result<ValidatedLayout, LayoutFileError> {
+        let file: LayoutFile
+        do {
+            file = try JSONDecoder().decode(LayoutFile.self, from: data)
+        } catch {
+            return .failure(.unparseable(describe(error)))
+        }
+        guard file.version == LayoutFile.currentVersion else {
+            return .failure(.unsupportedVersion(file.version))
+        }
+        guard file.grid.columns >= 1, file.grid.rows >= 1 else { return .failure(.invalidGrid) }
+        guard !file.pages.isEmpty else { return .failure(.noPages) }
+
+        var seen = Set<String>()
+        for widget in file.pages.flatMap(\.widgets) where !seen.insert(widget.id).inserted {
+            return .failure(.duplicateID(widget.id))
+        }
+
+        let grid = GridSize(columns: file.grid.columns, rows: file.grid.rows)
+        let pages = file.pages.map { page in
+            ValidatedPage(name: page.name, widgets: place(page.widgets, in: grid, sizeRule: sizeRule))
+        }
+        return .success(ValidatedLayout(grid: grid, pages: pages))
+    }
+
+    private static func place(_ specs: [WidgetSpec], in grid: GridSize, sizeRule: (String) -> SizeRule?) -> [PlacedWidget] {
+        // Only widgets inside the grid can be overlapped, so frames here have no overflow risk.
+        var inBounds: [WidgetSpec] = []
+        return specs.map { spec in
+            let fits = isInside(spec.frame, grid)
+            defer { if fits { inBounds.append(spec) } }
+            guard let rule = sizeRule(spec.type) else {
+                return PlacedWidget(spec: spec, problem: .unknownType(spec.type))
+            }
+            guard fits else { return PlacedWidget(spec: spec, problem: .outOfBounds) }
+            guard rule.allows(spec.frame.size) else {
+                return PlacedWidget(spec: spec, problem: .unsupportedSize)
+            }
+            if let other = inBounds.first(where: { intersects($0.frame, spec.frame) }) {
+                return PlacedWidget(spec: spec, problem: .overlaps(other.id))
+            }
+            return PlacedWidget(spec: spec, problem: nil)
+        }
+    }
+
+    private static func isInside(_ f: GridFrame, _ grid: GridSize) -> Bool {
+        guard f.w >= 1, f.h >= 1, f.x >= 0, f.y >= 0 else { return false }
+        let (right, rightOverflow) = f.x.addingReportingOverflow(f.w)
+        let (bottom, bottomOverflow) = f.y.addingReportingOverflow(f.h)
+        return !rightOverflow && !bottomOverflow && right <= grid.columns && bottom <= grid.rows
+    }
+
+    private static func intersects(_ a: GridFrame, _ b: GridFrame) -> Bool {
+        a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+    }
+
+    private static func describe(_ error: any Error) -> String {
+        (error as? DecodingError)?.summary ?? "The JSON is not valid."
+    }
+}
+
+extension DecodingError {
+    /// The coding path and the debug description, as `path: description`.
+    public var summary: String {
+        let context: Context
+        switch self {
+        case .typeMismatch(_, let c), .valueNotFound(_, let c), .keyNotFound(_, let c), .dataCorrupted(let c):
+            context = c
+        @unknown default:
+            return "The JSON has the wrong shape."
+        }
+        let path = context.codingPath.map(\.stringValue).joined(separator: ".")
+        return path.isEmpty ? context.debugDescription : "\(path): \(context.debugDescription)"
+    }
+}
