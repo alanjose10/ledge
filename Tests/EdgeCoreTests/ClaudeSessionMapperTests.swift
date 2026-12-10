@@ -73,6 +73,45 @@ private func keys(of event: ClaudeHookEvent) throws -> Set<String> {
         #expect(deepEvent == ClaudeHookEvent(sessionID: "a", eventName: "PreToolUse", toolName: "Bash"))
     }
 
+    // Checks that an event has the eight fields only: a payload with agent_id gives no such key.
+    @Test func eventHasEightFields() throws {
+        let full = #"{"session_id":"a","hook_event_name":"Notification","cwd":"/p","session_title":"T","tool_name":"Bash","#
+            + #""notification_type":"idle_prompt","message":"m","source":"startup","agent_id":"agent-1","agent_type":"x"}"#
+        let event = try #require(ClaudeHookEvent.extract(from: payload(full)))
+        #expect(try keys(of: event) == [
+            "session_id", "hook_event_name", "cwd", "session_title", "tool_name", "notification_type", "message", "source",
+        ])
+    }
+
+    // Checks that an empty session_id or hook_event_name, also one that the cut makes empty, fails the decode.
+    @Test func emptyRequiredFieldsFail() throws {
+        // One character of more than 800 UTF-8 bytes: the cut to 200 characters and 800 bytes gives "".
+        let heavy = "e" + String(repeating: "\u{301}", count: 500)
+        #expect(BoundedText.cut(heavy, max: 200).isEmpty)
+        for (id, name) in [("", "Stop"), ("a", ""), (heavy, "Stop"), ("a", heavy)] {
+            let text = #"{"session_id":""# + id + #"","hook_event_name":""# + name + #""}"#
+            #expect(ClaudeHookEvent.extract(from: payload(text)) == nil)
+            #expect((try? JSONDecoder().decode(ClaudeHookEvent.self, from: payload(text))) == nil)
+        }
+        // The socket path decodes the same type, so it refuses an empty field too.
+        let line = Data(#"{"op":"claude-hook","event":{"session_id":"","hook_event_name":"Stop"},"at":1}"#.utf8)
+        guard case .failure(let error) = WireCodec.decodeRequest(line) else {
+            Issue.record("an empty session_id decoded")
+            return
+        }
+        #expect(error.code == .badRequest)
+    }
+
+    // Checks that a session row never activates the dashboard itself, and that other apps stay allowed.
+    @Test func mayActivateRefusesOwnApp() {
+        let own = "io.github.alanjose10.EdgeDashboard"
+        #expect(!ClaudeSession.mayActivate(terminal: own, ownBundleID: own))
+        // Bundle identifiers compare with no regard to case.
+        #expect(!ClaudeSession.mayActivate(terminal: own.uppercased(), ownBundleID: own))
+        #expect(ClaudeSession.mayActivate(terminal: "com.apple.Terminal", ownBundleID: own))
+        #expect(ClaudeSession.mayActivate(terminal: "com.apple.Terminal", ownBundleID: nil))
+    }
+
     // Checks the topic name rules: lower case, other characters become "-", 1 to 100 characters.
     @Test func topicNames() {
         #expect(ClaudeSessionMapper.topic(forSessionID: "3F9A-b1")?.name == "claude.session.3f9a-b1")
@@ -238,8 +277,8 @@ private func keys(of event: ClaudeHookEvent) throws -> Set<String> {
             let event = try #require(ClaudeHookEvent.extract(from: Data(contentsOf: url)), "\(name)")
             #expect(event.eventName == name)
             #expect(event.cwd == "/Users/example/code/proj", "\(name)")
-            // The PostToolUseFailure payload comes from a subagent; it follows the same table.
-            #expect((event.agentID != nil) == (name == "PostToolUseFailure"), "\(name)")
+            // The PostToolUseFailure payload comes from a subagent; its agent_id is dropped, and it follows the same table.
+            #expect(try !keys(of: event).contains("agent_id"), "\(name)")
             #expect((event.source == "startup") == (name == "SessionStart"), "\(name)")
             var working = stored(.working)
             working.sessionId = event.sessionID

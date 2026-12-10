@@ -291,7 +291,8 @@ public enum ClaudeHookCLI {
     public static func settingsBlock(executablePath: String) -> String {
         let entry: JSONValue = .object([
             "type": .string("command"),
-            "command": .string(shellQuoted(executablePath) + " claude-hook"),
+            // With no binary (during `make app`) the shell would print an error and exit with 127.
+            "command": .string(shellQuoted(executablePath) + " claude-hook 2>/dev/null || true"),
             // Claude Code does not wait for an async hook.
             "async": .bool(true),
             "timeout": .number(5),

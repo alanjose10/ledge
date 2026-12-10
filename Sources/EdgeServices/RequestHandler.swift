@@ -28,7 +28,7 @@ public struct EdgeRequestHandler: RequestHandling {
         case .ping:
             return .version(EdgeProtocol.version)
         case .publish(let name, let value, let ttl):
-            switch writableTopic(name) {
+            switch writableTopic(name, deleting: false) {
             case .failure(let error): return .failure(error)
             case .success(let topic):
                 do {
@@ -42,7 +42,7 @@ public struct EdgeRequestHandler: RequestHandling {
                 }
             }
         case .delete(let name):
-            switch writableTopic(name) {
+            switch writableTopic(name, deleting: true) {
             case .failure(let error): return .failure(error)
             case .success(let topic):
                 return await store.delete(topic) ? .ok : Self.failure(.notFound, "topic not found")
@@ -79,14 +79,17 @@ public struct EdgeRequestHandler: RequestHandling {
         return .success(await store.subscribe(pattern))
     }
 
-    private func writableTopic(_ name: String) -> Result<Topic, ProtocolError> {
+    private func writableTopic(_ name: String, deleting: Bool) -> Result<Topic, ProtocolError> {
         guard let topic = Topic(name) else {
             return .failure(ProtocolError(code: .invalidTopic, message: "invalid topic"))
         }
         if name == "core" || name.hasPrefix("core.") {
             return .failure(ProtocolError(code: .reservedTopic, message: "core topics are read-only"))
         }
-        // Only `claude-hook` writes these topics, so a forged row cannot hide or outlive a real session.
+        // Only `claude-hook` writes these topics, so a forged row cannot hide a real session. A delete of a session
+        // row is allowed: a crash of Claude Code sends no SessionEnd, and the person must be able to remove the row.
+        // `Topic` refuses an empty segment, so the prefix means at least one more segment.
+        if deleting, name.hasPrefix("claude.session.") { return .success(topic) }
         if name == "claude" || name.hasPrefix("claude.") {
             return .failure(ProtocolError(code: .reservedTopic, message: "claude topics are read-only"))
         }

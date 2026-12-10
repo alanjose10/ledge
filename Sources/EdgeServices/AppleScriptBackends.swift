@@ -41,6 +41,9 @@ extension AutomationPermission {
 public struct SystemScriptRunner: ScriptRunning {
     // One queue for all runners: NSAppleScript is not documented as safe to use from two threads at once.
     private static let queue = DispatchQueue(label: "io.github.alanjose10.EdgeDashboard.applescript")
+    /// One compiled script for each source, so the poll does not compile its script each 5 s. Only `queue` reads
+    /// or writes it, which is why the unchecked access is safe. The sources are fixed texts, so it stays small.
+    nonisolated(unsafe) private static var compiled: [String: NSAppleScript] = [:]
 
     private struct Outcome: Sendable {
         var text: String?
@@ -72,8 +75,20 @@ public struct SystemScriptRunner: ScriptRunning {
     }
 
     private static func execute(_ source: String) -> Outcome {
-        guard let script = NSAppleScript(source: source) else { return Outcome() }
+        dispatchPrecondition(condition: .onQueue(queue))
         var error: NSDictionary?
+        let script: NSAppleScript
+        if let cached = compiled[source] {
+            script = cached
+        } else {
+            guard let fresh = NSAppleScript(source: source) else { return Outcome() }
+            // A script that does not compile is not kept, so the next run tries again and reports the error.
+            guard fresh.compileAndReturnError(&error) else {
+                return Outcome(errorNumber: (error?[NSAppleScript.errorNumber] as? NSNumber)?.intValue ?? noResult)
+            }
+            compiled[source] = fresh
+            script = fresh
+        }
         let descriptor = script.executeAndReturnError(&error)
         // On a failure the descriptor is nil, though Swift sees it as non-optional, so read the error first.
         if let error {
@@ -141,8 +156,9 @@ public struct ChromeBackend: NowPlayingBackend, MediaControlling {
     public func query() async -> BackendResult {
         guard await apps.isRunning(bundleID: Self.bundleID) else { return .notRunning }
         switch await automation.permission(bundleID: Self.bundleID) {
+        case .denied: return .permissionDenied
         // A script now would show the prompt, and a poll must never do that.
-        case .denied, .notDetermined: return .permissionDenied
+        case .notDetermined: return .permissionNotDetermined
         case .notRunning: return .notRunning
         // A status that the check cannot read could hide an open prompt, so the poll runs no script.
         case .unknown: return .failed
@@ -248,25 +264,36 @@ enum ChromeTab {
         return NowPlayingInfo(source: .chrome, title: title)
     }
 
-    /// The track or video name in a tab title, cut to `NowPlayingInfo.maxText`. For YouTube Music, a title with
-    /// no name gives "YouTube Music". nil for an unknown host or an empty YouTube video name.
+    /// The track or video name in a tab title, cut to `NowPlayingInfo.maxText`. White space around the name does
+    /// not count, so a title of only white space is empty. For YouTube Music, a title with no name gives
+    /// "YouTube Music". nil for an unknown host or an empty YouTube video name.
     static func title(from tabTitle: String, host: String) -> String? {
-        var name: Substring
+        // Only the trailing space goes before the rules: the suffixes start with a space, as in " - YouTube Music".
+        var name = Substring(tabTitle)
+        while name.last?.isWhitespace == true { name = name.dropLast() }
         switch host {
         case musicHost:
-            name = Substring(tabTitle)
             if name.hasSuffix(" - YouTube Music") { name = name.dropLast(" - YouTube Music".count) }
+            name = trimmed(name)
             // YouTube Music keeps its own name as the tab title also while a song plays, so that name is an info.
             if name.isEmpty { name = "YouTube Music" }
         case videoHost:
-            name = Substring(tabTitle)
             if name.hasSuffix(" - YouTube") { name = name.dropLast(" - YouTube".count) }
-            name = withoutCount(name)
+            // Not the trailing space yet: "(12) " is a count with an empty name.
+            while name.first?.isWhitespace == true { name = name.dropFirst() }
+            name = trimmed(withoutCount(name))
         default:
             return nil
         }
         guard !name.isEmpty else { return nil }
         return BoundedText.cut(String(name), max: NowPlayingInfo.maxText)
+    }
+
+    private static func trimmed(_ text: Substring) -> Substring {
+        var text = text
+        while text.first?.isWhitespace == true { text = text.dropFirst() }
+        while text.last?.isWhitespace == true { text = text.dropLast() }
+        return text
     }
 
     /// Removes a leading notification count such as `(12) `.

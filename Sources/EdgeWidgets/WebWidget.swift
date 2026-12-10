@@ -385,8 +385,10 @@ private struct WebPageView: NSViewRepresentable {
         }
     }
 
+    // No check of `isLoading`: a page with a request that never ends would keep the tile off the site for ever.
+    // `HomeWatch` counts each return as activity, so a slow home load still gets the full idle time.
     private func returnHomeIfIdle() {
-        guard let webView, !webView.isLoading else { return }
+        guard let webView else { return }
         if homeWatch.tick(now: Self.uptime, current: webView.url, config: config.url, landed: landed) {
             loadConfigURL()
         }

@@ -8,6 +8,8 @@ public enum BackendResult: Sendable, Equatable {
     case nothingPlays
     case info(NowPlayingInfo)
     case permissionDenied
+    /// The user did not answer the Automation prompt yet. The backend ran no script.
+    case permissionNotDetermined
     case failed
 }
 
@@ -64,10 +66,11 @@ public actor NowPlayingService: MediaControlling {
     private let now: @Sendable () -> Date
 
     private var table: [MusicSource: NowPlayingInfo] = [:]
+    /// The sources whose last query was denied or not decided: a toggle asks for the permission first.
     private var denied: Set<MusicSource> = []
     /// The time of the last query of each source, only while that query gave an info.
     private var infoAt: [MusicSource: Date] = [:]
-    /// The time of the last query of each source, only while that query was denied.
+    /// The time of the last query of each source, only while that query was denied or not decided.
     private var deniedAt: [MusicSource: Date] = [:]
     /// Set by `stop`, cleared by `start`. A refresh that ends after a stop writes nothing.
     private var stopped = false
@@ -177,9 +180,11 @@ public actor NowPlayingService: MediaControlling {
                     nextDenied.insert(source)
                     nextDeniedAt[source] = at
                 }
-            case .permissionDenied:
+            case .permissionDenied, .permissionNotDetermined:
+                // Both states block the key, and a toggle in either first asks for the permission.
                 nextDenied.insert(source)
-                next[source] = NowPlayingInfo(source: source, permission: "denied")
+                let permission = result == .permissionDenied ? "denied" : "ask"
+                next[source] = NowPlayingInfo(source: source, permission: permission)
                 nextDeniedAt[source] = time
             case .info(var info):
                 info.source = source
@@ -220,8 +225,8 @@ public actor NowPlayingService: MediaControlling {
     ///
     /// The command goes out only while the last query of the source gave an info that is at most `freshness`
     /// old; else it throws "nothing plays". The reason: a media key goes to the app that owns Now Playing, and
-    /// with no owner macOS starts Music. When the last query of the source was denied, a toggle first asks for
-    /// the permission and refreshes, so the first tap on play/pause shows the prompt.
+    /// with no owner macOS starts Music. When the last query of the source was denied or not decided, a toggle
+    /// first asks for the permission and refreshes, so the first tap on play/pause shows the prompt.
     public func send(_ command: MediaCommand) async throws {
         guard !sending else { throw Busy() }
         sending = true

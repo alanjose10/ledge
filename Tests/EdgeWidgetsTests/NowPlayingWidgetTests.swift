@@ -44,14 +44,29 @@ private final class RecordingActions: ActionDispatching {
     @Test func permissionContent() {
         let denied = NowPlayingInfo(source: .chrome, permission: "denied")
         #expect(NowPlayingWidget.content(from: value(denied)) == .permissionNeeded(denied: true))
-        let undecided = NowPlayingInfo(source: .chrome, permission: "undecided")
-        let content = NowPlayingWidget.content(from: value(undecided))
+        let ask = NowPlayingInfo(source: .chrome, permission: "ask")
+        let content = NowPlayingWidget.content(from: value(ask))
         #expect(content == .permissionNeeded(denied: false))
         #expect(NowPlayingWidget.isEnabled(.toggle, in: content))
         #expect(!NowPlayingWidget.isEnabled(.next, in: content))
         #expect(!NowPlayingWidget.isEnabled(.previous, in: content))
+        for state in [denied, ask] {
+            let content = NowPlayingWidget.content(from: value(state))
+            #expect(NowPlayingWidget.isEnabled(.toggle, in: content))
+            #expect(!NowPlayingWidget.isEnabled(.next, in: content))
+        }
         #expect(NowPlayingWidget.deniedText == "System Settings, Privacy & Security, Automation")
         #expect(NowPlayingWidget.permissionText == "Allow Edge Dashboard to control Google Chrome")
+        #expect(NowPlayingWidget.askText == "Tap play/pause to allow Edge Dashboard to control Google Chrome")
+    }
+
+    // Checks the text of each permission state: "ask" sends the person to the toggle, "denied" to System Settings.
+    @Test func permissionLines() {
+        #expect(NowPlayingWidget.permissionLines(denied: false) == [NowPlayingWidget.askText])
+        #expect(NowPlayingWidget.permissionLines(denied: true) == [NowPlayingWidget.permissionText, NowPlayingWidget.deniedText])
+        // A permission value that the widget does not know counts as no answer yet.
+        let other = NowPlayingInfo(source: .chrome, permission: "other")
+        #expect(NowPlayingWidget.content(from: value(other)) == .permissionNeeded(denied: false))
     }
 
     // The play/pause icon follows the play state.

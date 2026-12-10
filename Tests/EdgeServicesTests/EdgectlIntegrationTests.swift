@@ -237,7 +237,7 @@ private final class Fixture {
         let claude = try fixture.run(["publish", "claude.session.x", "1"])
         #expect(claude.status == 1)
         #expect(claude.stderr.contains("reserved_topic"))
-        let claudeDelete = try fixture.run(["state", "delete", "claude.session.x"])
+        let claudeDelete = try fixture.run(["state", "delete", "claude.other"])
         #expect(claudeDelete.status == 1)
         #expect(claudeDelete.stderr.contains("reserved_topic"))
 
@@ -352,6 +352,30 @@ private final class Fixture {
         #expect(session.terminal == "com.example.term")
     }
 
+    // Checks that edgectl removes a session row that stays, for example after a crash of Claude Code.
+    @Test func stateDeleteRemovesSessionRow() async throws {
+        let fixture = try Fixture()
+        defer { fixture.stop() }
+
+        // A hook makes the row.
+        let payload = #"{"session_id":"Hook-2","hook_event_name":"UserPromptSubmit"}"#
+        #expect(try fixture.run(["claude-hook"], stdin: payload).status == 0)
+        #expect(await fixture.store.get(Topic("claude.session.hook-2")!) != nil)
+
+        // state delete removes it, and a second delete gives not_found.
+        let delete = try fixture.run(["state", "delete", "claude.session.hook-2"])
+        #expect(delete.status == 0)
+        #expect(await fixture.store.get(Topic("claude.session.hook-2")!) == nil)
+        let again = try fixture.run(["state", "delete", "claude.session.hook-2"])
+        #expect(again.status == 1)
+        #expect(again.stderr.contains("not_found"))
+
+        // A publish to a row stays refused.
+        let publish = try fixture.run(["publish", "claude.session.hook-2", "1"])
+        #expect(publish.status == 1)
+        #expect(publish.stderr.contains("reserved_topic"))
+    }
+
     // Checks a hook with no server (Review Focus 4).
     @Test func claudeHookWithNoServerIsSilent() throws {
         let folder = try makeTemporaryDirectory()
@@ -429,7 +453,8 @@ private final class Fixture {
         }
         #expect(hooks.count == ClaudeHookCLI.events.count)
         let binary = Bundle(for: Token.self).bundleURL.deletingLastPathComponent().appendingPathComponent("edgectl")
-        let command = ClaudeHookCLI.shellQuoted(binary.standardized.path(percentEncoded: false)) + " claude-hook"
+        let command = ClaudeHookCLI.shellQuoted(binary.standardized.path(percentEncoded: false))
+            + " claude-hook 2>/dev/null || true"
         guard case .array(let groups)? = hooks["Stop"], case .array(let entries)? = groups.first?["hooks"] else {
             Issue.record("the Stop key has no hook entry")
             return

@@ -159,10 +159,10 @@ private func cause(_ body: () async throws -> Void) async -> String? {
         #expect(keys.keys.isEmpty)
     }
 
-    // Checks that a poll never shows the Automation prompt: no answer yet means no script.
+    // Checks that a poll never shows the Automation prompt: no answer yet gives permissionNotDetermined and no script.
     @Test func pollNeverTriggersThePrompt() async {
         let scripts = FakeScripts()
-        #expect(await chrome(scripts, automation: FakeAutomation(.notDetermined)).query() == .permissionDenied)
+        #expect(await chrome(scripts, automation: FakeAutomation(.notDetermined)).query() == .permissionNotDetermined)
         #expect(scripts.sources.isEmpty)
     }
 
@@ -217,6 +217,13 @@ private func cause(_ body: () async throws -> Void) async -> String? {
         #expect(ChromeTab.title(from: long, host: "www.youtube.com")?.count == 300)
         // Only a final suffix goes.
         #expect(ChromeTab.title(from: "A - YouTube Music B", host: "music.youtube.com") == "A - YouTube Music B")
+        // A title of only white space counts as empty, and white space around a title goes.
+        #expect(ChromeTab.title(from: " \t\n ", host: "music.youtube.com") == "YouTube Music")
+        #expect(ChromeTab.title(from: "   ", host: "www.youtube.com") == nil)
+        #expect(ChromeTab.title(from: "  Song - YouTube Music  ", host: "music.youtube.com") == "Song")
+        #expect(ChromeTab.title(from: " Clip - YouTube\n", host: "www.youtube.com") == "Clip")
+        #expect(ChromeTab.title(from: "  (12) Clip - YouTube", host: "www.youtube.com") == "Clip")
+        #expect(ChromeTab.title(from: "(12)    - YouTube ", host: "www.youtube.com") == nil)
     }
 
     // Checks that the parse is total: bad outputs give nil, and a long title gives a bounded value.
@@ -280,6 +287,9 @@ private func cause(_ body: () async throws -> Void) async -> String? {
         let service = NowPlayingService(store: store, backends: [backend], interval: .seconds(3600))
         try await startAndWaitForTopic(service, store)
         #expect(scripts.sources.isEmpty)
+        // Before the first prompt, the topic asks for a tap, not for a visit to System Settings.
+        let first = try #require(await store.get(NowPlayingService.topic)).value.decode(NowPlayingInfo.self)
+        #expect(first.permission == "ask")
         // Next and previous never ask, and post nothing while the query is denied.
         #expect(await cause { try await service.send(.next) } == "nothing plays")
         #expect(scripts.sources.isEmpty)
@@ -316,9 +326,10 @@ private func cause(_ body: () async throws -> Void) async -> String? {
             NowPlayingService(store: StateStore(), backends: [backend], now: { clock.now })
         }
 
-        // Denied, nothing plays, and not running: no key for any command.
+        // Denied, not decided, nothing plays, and not running: no key for any command.
         let states = [
             chrome(FakeScripts(tab), automation: FakeAutomation(.denied), keys: keys),
+            chrome(FakeScripts(tab), automation: FakeAutomation(.notDetermined), keys: keys),
             chrome(FakeScripts(.text("")), keys: keys),
             chrome(FakeScripts(tab), running: false, keys: keys),
             chrome(FakeScripts(.failed(code: -1)), keys: keys),

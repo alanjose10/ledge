@@ -26,7 +26,7 @@ public enum NowPlayingWidget: BuiltInWidget {
 
     enum Content: Equatable {
         case empty
-        /// `denied` is true when the system refused the permission, false when the user did not answer yet.
+        /// `denied` is true for the permission value "denied", false for "ask" (no answer yet) and any other value.
         case permissionNeeded(denied: Bool)
         case track(Track)
 
@@ -40,6 +40,13 @@ public enum NowPlayingWidget: BuiltInWidget {
     static let emptyText = "Nothing plays in Chrome"
     static let permissionText = "Allow Edge Dashboard to control Google Chrome"
     static let deniedText = "System Settings, Privacy & Security, Automation"
+    // Before the first prompt the app is not in the Automation list yet, so only a tap on play/pause can help.
+    static let askText = "Tap play/pause to allow Edge Dashboard to control Google Chrome"
+
+    /// The lines of the permission state: the first is the title, the second (only when denied) the settings path.
+    static func permissionLines(denied: Bool) -> [String] {
+        denied ? [permissionText, deniedText] : [askText]
+    }
 
     /// A value that is absent, does not decode, or has no title gives `.empty`.
     static func content(from value: JSONValue?) -> Content {
@@ -186,14 +193,15 @@ private struct NowPlayingTile: View {
                 .minimumScaleFactor(0.7)
                 .truncationMode(.tail)
         case .permissionNeeded(let denied):
-            Text(verbatim: NowPlayingWidget.permissionText)
+            let lines = NowPlayingWidget.permissionLines(denied: denied)
+            Text(verbatim: lines[0])
                 .font(.system(size: titleSize, weight: .semibold))
                 .foregroundStyle(.white)
                 .lineLimit(3)
                 .minimumScaleFactor(0.7)
                 .truncationMode(.tail)
-            if denied {
-                Text(verbatim: NowPlayingWidget.deniedText)
+            if lines.count > 1 {
+                Text(verbatim: lines[1])
                     .font(.system(size: titleSize * 0.7))
                     .foregroundStyle(.white.opacity(0.6))
                     .lineLimit(2)

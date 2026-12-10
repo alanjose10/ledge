@@ -46,13 +46,15 @@ private func action(_ text: String) throws -> JSONValue {
         #expect(failureCode(await handler.handle(.get(topic: "core.x"))) == .notFound)
     }
 
-    // Checks that the socket cannot publish to or delete a claude topic, and can still read one.
+    // Checks that the socket cannot publish to a claude topic or delete one outside the session rows, and can read one.
     @Test func claudeTopicsAreReadOnly() async {
         let store = StateStore()
         let handler = makeHandler(store: store)
         let readOnly = ProtocolError(code: .reservedTopic, message: "claude topics are read-only")
-        for name in ["claude", "claude.session.s1", "claude.other"] {
+        for name in ["claude", "claude.session", "claude.session.s1", "claude.other", "claude.sessions.x"] {
             #expect(await handler.handle(.publish(topic: name, value: .null, ttl: nil)) == .failure(readOnly), "\(name)")
+        }
+        for name in ["claude", "claude.session", "claude.other", "claude.sessions.x"] {
             #expect(await handler.handle(.delete(topic: name)) == .failure(readOnly), "\(name)")
         }
         // A topic whose first segment only starts with claude is not reserved.
@@ -75,8 +77,23 @@ private func action(_ text: String) throws -> JSONValue {
             Issue.record("a subscription to claude topics gave an error")
             return
         }
-        // The refused delete left the row.
-        #expect(await store.get(Topic("claude.session.s1")!) != nil)
+        // The refused publish left the row as claude-hook wrote it.
+        #expect(await store.get(Topic("claude.session.s1")!)?.value != .null)
+    }
+
+    // Checks that the socket can delete a session row, for a row that stays after a crash of Claude Code.
+    @Test func sessionRowCanBeDeleted() async {
+        let store = StateStore()
+        let handler = makeHandler(store: store)
+        let event = ClaudeHookEvent(sessionID: "S1", eventName: "UserPromptSubmit")
+        #expect(await handler.handle(.claudeHook(event: event, at: Date(), terminal: nil)) == .ok)
+        #expect(await handler.handle(.delete(topic: "claude.session.s1")) == .ok)
+        #expect(await store.get(Topic("claude.session.s1")!) == nil)
+        // A row that does not exist gives not_found, and a deeper name under claude.session. is a row name too.
+        #expect(failureCode(await handler.handle(.delete(topic: "claude.session.s1"))) == .notFound)
+        #expect(failureCode(await handler.handle(.delete(topic: "claude.session.a.b"))) == .notFound)
+        // The core namespace stays read-only.
+        #expect(failureCode(await handler.handle(.delete(topic: "core.now-playing"))) == .reservedTopic)
     }
 
     // Checks that store limits map to protocol errors.

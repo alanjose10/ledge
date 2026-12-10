@@ -181,6 +181,47 @@ private func cause(_ body: () async throws -> Void) async -> String? {
         #expect(info.title == nil)
     }
 
+    // Checks that a permission with no answer yet shows as "ask", and that a real denial replaces it with "denied".
+    @Test func permissionNotDeterminedIsShownAsAsk() async throws {
+        let store = StateStore()
+        let backend = FakeBackend(.permissionNotDetermined)
+        let service = NowPlayingService(store: store, backends: [backend])
+        await service.refresh()
+        let info = try #require(try await current(store))
+        #expect(info.source == .chrome)
+        #expect(info.permission == "ask")
+        #expect(info.playing == nil)
+        #expect(info.title == nil)
+        backend.result = .permissionDenied
+        await service.refresh()
+        #expect(try await current(store)?.permission == "denied")
+        backend.result = .permissionNotDetermined
+        await service.refresh()
+        #expect(try await current(store)?.permission == "ask")
+    }
+
+    // Checks that a toggle with no answer yet asks for the permission first, and that no command goes out (F4).
+    @Test func toggleBeforeAnswerRequestsPermission() async throws {
+        let backend = FakeBackend(.permissionNotDetermined)
+        let store = StateStore()
+        let service = NowPlayingService(store: store, backends: [backend], interval: .seconds(3600))
+        try await startAndWaitForTopic(service, store)
+        // Next and previous do not ask, and nothing goes out.
+        #expect(await cause { try await service.send(.next) } == "nothing plays")
+        #expect(await cause { try await service.send(.previous) } == "nothing plays")
+        #expect(backend.requests == 0)
+        // The user does not answer: no command goes out.
+        #expect(await cause { try await service.send(.toggle) } == "nothing plays")
+        #expect(backend.requests == 1)
+        #expect(backend.commands.isEmpty)
+        // The user allows it: the refresh after the request shows the tab, and the command goes out.
+        backend.resultAfterRequest = track("Song")
+        try await service.send(.toggle)
+        #expect(backend.requests == 2)
+        #expect(backend.commands == [.toggle])
+        await service.stop()
+    }
+
     // Checks that the same info with a position that advanced by the real time is not published again.
     @Test func unchangedInfoIsNotPublishedAgain() async throws {
         let store = StateStore()

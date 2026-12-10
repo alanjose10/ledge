@@ -9,13 +9,11 @@ public struct ClaudeHookEvent: Sendable, Equatable, Codable {
     public var notificationType: String?
     public var message: String?
     public var sessionTitle: String?
-    public var agentID: String?
     public var source: String?
 
     public init(
         sessionID: String, cwd: String? = nil, eventName: String, toolName: String? = nil,
-        notificationType: String? = nil, message: String? = nil, sessionTitle: String? = nil, agentID: String? = nil,
-        source: String? = nil
+        notificationType: String? = nil, message: String? = nil, sessionTitle: String? = nil, source: String? = nil
     ) {
         self.sessionID = sessionID
         self.cwd = cwd
@@ -24,13 +22,12 @@ public struct ClaudeHookEvent: Sendable, Equatable, Codable {
         self.notificationType = notificationType
         self.message = message
         self.sessionTitle = sessionTitle
-        self.agentID = agentID
         self.source = source
     }
 
     private enum CodingKeys: String, CodingKey {
         case sessionID = "session_id", cwd, eventName = "hook_event_name", toolName = "tool_name"
-        case notificationType = "notification_type", message, sessionTitle = "session_title", agentID = "agent_id", source
+        case notificationType = "notification_type", message, sessionTitle = "session_title", source
     }
 
     // The cuts apply to every decode, so an event that arrives on the socket has the same bounds as one from a payload.
@@ -39,19 +36,26 @@ public struct ClaudeHookEvent: Sendable, Equatable, Codable {
         func optional(_ key: CodingKeys, _ limit: Int) -> String? {
             (try? container.decodeIfPresent(String.self, forKey: key)).map { BoundedText.cut($0, max: limit) }
         }
-        sessionID = BoundedText.cut(try container.decode(String.self, forKey: .sessionID), max: 200)
-        eventName = BoundedText.cut(try container.decode(String.self, forKey: .eventName), max: 200)
+        func required(_ key: CodingKeys) throws -> String {
+            // One character of many combining scalars can pass the byte bound, so the cut can give "".
+            let text = BoundedText.cut(try container.decode(String.self, forKey: key), max: 200)
+            guard !text.isEmpty else {
+                throw DecodingError.dataCorruptedError(forKey: key, in: container, debugDescription: "empty")
+            }
+            return text
+        }
+        sessionID = try required(.sessionID)
+        eventName = try required(.eventName)
         cwd = optional(.cwd, 1024)
         toolName = optional(.toolName, 300)
         notificationType = optional(.notificationType, 300)
         message = optional(.message, 300)
         sessionTitle = optional(.sessionTitle, 300)
-        agentID = optional(.agentID, 300)
         source = optional(.source, 300)
     }
 
-    /// Decodes only the nine fields above, straight from the bytes of a full hook payload. nil if the bytes are
-    /// not a JSON object, or `session_id` or `hook_event_name` is absent or not a string.
+    /// Decodes only the eight fields above, straight from the bytes of a full hook payload. nil if the bytes are
+    /// not a JSON object, or `session_id` or `hook_event_name` is absent, not a string, or empty after the cut.
     ///
     /// No `JSONValue` is made: the keyed decode skips the other fields with no recursion in our code, so a deep
     /// `tool_input` cannot overflow the stack.
@@ -92,6 +96,14 @@ public struct ClaudeSession: Sendable, Equatable, Codable {
         self.message = message
         self.pendingTool = pendingTool
         self.terminal = terminal
+    }
+
+    /// False for the bundle identifier of the dashboard itself: a forged row, or a session that a `shell` button
+    /// started, could else make a tap bring the dashboard to the front. `ownBundleID` is nil when the app has none.
+    public static func mayActivate(terminal: String, ownBundleID: String?) -> Bool {
+        // No regard to case, so that the system lookup cannot match a case form that this rule lets through.
+        guard let ownBundleID else { return true }
+        return terminal.caseInsensitiveCompare(ownBundleID) != .orderedSame
     }
 
     /// A terminal is a bundle identifier: 1 to 255 characters of `A-Za-z0-9.-`. These are ASCII, so the

@@ -199,7 +199,8 @@ private func entry(_ name: String, _ value: JSONValue) -> StateEntry {
         #expect(Array(root.keys) == ["hooks"])
         #expect(hooks.count == 13)
         #expect(Set(hooks.keys) == Set(ClaudeHookCLI.events))
-        let command = #"'/opt/edge ctl/it'\''s/edgectl' claude-hook"#
+        // A hook whose binary is absent (during `make app`) must still exit with 0 and print nothing.
+        let command = #"'/opt/edge ctl/it'\''s/edgectl' claude-hook 2>/dev/null || true"#
         let group: JSONValue = .array([.object(["hooks": .array([.object([
             "type": .string("command"), "command": .string(command), "async": .bool(true), "timeout": .number(5),
         ])])])])

@@ -25,7 +25,8 @@ public struct NowPlayingInfo: Sendable, Equatable, Codable {
     /// Seconds from the start of the track, at `positionAt`.
     public var position: Double?
     public var positionAt: Date?
-    /// "denied" when the app does not let the dashboard read it, else absent.
+    /// "denied" when the app does not let the dashboard read it, "ask" when the user did not answer the prompt yet,
+    /// else absent.
     public var permission: String?
 
     public init(

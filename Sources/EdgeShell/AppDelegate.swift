@@ -15,6 +15,8 @@ import EdgeWidgets
     private var socketServer: SocketServer?
     /// Nil when the poll did not start: in a second instance and with no usable config folder.
     private var nowPlaying: NowPlayingService?
+    /// The task that starts the poll. The quit path waits for it, so that `stop` cannot run before `start`.
+    private var nowPlayingStart: Task<Void, Never>?
     private var instanceLock: InstanceLock?
     private var signalSources: [any DispatchSourceSignal] = []
 
@@ -93,7 +95,7 @@ import EdgeWidgets
         // After the socket. A second instance returned above; the mode with no config folder starts no poll.
         if folderReady {
             self.nowPlaying = nowPlaying
-            Task { await nowPlaying.start() }
+            nowPlayingStart = Task { await nowPlaying.start() }
         }
 
         if let stateService { Task { await stateService.start() } }
@@ -154,8 +156,12 @@ import EdgeWidgets
         socketServer?.stop()
         socketServer = nil
         let nowPlaying = self.nowPlaying
+        let startTask = nowPlayingStart
         self.nowPlaying = nil
+        nowPlayingStart = nil
         Task {
+            // A stop before the start would find no poll task, and the start would then begin a poll after the quit.
+            await startTask?.value
             // Before the state service stops, so that the save includes the deleted now-playing topic.
             await nowPlaying?.stop()
             await stateService.stop()

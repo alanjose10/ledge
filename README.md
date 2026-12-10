@@ -148,7 +148,7 @@ The app keeps a store of topics. Each topic has a JSON value. Widgets show the v
 - The store holds at most 1000 topics.
 - A value with a TTL (`--ttl <seconds>`) expires after that time. A new publish replaces the value and the TTL.
 - A TTL is at most 315,360,000 s (10 years). If `state.json` has an expiry that is later, the app changes it to 10 years from the start.
-- The `core.` and `claude.` namespaces are reserved for the app. `edgectl` cannot write or delete a topic in them. It gets the error `reserved_topic`. Only `edgectl claude-hook` changes a `claude.` topic.
+- The `core.` and `claude.` namespaces are reserved for the app. `edgectl` cannot write or delete a topic in them. It gets the error `reserved_topic`. Only `edgectl claude-hook` writes a `claude.` topic. The one exception: `edgectl state delete` can remove a session row, `claude.session.<id>`.
 - The app saves the store in `state.json` in the config folder. The file has mode `0600`. The app writes it at most 1 s after a change, and when it quits.
 - At start, the app loads `state.json` and drops the expired values. If the file is not valid, the app renames it to `state.json.bad` and starts with an empty store. A file with more than 34 levels (the list, the entry and 32 levels of value) is not valid.
 
@@ -240,7 +240,8 @@ and the time since the state changed.
 The rows go in this order: `needs-you`, `working`, `done`, `idle`. In each state, the oldest row is first.
 In `needs-you`, the row shows the message of Claude Code, if one exists.
 Tap a row to bring the terminal app of the session to the front. The app only brings forward a terminal app
-that is open. It never opens an app. macOS can refuse the activation.
+that is open. It never opens an app, and it never brings the dashboard itself to the front.
+macOS can refuse the activation.
 
 ```json
 { "id": "sessions", "type": "claude.sessions", "frame": [0, 0, 4, 4] }
@@ -258,21 +259,25 @@ The app never edits the Claude Code settings. You add the hooks yourself:
    If an event name is already there, add the new group to the list of that event. Do not replace the list.
 6. Start a new Claude Code session.
 
-Each hook entry runs `edgectl claude-hook` and has `"async": true`, so Claude Code does not wait for it.
+Each hook entry runs `'<path>' claude-hook 2>/dev/null || true`, where `<path>` is the full path of `edgectl`.
+The entry has `"async": true`, so Claude Code does not wait for it.
+While the binary is absent, for example during `make app`, the hook prints nothing and exits with `0`.
 `edgectl claude-hook` never prints, always exits with `0`, and stops after 400 ms. When the app does not run,
 the hook does nothing.
 
 ### What leaves the hook
 
-`edgectl claude-hook` reads the hook payload on stdin and sends only these nine fields to the app:
-`session_id`, `hook_event_name`, `cwd`, `tool_name`, `notification_type`, `message`, `session_title`, `agent_id`
-and `source`. It cuts each field to a maximum length.
+`edgectl claude-hook` reads the hook payload on stdin and sends only these eight fields to the app:
+`session_id`, `hook_event_name`, `cwd`, `tool_name`, `notification_type`, `message`, `session_title`
+and `source`. It cuts each field to a maximum length. An empty `session_id` or `hook_event_name` sends nothing.
 It also sends the time and the bundle identifier of the terminal app.
 The prompt text, the tool input, the tool output and the transcript path do not leave `edgectl`.
 
 Each session has the topic `claude.session.<id>`. The `claude.` namespace is reserved.
-Only `edgectl claude-hook` changes these topics. `SessionEnd` removes the row.
+Only `edgectl claude-hook` writes these topics. `SessionEnd` removes the row.
 A row with no event for 6 hours expires.
+After a crash of Claude Code, no `SessionEnd` comes and the row stays. To remove it,
+run `edgectl state list claude.session` to find its topic, then `edgectl state delete claude.session.<id>`.
 
 ### Known limits
 
@@ -298,13 +303,15 @@ Chrome does not tell if the tab plays, so the widget shows no play state, no art
 
 The app reads the tab title through Apple Events, so it needs the Automation permission for Google Chrome:
 
-- The app never asks for the permission when it reads the title. Until you allow it, the widget shows
-  "Allow Edge Dashboard to control Google Chrome".
+- The app never asks for the permission when it reads the title. Until you answer the prompt, the widget shows
+  "Tap play/pause to allow Edge Dashboard to control Google Chrome".
 - Tap play/pause one time. macOS then asks for the permission. Click **Allow**.
-- If you denied it, open **System Settings > Privacy & Security > Automation**.
-  Under **EdgeDashboard**, turn on **Google Chrome**.
+- If you denied it, the widget shows "Allow Edge Dashboard to control Google Chrome" and the settings path.
+  Open **System Settings > Privacy & Security > Automation**. Under **EdgeDashboard**, turn on **Google Chrome**.
 
-The controls send the system media keys. They need no permission.
+The controls send the system media keys. The media keys are not yet verified without the Accessibility permission.
+If the controls do nothing, grant the Accessibility permission to EdgeDashboard.
+See [Signature and Accessibility permission](#signature-and-accessibility-permission).
 A media key goes out only when the app saw a YouTube tab with a title in the last 15 s.
 Without that tab, the command fails, and `edgectl media` prints `action_failed`.
 The reason: with no media app, macOS starts the Music app when it gets a media key.
@@ -348,8 +355,8 @@ The navigation limits:
 - The socket accepts at most 64 connections at the same time. The app closes a new connection above that number at once.
 - The socket can run only the `page` and `media` actions. It refuses all other kinds with the error `forbidden`.
 - `shell` and `keystroke` actions come only from `layout.json`. A process that can write `layout.json` can already run code as your user.
-- The `core.` and `claude.` namespaces are reserved for the app. The socket cannot publish to them or delete from them. Only the `claude-hook` operation changes a `claude.` topic.
-- The app never edits the Claude Code settings. Only nine fields of a hook payload go to the app.
+- The `core.` and `claude.` namespaces are reserved for the app. The socket cannot publish to them or delete from them. Only the `claude-hook` operation writes a `claude.` topic. The one exception: the socket can delete a session row, `claude.session.<id>`.
+- The app never edits the Claude Code settings. Only eight fields of a hook payload go to the app.
   See [What leaves the hook](#what-leaves-the-hook).
 - The app runs one fixed AppleScript. It reads the tab URLs and titles of Google Chrome and changes nothing.
   No socket request, state value or web page can change the script or start an app.
