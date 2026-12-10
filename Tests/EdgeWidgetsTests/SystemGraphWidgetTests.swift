@@ -43,8 +43,13 @@ import EdgeCore
         let sampler = HostSampler()
         // The first reading only starts the CPU counter.
         #expect(sampler.sample() == nil)
-        try await Task.sleep(for: .milliseconds(300))
-        let sample = try #require(sampler.sample())
+        // The kernel counters move in steps, so a reading can come before the next step.
+        var found: SystemGraphWidget.Sample?
+        for _ in 0..<30 where found == nil {
+            try await Task.sleep(for: .milliseconds(200))
+            found = sampler.sample()
+        }
+        let sample = try #require(found)
         #expect((0...1).contains(sample.cpu))
         #expect(sample.memory > 0 && sample.memory <= 1)
     }
