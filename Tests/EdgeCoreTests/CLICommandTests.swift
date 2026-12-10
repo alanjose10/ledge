@@ -278,12 +278,48 @@ private func entry(_ name: String, _ value: JSONValue) -> StateEntry {
     }
 
     // Checks the socket path: the environment wins, an empty value counts as not set.
-    @Test func socketPathFromEnvironment() {
-        let fallback = EdgePaths.configDirectory.appending(path: "edge.sock").path(percentEncoded: false)
-        #expect(EdgePaths.socketPath == fallback)
+    @Test func socketPathFromEnvironment() throws {
+        let home = EdgePaths.configDirectory
+        let fallback = home.appending(path: "edge.sock").path(percentEncoded: false)
         #expect(EdgePaths.configDirectory.lastPathComponent == "EdgeDashboard")
-        #expect(EdgePaths.socketPath(environment: [:]) == fallback)
-        #expect(EdgePaths.socketPath(environment: ["EDGE_SOCKET": ""]) == fallback)
-        #expect(EdgePaths.socketPath(environment: ["EDGE_SOCKET": "/tmp/x/edge.sock"]) == "/tmp/x/edge.sock")
+        #expect(EdgePaths.socketPath(environment: [:], home: home, shortFolder: "/s") == fallback)
+        #expect(EdgePaths.socketPath(environment: ["EDGE_SOCKET": ""], home: home, shortFolder: "/s") == fallback)
+        #expect(EdgePaths.socketPath(environment: ["EDGE_SOCKET": "/tmp/x/edge.sock"], home: home, shortFolder: "/s")
+            == "/tmp/x/edge.sock")
+        // With no variable set, edgectl uses the default folder as before.
+        #expect(try EdgePaths.clientSocketPath(environment: [:]).get() == fallback)
+        #expect(EdgePaths.clientSocketPath(environment: ["EDGE_DASHBOARD_HOME": "x"]) == .failure(.notAbsolute))
+    }
+
+    // Checks the parse of layout problems.
+    @Test func parsesLayoutProblems() {
+        #expect(parsed(["layout", "problems"]) == .layoutProblems)
+        #expect(isUsageError(["layout"]))
+        #expect(isUsageError(["layout", "other"]))
+        #expect(isUsageError(["layout", "problems", "extra"]))
+        #expect(CLICommand.layoutProblems.step(readStdin: { Data() }) == .send(.layoutProblems))
+        #expect(CLICommand.usage.contains("edgectl layout problems"))
+    }
+
+    // Checks that layout problems exits with 0 and no output for no problems, and with 1 and one line each else.
+    @Test func layoutProblemsOutput() {
+        #expect(CLICommand.layoutProblems.output(for: .problems([])) == CLIOutput(stdout: [], stderr: [], status: 0))
+        let problems = [
+            LayoutProblem(code: .unsupportedSize, widgetID: "w1", page: 0),
+            LayoutProblem(code: .fileNotValid),
+        ]
+        #expect(CLICommand.layoutProblems.output(for: .problems(problems))
+            == CLIOutput(stdout: ["w1\t0\tunsupported-size", "-\t-\tfile-not-valid"], stderr: [], status: 1))
+        // Another reply is an error.
+        #expect(CLICommand.layoutProblems.output(for: .ok).status == 1)
+        #expect(CLICommand.ping.output(for: .problems([])).status == 1)
+    }
+
+    // Checks that a bad home gives exit code 2 and a fixed message.
+    @Test func homeErrorOutput() {
+        let output = CLIOutput(homeError: .notAbsolute)
+        #expect(output.status == 2)
+        #expect(output.stdout.isEmpty)
+        #expect(output.stderr == ["edgectl: EDGE_DASHBOARD_HOME is not an absolute path"])
     }
 }

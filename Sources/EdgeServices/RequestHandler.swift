@@ -15,12 +15,18 @@ public struct EdgeRequestHandler: RequestHandling {
     private let runner: ActionRunner
     private let reload: @Sendable () -> Void
     private let claude: ClaudeSessionService
+    private let layoutProblems: @Sendable () async -> [LayoutProblem]
 
-    public init(store: StateStore, runner: ActionRunner, reload: @escaping @Sendable () -> Void, claude: ClaudeSessionService) {
+    /// With no `layoutProblems`, the handler reports that no layout is loaded.
+    public init(
+        store: StateStore, runner: ActionRunner, reload: @escaping @Sendable () -> Void, claude: ClaudeSessionService,
+        layoutProblems: @escaping @Sendable () async -> [LayoutProblem] = { [LayoutProblem(code: .notLoaded)] }
+    ) {
         self.store = store
         self.runner = runner
         self.reload = reload
         self.claude = claude
+        self.layoutProblems = layoutProblems
     }
 
     public func handle(_ request: Request) async -> Reply {
@@ -65,6 +71,8 @@ public struct EdgeRequestHandler: RequestHandling {
         case .reload:
             reload()
             return .ok
+        case .layoutProblems:
+            return .problems(await layoutProblems())
         case .claudeHook(let event, let at, let terminal):
             // A hook has no use for an error, so every outcome is ok.
             await claude.handle(event, at: at, terminal: terminal)

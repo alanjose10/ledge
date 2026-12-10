@@ -33,9 +33,9 @@ private final class Edgectl: @unchecked Sendable {
     private let stdoutURL: URL
     private let stderrURL: URL
 
-    /// The environment holds `EDGE_SOCKET` and `extraEnvironment` only.
+    /// The environment holds `EDGE_SOCKET`, if not nil, and `extraEnvironment` only.
     init(
-        _ arguments: [String], socket: String, folder: String, input: Input = .none,
+        _ arguments: [String], socket: String?, folder: String, input: Input = .none,
         extraEnvironment: [String: String] = [:]
     ) throws {
         let binary = Bundle(for: Token.self).bundleURL.deletingLastPathComponent().appendingPathComponent("edgectl")
@@ -49,7 +49,9 @@ private final class Edgectl: @unchecked Sendable {
         FileManager.default.createFile(atPath: stderrURL.path(percentEncoded: false), contents: nil)
         process.executableURL = binary
         process.arguments = arguments
-        process.environment = extraEnvironment.merging(["EDGE_SOCKET": socket]) { _, socket in socket }
+        var environment = extraEnvironment
+        if let socket { environment["EDGE_SOCKET"] = socket }
+        process.environment = environment
         process.standardOutput = try FileHandle(forWritingTo: stdoutURL)
         process.standardError = try FileHandle(forWritingTo: stderrURL)
         // Text goes through a file and not a pipe: a write to a pipe of a process that exited would raise SIGPIPE here.
@@ -107,14 +109,30 @@ private final class Fixture {
     let store = StateStore()
     let pages = RecordingPages()
     let media = FakeMedia()
+    /// Set when `edgectl` finds the socket through `EDGE_DASHBOARD_HOME` and not through `EDGE_SOCKET`.
+    let home: String?
     private let server: SocketServer
 
-    init() throws {
+    /// With `homeName`, the socket goes where the app puts it for the home `<folder>/<homeName>`.
+    init(homeName: String? = nil, layoutProblems: [LayoutProblem]? = nil) throws {
         folder = try makeTemporaryDirectory()
-        socket = folder + "/edge.sock"
+        if let homeName {
+            let home = folder + "/" + homeName
+            try FileManager.default.createDirectory(atPath: home, withIntermediateDirectories: false)
+            self.home = home
+            socket = EdgePaths.socketPath(home: URL(filePath: home, directoryHint: .isDirectory), shortFolder: EdgePaths.userTemporaryFolder)
+        } else {
+            home = nil
+            socket = folder + "/edge.sock"
+        }
         let pages = self.pages
         let runner = ActionRunner(workspace: RecordingWorkspace(), keys: FakeKeys(), commands: FakeCommands(), media: media, pages: { pages })
-        let handler = EdgeRequestHandler(store: store, runner: runner, reload: {}, claude: ClaudeSessionService(store: store))
+        let claude = ClaudeSessionService(store: store)
+        let handler = if let layoutProblems {
+            EdgeRequestHandler(store: store, runner: runner, reload: {}, claude: claude, layoutProblems: { layoutProblems })
+        } else {
+            EdgeRequestHandler(store: store, runner: runner, reload: {}, claude: claude)
+        }
         server = SocketServer(path: socket, handler: handler)
         try server.start()
     }
@@ -129,7 +147,11 @@ private final class Fixture {
     }
 
     func start(_ arguments: [String], stdin: String? = nil, extraEnvironment: [String: String] = [:]) throws -> Edgectl {
-        try Edgectl(arguments, socket: socket, folder: folder, input: stdin.map(Input.text) ?? .none, extraEnvironment: extraEnvironment)
+        var environment = extraEnvironment
+        if let home { environment[EdgePaths.homeEnvironmentKey] = home }
+        return try Edgectl(
+            arguments, socket: home == nil ? socket : nil, folder: folder, input: stdin.map(Input.text) ?? .none,
+            extraEnvironment: environment)
     }
 
     func run(_ arguments: [String], stdin: String? = nil, extraEnvironment: [String: String] = [:]) throws -> Finished {
@@ -460,5 +482,83 @@ private final class Fixture {
             return
         }
         #expect(entries.first?["command"] == .string(command))
+    }
+
+    // Checks that edgectl finds the socket of a private home with no EDGE_SOCKET.
+    @Test func privateHomeFindsSocket() throws {
+        let fixture = try Fixture(homeName: "home")
+        defer { fixture.stop() }
+        #expect(fixture.socket == fixture.home! + "/edge.sock")
+
+        let ping = try fixture.run(["ping"])
+        #expect(ping.status == 0)
+        #expect(ping.stdout == "ok\n")
+    }
+
+    // Checks that a home path too long for a socket address gives the same short path in the app and in edgectl.
+    @Test func longPrivateHomeFindsShortSocket() throws {
+        let fixture = try Fixture(homeName: String(repeating: "h", count: 120))
+        defer { fixture.stop() }
+        #expect(!fixture.socket.hasPrefix(fixture.home!))
+        #expect(fixture.socket.utf8.count <= EdgePaths.maxSocketPathBytes)
+
+        #expect(try fixture.run(["publish", "a.b", "1"]).status == 0)
+        let get = try fixture.run(["state", "get", "a.b"])
+        #expect(get.status == 0)
+        #expect(get.stdout == "1\n")
+    }
+
+    // Checks that an empty or relative home stops edgectl with exit code 2 and never reaches a socket.
+    @Test func badHomeExitsWithTwo() throws {
+        let folder = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        let cases: [(String, String)] = [
+            ("", "edgectl: EDGE_DASHBOARD_HOME is set but empty\n"),
+            ("relative/home", "edgectl: EDGE_DASHBOARD_HOME is not an absolute path\n"),
+            ("~/home", "edgectl: EDGE_DASHBOARD_HOME is not an absolute path\n"),
+        ]
+        for (value, message) in cases {
+            let result = try Edgectl(
+                ["ping"], socket: nil, folder: folder, extraEnvironment: [EdgePaths.homeEnvironmentKey: value]).wait()
+            #expect(result.status == 2, "\(value)")
+            #expect(result.stdout.isEmpty)
+            #expect(result.stderr == message)
+        }
+    }
+
+    // Checks that a bad home makes claude-hook silent with exit code 0.
+    @Test func badHomeClaudeHookIsSilent() throws {
+        let folder = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        let payload = #"{"session_id":"s1","hook_event_name":"Stop"}"#
+        let result = try Edgectl(
+            ["claude-hook"], socket: nil, folder: folder, input: .text(payload),
+            extraEnvironment: [EdgePaths.homeEnvironmentKey: "relative"]).wait()
+        #expect(result.status == 0)
+        #expect(result.stdout.isEmpty)
+        #expect(result.stderr.isEmpty)
+    }
+
+    // Checks the output and the exit codes of layout problems.
+    @Test func layoutProblems() throws {
+        // No problems: no output and exit code 0.
+        let clean = try Fixture(homeName: "home", layoutProblems: [])
+        defer { clean.stop() }
+        let none = try clean.run(["layout", "problems"])
+        #expect(none.status == 0)
+        #expect(none.stdout.isEmpty)
+        #expect(none.stderr.isEmpty)
+
+        // Problems: one line each, and exit code 1.
+        let problems = [
+            LayoutProblem(code: .unsupportedSize, widgetID: "clock", page: 0),
+            LayoutProblem(code: .overlap, widgetID: "b", page: 1),
+        ]
+        let bad = try Fixture(homeName: "home", layoutProblems: problems)
+        defer { bad.stop() }
+        let some = try bad.run(["layout", "problems"])
+        #expect(some.status == 1)
+        #expect(some.stdout == "clock\t0\tunsupported-size\nb\t1\toverlap\n")
+        #expect(some.stderr.isEmpty)
     }
 }

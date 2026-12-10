@@ -2,9 +2,18 @@ import AppKit
 import EdgeCore
 import EdgeServices
 import EdgeWidgets
+import Synchronization
+
+/// The problems of the last layout load. The socket handler reads it from its own task.
+private final class LayoutProblemBox: Sendable {
+    let problems = Mutex([LayoutProblem(code: .notLoaded)])
+}
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
-    private let defaults = UserDefaults.standard
+    private let mode: LaunchMode
+    /// Nil in private mode: that mode never reads or writes the standard domain.
+    private let defaults: UserDefaults?
+    private let layoutProblems = LayoutProblemBox()
 
     // The app keeps these objects alive while it runs.
     private var simulator: SimulatorWindow?
@@ -25,6 +34,12 @@ import EdgeWidgets
     private var isTerminating = false
     private var hasRepliedToTerminate = false
 
+    init(mode: LaunchMode) {
+        self.mode = mode
+        defaults = mode.usesSavedSettings ? UserDefaults.standard : nil
+        super.init()
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         installSignalHandlers()
 
@@ -33,7 +48,10 @@ import EdgeWidgets
         let model = DashboardModel()
 
         let sizeRules = registry.sizeRules
-        let directory = LayoutStore.defaultDirectory
+        let directory = mode.home
+        if mode.isPrivate {
+            EdgeLog.state.info("The app runs in private mode.")
+        }
         let layoutStore = LayoutStore(directory: directory) { sizeRules[$0] }
         // The state service loads its file in `init`, so the folder must exist before it.
         // A folder that is a symlink or not a folder could put the state file and the socket elsewhere,
@@ -63,19 +81,32 @@ import EdgeWidgets
 
         let stateService = folderReady ? StateService(directory: directory) : nil
         let store = stateService?.store ?? StateStore()
-        let accessibility = SystemAccessibility()
-        let nowPlaying = NowPlayingService(
-            store: store, backends: [ChromeBackend(accessibility: accessibility)], accessibility: accessibility)
+        // Private mode makes no Chrome backend, so no AppleScript runs and no prompt can show.
+        let nowPlaying: NowPlayingService?
+        let media: any MediaControlling
+        if mode.pollsNowPlaying {
+            let accessibility = SystemAccessibility()
+            let service = NowPlayingService(
+                store: store, backends: [ChromeBackend(accessibility: accessibility)], accessibility: accessibility)
+            nowPlaying = service
+            media = service
+        } else {
+            nowPlaying = nil
+            media = PrivateModeMedia()
+        }
+        let keys: any KeystrokePosting = mode.mayAskForPermission ? SystemKeystrokes() : PrivateModeKeystrokes()
         let runner = ActionRunner(
-            workspace: SystemWorkspace(), keys: SystemKeystrokes(), commands: SystemCommands(), media: nowPlaying,
-            pages: { model })
+            workspace: SystemWorkspace(), keys: keys, commands: SystemCommands(), media: media, pages: { model })
         let claude = ClaudeSessionService(store: store)
+        let problemBox = layoutProblems
         let handler = EdgeRequestHandler(
-            store: store, runner: runner, reload: { layoutStore.reloadNow() }, claude: claude)
+            store: store, runner: runner, reload: { layoutStore.reloadNow() }, claude: claude,
+            layoutProblems: { problemBox.problems.withLock { $0 } })
 
         var socketAvailable = false
         if folderReady {
-            let socketServer = SocketServer(path: EdgePaths.socketPath, handler: handler)
+            let socketPath = EdgePaths.socketPath(home: directory, shortFolder: EdgePaths.userTemporaryFolder)
+            let socketServer = SocketServer(path: socketPath, handler: handler)
             do {
                 try socketServer.start()
                 self.socketServer = socketServer
@@ -95,7 +126,7 @@ import EdgeWidgets
         self.layoutStore = layoutStore
 
         // After the socket. A second instance returned above; the mode with no config folder starts no poll.
-        if folderReady {
+        if folderReady, let nowPlaying {
             self.nowPlaying = nowPlaying
             nowPlayingStart = Task { await nowPlaying.start() }
         }
@@ -106,40 +137,69 @@ import EdgeWidgets
             // The store calls back on a later turn of the main queue, after the menu bar item exists.
             try layoutStore.start { [weak self] snapshot in
                 model.apply(layout: snapshot.layout, error: snapshot.error)
+                self?.updateLayoutProblems(layout: snapshot.layout, error: snapshot.error, registry: registry)
                 self?.statusItem?.refresh()
             }
             layoutStarted = true
         } catch {
             EdgeLog.layout.error("Cannot start the layout store: \(Self.code(of: error), privacy: .public)")
-            model.apply(layout: nil, error: .unreadable(error.localizedDescription))
+            let fileError = LayoutFileError.unreadable(error.localizedDescription)
+            model.apply(layout: nil, error: fileError)
+            updateLayoutProblems(layout: nil, error: fileError, registry: registry)
         }
 
         let actions = runner.dispatcher(origin: .layout)
         let apps = RunningAppActivator()
-        let panelGrid = GridView(model: model, registry: registry, actions: actions, state: store, apps: apps)
-        let simulatorGrid = GridView(model: model, registry: registry, actions: actions, state: store, apps: apps)
 
-        let panel = DashboardPanel(content: panelGrid)
-        let displayManager = DisplayManager(panel: panel, defaults: defaults)
-        let statusItem = StatusItemController(model: model, displayManager: displayManager, defaults: defaults) {
-            [weak self] shown in self?.setSimulatorShown(shown)
+        // Private mode makes no panel, display manager or menu bar item, so none of them can show or save a setting.
+        if mode.makesPanel, let defaults {
+            let panelGrid = GridView(model: model, registry: registry, actions: actions, state: store, apps: apps)
+            let panel = DashboardPanel(content: panelGrid)
+            let displayManager = DisplayManager(panel: panel, defaults: defaults)
+            if mode.makesStatusItem {
+                let statusItem = StatusItemController(model: model, displayManager: displayManager, defaults: defaults) {
+                    [weak self] shown in self?.setSimulatorShown(shown)
+                }
+                statusItem.layoutStore = layoutStore
+                statusItem.canReload = layoutStarted
+                statusItem.socketAvailable = socketAvailable
+                self.statusItem = statusItem
+            }
+            displayManager.start()
+            self.displayManager = displayManager
         }
-        statusItem.layoutStore = layoutStore
-        statusItem.canReload = layoutStarted
-        statusItem.socketAvailable = socketAvailable
-        displayManager.start()
 
+        let showSimulator: Bool
+        switch mode.simulator {
+        case .hidden:
+            showSimulator = false
+        case .shown:
+            showSimulator = true
+        case .savedSetting:
+            guard let defaults else { return }
+            defaults.register(defaults: [StatusItemController.showSimulatorKey: true])
+            showSimulator = defaults.bool(forKey: StatusItemController.showSimulatorKey)
+        }
+        // The normal mode makes the window also when it is hidden: the menu bar item can show it later.
+        guard showSimulator || mode.makesStatusItem else { return }
+        let simulatorGrid = GridView(model: model, registry: registry, actions: actions, state: store, apps: apps)
         let simulator = SimulatorWindow(content: simulatorGrid)
         simulator.delegate = self
         simulator.center()
-
         self.simulator = simulator
-        self.displayManager = displayManager
-        self.statusItem = statusItem
-
-        defaults.register(defaults: [StatusItemController.showSimulatorKey: true])
-        if defaults.bool(forKey: StatusItemController.showSimulatorKey) {
+        if showSimulator {
             setSimulatorShown(true)
+        }
+    }
+
+    /// Keeps the list for the socket, and logs the count. The widget ids go to the debug log only.
+    private func updateLayoutProblems(layout: ValidatedLayout?, error: LayoutFileError?, registry: WidgetRegistry) {
+        let problems = LayoutProblem.list(layout: layout, error: error) { registry.problem(for: $0) }
+        layoutProblems.problems.withLock { $0 = problems }
+        guard !problems.isEmpty else { return }
+        EdgeLog.layout.info("The layout has \(problems.count, privacy: .public) problems.")
+        for problem in problems {
+            EdgeLog.layout.debug("Layout problem: \(problem.line, privacy: .private)")
         }
     }
 
@@ -178,7 +238,7 @@ import EdgeWidgets
 
     // A second `open` of the running app ends here. Without a target display, the simulator is the only surface.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if displayManager?.target == nil {
+        if let defaults, let displayManager, displayManager.target == nil {
             defaults.set(true, forKey: StatusItemController.showSimulatorKey)
             setSimulatorShown(true)
         }
@@ -188,7 +248,7 @@ import EdgeWidgets
     // Only the close button sends this, never `close()` or the app quit, so a quit keeps the setting.
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         if sender === simulator {
-            defaults.set(false, forKey: StatusItemController.showSimulatorKey)
+            defaults?.set(false, forKey: StatusItemController.showSimulatorKey)
         }
         return true
     }

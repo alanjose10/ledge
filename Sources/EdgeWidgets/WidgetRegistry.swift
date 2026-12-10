@@ -35,15 +35,20 @@ public struct WidgetDescriptor: Sendable {
     public let type: String
     public let displayName: String
     public let sizeRule: SizeRule
+    /// Decodes the config and makes no view, so a check can find a bad config with no window.
+    /// Nil means that only `make` finds a bad config.
+    public let checkConfig: (@Sendable (JSONValue) throws -> Void)?
     public let make: @MainActor @Sendable (WidgetContext) throws -> AnyView
 
     public init(
         type: String, displayName: String, sizeRule: SizeRule,
+        checkConfig: (@Sendable (JSONValue) throws -> Void)? = nil,
         make: @escaping @MainActor @Sendable (WidgetContext) throws -> AnyView
     ) {
         self.type = type
         self.displayName = displayName
         self.sizeRule = sizeRule
+        self.checkConfig = checkConfig
         self.make = make
     }
 }
@@ -68,7 +73,10 @@ public protocol BuiltInWidget: Sendable {
     }
 
     public func register<W: BuiltInWidget>(_ widget: W.Type) {
-        register(WidgetDescriptor(type: W.type, displayName: W.displayName, sizeRule: W.sizeRule) { context in
+        register(WidgetDescriptor(
+            type: W.type, displayName: W.displayName, sizeRule: W.sizeRule,
+            checkConfig: { _ = try $0.decode(W.Config.self) }
+        ) { context in
             AnyView(W.body(config: try context.config.decode(W.Config.self), context: context))
         })
     }
@@ -86,10 +94,10 @@ public protocol BuiltInWidget: Sendable {
         for widget: PlacedWidget, metrics: GridMetrics, actions: any ActionDispatching, state: StateStore,
         apps: (any AppActivating)? = nil
     ) -> Result<AnyView, WidgetProblem> {
-        if let problem = widget.problem { return .failure(problem) }
-        // The registry can change after validation, so a type can be missing here too.
-        guard let descriptor = descriptors[widget.spec.type] else {
-            return .failure(.unknownType(widget.spec.type))
+        let descriptor: WidgetDescriptor
+        switch self.descriptor(for: widget) {
+        case .failure(let problem): return .failure(problem)
+        case .success(let found): descriptor = found
         }
         let context = WidgetContext(
             instanceID: widget.spec.id,
@@ -101,10 +109,38 @@ public protocol BuiltInWidget: Sendable {
             apps: apps)
         do {
             return .success(try descriptor.make(context))
-        } catch let error as DecodingError {
-            return .failure(.badConfig(error.summary))
         } catch {
-            return .failure(.badConfig(String(describing: error)))
+            return .failure(Self.configProblem(error))
         }
+    }
+
+    /// The problem that the error tile of this widget shows, or nil. It makes no view.
+    /// A descriptor with no `checkConfig` can still fail later in `makeView`.
+    public func problem(for widget: PlacedWidget) -> WidgetProblem? {
+        switch descriptor(for: widget) {
+        case .failure(let problem):
+            return problem
+        case .success(let descriptor):
+            do {
+                try descriptor.checkConfig?(widget.spec.config)
+                return nil
+            } catch {
+                return Self.configProblem(error)
+            }
+        }
+    }
+
+    private func descriptor(for widget: PlacedWidget) -> Result<WidgetDescriptor, WidgetProblem> {
+        if let problem = widget.problem { return .failure(problem) }
+        // The registry can change after validation, so a type can be missing here too.
+        guard let descriptor = descriptors[widget.spec.type] else {
+            return .failure(.unknownType(widget.spec.type))
+        }
+        return .success(descriptor)
+    }
+
+    private static func configProblem(_ error: any Error) -> WidgetProblem {
+        if let error = error as? DecodingError { return .badConfig(error.summary) }
+        return .badConfig(String(describing: error))
     }
 }

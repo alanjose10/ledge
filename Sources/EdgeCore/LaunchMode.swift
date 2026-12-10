@@ -1,0 +1,46 @@
+import Foundation
+
+/// What the app starts. Private mode (`EDGE_DASHBOARD_HOME` is set) is for an isolated instance for a check:
+/// it shows nothing on the screen by default, and it touches nothing outside its home folder.
+public struct LaunchMode: Sendable, Equatable {
+    /// `1` shows the simulator window in private mode. The normal mode ignores it.
+    public static let simulatorEnvironmentKey = "EDGE_DASHBOARD_SIMULATOR"
+
+    public enum SimulatorStart: Sendable, Equatable {
+        /// The saved setting of the menu item decides.
+        case savedSetting
+        case shown
+        case hidden
+    }
+
+    public let home: URL
+    public let isPrivate: Bool
+    public let simulator: SimulatorStart
+
+    /// The panel can cover the only display, so private mode never makes it.
+    public var makesPanel: Bool { !isPrivate }
+    /// The menu bar item is also the only place that changes the login item.
+    public var makesStatusItem: Bool { !isPrivate }
+    public var managesLoginItem: Bool { makesStatusItem }
+    /// Private mode never reads or writes the `UserDefaults` standard domain.
+    public var usesSavedSettings: Bool { !isPrivate }
+    /// Private mode never shows the Accessibility or the Automation prompt.
+    public var mayAskForPermission: Bool { !isPrivate }
+    /// The poll runs AppleScript against Chrome. Its check before the script cannot rule out a prompt in all
+    /// cases, and a bare binary gets the permissions of the process that started it, so private mode skips it.
+    public var pollsNowPlaying: Bool { !isPrivate }
+
+    public init(home: URL, isPrivate: Bool, simulator: SimulatorStart) {
+        self.home = home
+        self.isPrivate = isPrivate
+        self.simulator = simulator
+    }
+
+    public static func resolve(environment: [String: String], defaultHome: URL) -> Result<LaunchMode, EdgePaths.HomeError> {
+        EdgePaths.home(environment: environment, defaultDirectory: defaultHome).map { home in
+            guard home.isPrivate else { return LaunchMode(home: home.directory, isPrivate: false, simulator: .savedSetting) }
+            let simulator: SimulatorStart = environment[simulatorEnvironmentKey] == "1" ? .shown : .hidden
+            return LaunchMode(home: home.directory, isPrivate: true, simulator: simulator)
+        }
+    }
+}

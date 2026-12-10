@@ -20,7 +20,8 @@ make clean    # remove the build output
 `make run` stops a running instance first. Otherwise `open` only brings the old instance to the front.
 Use `make stop` to stop the app.
 `make stop` sends `SIGTERM`. The app then saves the state and removes the socket file, as for **Quit**.
-Only one instance runs at a time. A second start finds the socket of the first instance and quits.
+Only one instance runs at a time for each config folder. A second start finds the socket of the first instance and quits.
+To run a second instance for a check, see [Run an isolated instance](#run-an-isolated-instance).
 
 The app has no Dock icon. Use the menu bar item to control it.
 
@@ -150,6 +151,7 @@ edgectl page Work                                    # shows the page "Work"
 edgectl page next                                    # shows the next page (or "previous")
 edgectl reload                                       # loads layout.json again
 edgectl media toggle                                 # play or pause (also next or previous)
+edgectl layout problems                              # prints each problem of the layout
 edgectl claude-hook --print-settings                 # prints the hooks block for Claude Code
 edgectl help                                         # prints the usage
 ```
@@ -172,7 +174,40 @@ Exit codes:
 | `1` | The command failed. `edgectl` prints the error code and a message, for example `edgectl: not_found: topic not found`. |
 | `2` | The app does not run. |
 
+`layout problems` prints one line for each widget problem: the widget id, the page index (from 0) and a code, with tabs between them.
+The codes are `unknown-type`, `out-of-bounds`, `unsupported-size`, `overlap` and `bad-config`.
+If the layout file does not load, the only line is `-`, `-` and a code that starts with `file-`.
+Before the first load, the line has the code `not-loaded`.
+It exits with `0` and prints nothing when the layout has no problems, and with `1` when it has problems.
+
 Set `EDGE_SOCKET` to use a different socket path.
+
+## Run an isolated instance
+
+Set `EDGE_DASHBOARD_HOME` to an absolute path to run a second instance next to your own, for example for an automated check.
+The app and `edgectl` then use that folder for all files: `layout.json`, `state.json`, `edge.sock` and `instance.lock`.
+If the socket path in that folder is too long for a socket address, the socket goes to `edge-<hash>.sock` in the temporary folder of your user.
+`edgectl` finds the same path.
+An empty or relative value is an error. `edgectl` then exits with `2`, and the app quits at start. Neither uses the default folder.
+
+In this private mode the app:
+
+- makes no panel and no menu bar item, so nothing covers a display;
+- shows no simulator window, unless `EDGE_DASHBOARD_SIMULATOR=1`;
+- never changes the login item, and never reads or writes its saved settings;
+- never asks for a permission. `keystroke` and `media` actions fail, and the now-playing poll is off.
+
+The layout store, the state store, the socket server and the other actions run as usual.
+Run `swift build` first. The app binary is `.build/debug/EdgeShell`.
+
+```sh
+home=$(mktemp -d)
+EDGE_DASHBOARD_HOME=$home .build/debug/EdgeShell & pid=$!
+sleep 1
+EDGE_DASHBOARD_HOME=$home .build/debug/edgectl ping
+EDGE_DASHBOARD_HOME=$home .build/debug/edgectl layout problems
+kill $pid
+```
 
 ## State
 
@@ -400,6 +435,7 @@ The navigation limits:
 
 ## Security
 
+- `EDGE_DASHBOARD_HOME` comes from the environment of the process that starts the app. That process is trusted, as the layout file is. No socket request can change it.
 - The app has no network port. `edgectl` talks to the app through a Unix socket, `edge.sock`, in the config folder.
 - The socket has mode `0600`, and the config folder has mode `0700`. Only your user can connect.
 - If the config folder is a symlink or is not a folder, the app does not use it. The app then runs with no socket and no `state.json`, and the menu bar item shows the error.

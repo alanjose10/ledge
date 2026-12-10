@@ -28,6 +28,8 @@ public enum Request: Sendable, Equatable {
     case subscribe(pattern: String)
     case action(JSONValue)
     case reload
+    /// Read-only: the problems of the loaded layout.
+    case layoutProblems
     /// `at` is when `edgectl` read the hook; `terminal` passes `ClaudeSession.isValidTerminal`.
     case claudeHook(event: ClaudeHookEvent, at: Date, terminal: String?)
 }
@@ -43,7 +45,7 @@ public struct RequestEnvelope: Sendable, Equatable {
 }
 
 public enum Reply: Sendable, Equatable {
-    case ok, version(Int), entry(StateEntry), entries([StateEntry]), failure(ProtocolError)
+    case ok, version(Int), entry(StateEntry), entries([StateEntry]), problems([LayoutProblem]), failure(ProtocolError)
 }
 
 public enum ServerMessage: Sendable, Equatable {
@@ -80,6 +82,7 @@ public enum WireCodec {
             object["op"] = .string("action")
             object["action"] = action
         case .reload: object["op"] = .string("reload")
+        case .layoutProblems: object["op"] = .string("layout-problems")
         case .claudeHook(let event, let at, let terminal):
             object["op"] = .string("claude-hook")
             // The event holds strings only, so the encode cannot fail; null makes the server refuse the line.
@@ -104,6 +107,9 @@ public enum WireCodec {
         case .entries(let entries):
             object["ok"] = .bool(true)
             object["entries"] = .array(entries.map(value(of:)))
+        case .problems(let problems):
+            object["ok"] = .bool(true)
+            object["problems"] = .array(problems.map(value(of:)))
         case .failure(let error):
             object["ok"] = .bool(false)
             object["error"] = .object(["code": .string(error.code.rawValue), "message": .string(error.message)])
@@ -135,6 +141,7 @@ public enum WireCodec {
             switch op {
             case "ping": request = .ping
             case "reload": request = .reload
+            case "layout-problems": request = .layoutProblems
             case "publish":
                 guard let topic = try string(object, "topic") else { throw missing("topic") }
                 guard let value = object["value"] else { throw missing("value") }
@@ -191,6 +198,12 @@ public enum WireCodec {
         }
         if let entry = object["entry"] { return .reply(id: id, .entry(try entry.decode(StateEntry.self))) }
         if let entries = object["entries"] { return .reply(id: id, .entries(try entries.decode([StateEntry].self))) }
+        if let problems = object["problems"] {
+            guard case .array(let items) = problems else { throw bad }
+            let list = items.compactMap(problem(from:))
+            guard list.count == items.count else { throw bad }
+            return .reply(id: id, .problems(list))
+        }
         return .reply(id: id, .ok)
     }
 
@@ -227,6 +240,33 @@ public enum WireCodec {
         case .number(let value)?: return value
         default: throw wrongType(key)
         }
+    }
+
+    /// Nil for a bad shape or a code that is not in the fixed list.
+    private static func problem(from value: JSONValue) -> LayoutProblem? {
+        guard case .object(let object) = value, case .string(let name)? = object["code"],
+              let code = LayoutProblem.Code(rawValue: name) else { return nil }
+        var problem = LayoutProblem(code: code)
+        switch object["widget"] {
+        case nil: break
+        case .string(let id)?: problem.widgetID = id
+        default: return nil
+        }
+        switch object["page"] {
+        case nil: break
+        case .number(let number)?:
+            guard let page = Int(exactly: number), page >= 0 else { return nil }
+            problem.page = page
+        default: return nil
+        }
+        return problem
+    }
+
+    private static func value(of problem: LayoutProblem) -> JSONValue {
+        var object: [String: JSONValue] = ["code": .string(problem.code.rawValue)]
+        if let id = problem.widgetID { object["widget"] = .string(id) }
+        if let page = problem.page { object["page"] = .number(Double(page)) }
+        return .object(object)
     }
 
     private static func value(of entry: StateEntry) -> JSONValue {
