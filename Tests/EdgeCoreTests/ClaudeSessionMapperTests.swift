@@ -135,11 +135,78 @@ private func keys(of event: ClaudeHookEvent) throws -> Set<String> {
         #expect(result.pendingTool == nil)
         #expect(result.since == t(6))
 
-        // A second permission request while in needs-you replaces the pending tool.
+        // A permission request for a different tool while in needs-you replaces the pending tool and clears the old message.
         let replaced = try apply(ev("PermissionRequest", tool: "Write"), 7, to: notified)
         #expect(replaced.state == .needsYou)
         #expect(replaced.pendingTool == "Write")
+        #expect(replaced.message == nil)
         #expect(replaced.since == t(1))
+
+        // A permission request again for the same tool keeps the message.
+        let repeated = try apply(ev("PermissionRequest", tool: "Bash"), 7, to: notified)
+        #expect(repeated.pendingTool == "Bash")
+        #expect(repeated.message == "Claude needs your permission")
+    }
+
+    // Checks that a failed result of the pending tool clears needs-you.
+    @Test func toolFailureClears() throws {
+        let failed = try apply(ev("PostToolUseFailure", tool: "Bash"), 1, to: stored(.needsYou, pendingTool: "Bash", message: "Allow?"))
+        #expect(failed.state == .working)
+        #expect(failed.pendingTool == nil)
+        #expect(failed.message == nil)
+    }
+
+    // Checks SessionStart: compact keeps the state; every other source, or none, gives idle and leaves needs-you.
+    @Test func sessionStartSources() throws {
+        var compact = ev("SessionStart")
+        compact.source = "compact"
+        let working = try apply(compact, 3, to: stored(.working))
+        #expect(working.state == .working)
+        #expect(working.since == t0)
+        #expect(working.at == t(3))
+        let waiting = try apply(compact, 3, to: stored(.needsYou, pendingTool: "Bash", message: "Allow?"))
+        #expect(waiting.state == .needsYou)
+        #expect(waiting.pendingTool == "Bash")
+        #expect(waiting.message == "Allow?")
+        #expect(try apply(compact, 3, to: nil).state == .working)
+
+        var resume = ev("SessionStart")
+        resume.source = "resume"
+        for event in [resume, ev("SessionStart")] {
+            let idle = try apply(event, 3, to: stored(.needsYou, pendingTool: "Bash", message: "Allow?"))
+            #expect(idle.state == .idle)
+            #expect(idle.since == t(3))
+            #expect(idle.pendingTool == nil)
+            #expect(idle.message == nil)
+        }
+
+        var startup = ev("SessionStart")
+        startup.source = "startup"
+        #expect(try apply(startup, 3, to: nil).state == .idle)
+    }
+
+    // Checks that a stored session with another id is replaced, and that its row cannot be deleted by the other id.
+    @Test func otherSessionOnSameTopicIsReplaced() throws {
+        var other = stored(.needsYou, pendingTool: "Bash", message: "Allow?", at: 5)
+        other.sessionId = "s1"
+        other.title = "Old"
+        other.terminal = "com.example.term"
+        let replaced = try apply(ev("PostToolUse", tool: "Read"), 4, to: other)
+        #expect(replaced == ClaudeSession(sessionId: "S1", cwd: "/Users/x/code/proj", project: "proj", state: .working, since: t(4), at: t(4)))
+        #expect(ClaudeSessionMapper.apply(ev("SessionEnd"), at: t(6), terminal: nil, to: other) == .ignore)
+        #expect(ClaudeSessionMapper.apply(ev("Notification", type: "idle_prompt"), at: t(6), terminal: nil, to: other) == .ignore)
+    }
+
+    // Checks that a cut keeps whole characters and at most four bytes for each allowed character.
+    @Test func cutsBoundCharactersAndBytes() throws {
+        let heavy = Character("a" + String(repeating: "\u{301}", count: 50))
+        let text = String(repeating: heavy, count: 300)
+        let line = #"{"session_id":"a","hook_event_name":"Notification","message":""# + text + #""}"#
+        let message = try #require(ClaudeHookEvent.extract(from: Data(line.utf8))?.message)
+        #expect(message.utf8.count <= 1200)
+        #expect(message.utf8.count > 1200 - 101)
+        #expect(message.allSatisfy { $0 == heavy })
+        #expect(String(data: Data(message.utf8), encoding: .utf8) == message)
     }
 
     // Checks that a classifier denial clears needs-you only for the pending tool.
@@ -173,7 +240,10 @@ private func keys(of event: ClaudeHookEvent) throws -> Set<String> {
             #expect(event.cwd == "/Users/example/code/proj", "\(name)")
             // The PostToolUseFailure payload comes from a subagent; it follows the same table.
             #expect((event.agentID != nil) == (name == "PostToolUseFailure"), "\(name)")
-            let outcome = ClaudeSessionMapper.apply(event, at: t(1), terminal: nil, to: stored(.working))
+            #expect((event.source == "startup") == (name == "SessionStart"), "\(name)")
+            var working = stored(.working)
+            working.sessionId = event.sessionID
+            let outcome = ClaudeSessionMapper.apply(event, at: t(1), terminal: nil, to: working)
             if let state {
                 guard case .publish(let session) = outcome else {
                     Issue.record("\(name): expected .publish, got \(outcome)")

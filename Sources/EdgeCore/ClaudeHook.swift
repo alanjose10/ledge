@@ -10,10 +10,12 @@ public struct ClaudeHookEvent: Sendable, Equatable, Codable {
     public var message: String?
     public var sessionTitle: String?
     public var agentID: String?
+    public var source: String?
 
     public init(
         sessionID: String, cwd: String? = nil, eventName: String, toolName: String? = nil,
-        notificationType: String? = nil, message: String? = nil, sessionTitle: String? = nil, agentID: String? = nil
+        notificationType: String? = nil, message: String? = nil, sessionTitle: String? = nil, agentID: String? = nil,
+        source: String? = nil
     ) {
         self.sessionID = sessionID
         self.cwd = cwd
@@ -23,30 +25,46 @@ public struct ClaudeHookEvent: Sendable, Equatable, Codable {
         self.message = message
         self.sessionTitle = sessionTitle
         self.agentID = agentID
+        self.source = source
     }
 
     private enum CodingKeys: String, CodingKey {
         case sessionID = "session_id", cwd, eventName = "hook_event_name", toolName = "tool_name"
-        case notificationType = "notification_type", message, sessionTitle = "session_title", agentID = "agent_id"
+        case notificationType = "notification_type", message, sessionTitle = "session_title", agentID = "agent_id", source
     }
 
     // The cuts apply to every decode, so an event that arrives on the socket has the same bounds as one from a payload.
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         func optional(_ key: CodingKeys, _ limit: Int) -> String? {
-            (try? container.decodeIfPresent(String.self, forKey: key)).map { String($0.prefix(limit)) }
+            (try? container.decodeIfPresent(String.self, forKey: key)).map { Self.cut($0, limit) }
         }
-        sessionID = String(try container.decode(String.self, forKey: .sessionID).prefix(200))
-        eventName = String(try container.decode(String.self, forKey: .eventName).prefix(200))
+        sessionID = Self.cut(try container.decode(String.self, forKey: .sessionID), 200)
+        eventName = Self.cut(try container.decode(String.self, forKey: .eventName), 200)
         cwd = optional(.cwd, 1024)
         toolName = optional(.toolName, 300)
         notificationType = optional(.notificationType, 300)
         message = optional(.message, 300)
         sessionTitle = optional(.sessionTitle, 300)
         agentID = optional(.agentID, 300)
+        source = optional(.source, 300)
     }
 
-    /// Decodes only the eight fields above, straight from the bytes of a full hook payload. nil if the bytes are
+    /// At most `limit` characters and at most `4 * limit` UTF-8 bytes, cut on a character boundary.
+    /// The byte bound matters because one character can hold any number of combining scalars.
+    private static func cut(_ text: String, _ limit: Int) -> String {
+        var end = text.startIndex
+        var count = 0
+        while end < text.endIndex, count < limit {
+            let next = text.index(after: end)
+            if text.utf8.distance(from: text.startIndex, to: next) > 4 * limit { break }
+            end = next
+            count += 1
+        }
+        return String(text[..<end])
+    }
+
+    /// Decodes only the nine fields above, straight from the bytes of a full hook payload. nil if the bytes are
     /// not a JSON object, or `session_id` or `hook_event_name` is absent or not a string.
     ///
     /// No `JSONValue` is made: the keyed decode skips the other fields with no recursion in our code, so a deep
@@ -123,7 +141,8 @@ public enum ClaudeSessionMapper {
     private static func change(for event: ClaudeHookEvent, from state: ClaudeSessionState?) -> Change {
         switch event.eventName {
         case "SessionStart":
-            return .set(.idle)
+            // Compaction runs in the middle of a turn; any other start is a new process with no open dialog.
+            return event.source == "compact" ? .keep : .set(.idle)
         case "UserPromptSubmit":
             return .set(.working)
         case "PreToolUse":
@@ -154,6 +173,8 @@ public enum ClaudeSessionMapper {
         switch event.eventName {
         case "UserPromptSubmit", "Stop", "StopFailure", "SessionEnd", "ElicitationResult":
             return true
+        case "SessionStart":
+            return event.source != "compact"
         case "PostToolUse", "PostToolUseFailure", "PermissionDenied":
             return session.pendingTool == nil || event.toolName == session.pendingTool
         default:
@@ -161,9 +182,12 @@ public enum ClaudeSessionMapper {
         }
     }
 
-    public static func apply(_ event: ClaudeHookEvent, at: Date, terminal: String?, to current: ClaudeSession?) -> Outcome {
+    public static func apply(_ event: ClaudeHookEvent, at: Date, terminal: String?, to stored: ClaudeSession?) -> Outcome {
+        // Two ids can share one topic: the row of the other id counts as absent, and this id cannot delete it.
+        let ownsRow = stored.map { $0.sessionId == event.sessionID } ?? true
+        let current = ownsRow ? stored : nil
         if let current, at < current.at { return .ignore }
-        if event.eventName == "SessionEnd" { return .delete }
+        if event.eventName == "SessionEnd" { return ownsRow ? .delete : .ignore }
 
         var change = change(for: event, from: current?.state)
         if let current, current.state == .needsYou, case .set = change, !clears(current, event) {
@@ -178,7 +202,11 @@ public enum ClaudeSessionMapper {
         case .set(let state):
             session.state = state
         case .needsYou(let tool, let replacesPendingTool, let message, let setsMessage):
-            if replacesPendingTool || session.state != .needsYou { session.pendingTool = tool }
+            if replacesPendingTool || session.state != .needsYou {
+                // The message of an earlier notification belongs to the old tool.
+                if session.pendingTool != tool { session.message = nil }
+                session.pendingTool = tool
+            }
             if setsMessage { session.message = message }
             session.state = .needsYou
         }
@@ -189,7 +217,6 @@ public enum ClaudeSessionMapper {
             session.message = nil
         }
 
-        session.sessionId = event.sessionID
         if let cwd = event.cwd, !cwd.isEmpty {
             session.cwd = cwd
             session.project = project(for: cwd)
