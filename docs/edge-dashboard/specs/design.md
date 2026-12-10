@@ -467,8 +467,17 @@ minute, or on the second when `showSeconds` is on.
 
 ### 10.2 `core.button`
 
-Sizes: 1×1, 2×1, 2×2. Config: `icon` (SF Symbol name), `label`, `color`, `action`
-(necessary), `stateTopic`.
+Sizes: 1×1, 2×1, 2×2. Config: `icon` (an SF Symbol name, or `app`), `iconApp`,
+`iconFile`, `label`, `color`, `action` (necessary), `stateTopic`.
+
+The icon `app` shows the icon of the app of an `open-app` action. For another action it
+shows the icon of the app that `iconApp` names with a bundle identifier. With no `icon`,
+`iconFile` names an image file of at most 5 MiB, with an absolute path or a path that
+starts with `~/`. These three values come only from the config: a state value must not
+select an app or a file.
+
+A grid cell is 160 by 180 units. A 1×1 or 2×2 button is drawn as a square in the middle
+of its cells.
 
 When `stateTopic` is set, the value of that topic overrides the look. The value is an
 object with optional `icon`, `label`, `color` and `badge` fields. This gives a button
@@ -484,13 +493,22 @@ These make tier 0 extension possible. Each has a necessary `topic` field in its 
 | `core.text` | any | a string, or `{ "title"?, "text", "color"? }` | A title and text that fits the frame |
 | `core.progress` | at least 2×1 | `{ "label"?, "value": 0…1, "state"? }` | A bar with a label; `state` is `running`, `ok` or `failed` |
 | `core.status-list` | at least 3×2 | `{ "items": [ { "label", "state", "detail"? } ] }` | Rows with a state dot |
+| `core.usage` | at least 2×2 | `{ "title"?, "windows": [ { "label", "used": 0…100, "resetsAt"?, "period"? } ], "stats"?, "series"? }` | For each window a percentage, a bar, the time to its reset and its pace; from 3 rows also a row of facts and a row of bars |
+
+`core.usage` has at most 4 windows, 4 `stats` and 31 `series` values. Each text has at
+most 24 characters. The pace compares the used part with the part of the window that is
+over: the number is orange when the limit comes before the reset at the same rate, and
+red from 90%. A window past its `resetsAt` shows 0%. A value older than 15 minutes shows
+its age.
 
 When the topic has no value, the widget shows its `placeholder` config text, dimmed.
 
 ### 10.4 `core.now-playing`
 
-Sizes: 4×2, 5×2, 6×4. It shows a title and the previous, play/pause and next controls. It
-shows the artist, the artwork and a position bar only when the source gives them.
+Sizes: 3×2, 4×2, 5×2, 6×2, 6×4. It shows an artwork square, a title and the previous,
+play/pause and next controls. With no artwork, the square shows a note. It shows the
+artist and a position bar only when the source gives them. The controls are plain
+glyphs; a control that is off is dim by color.
 
 `NowPlayingService` publishes `core.now-playing`:
 
@@ -619,6 +637,30 @@ panels, media capture and the context menu are refused. Audio does not start wit
 touch. After 120 s with no input on a host other than the configured host, the widget goes
 back to the configured page.
 
+### 10.7 `claude.pet`
+
+Sizes: at least 2×1. No config. It reads the same `claude.session.<id>` topics as
+`claude.sessions` and shows one pixel animal for all sessions. The most urgent state
+wins: it jumps with an orange mark when a session needs you, runs while one works, sits
+when none works and one is done, and sleeps in all other cases. The line below has counts
+only and no text from a session. A tap goes to the terminal of the first session that
+needs you, by the same rule as a row tap in §10.5. In the other states a tap does nothing.
+
+### 10.8 `core.system-graph`
+
+Sizes: at least 2×1. No config. It shows the CPU load and the memory in use of this Mac
+as two lines over the last 60 s, one sample in a second. It reads the counters of the
+kernel in the app process. It starts no process, needs no permission and publishes no
+topic. The memory value is app memory, wired memory and compressed memory, as a part of
+the physical memory.
+
+### 10.9 Look
+
+All tiles take their look from `WidgetTheme`: the tile color, a continuous corner shape
+with a radius of 28 units, a padding of 20 units, three text levels and six fixed state
+colors. No widget uses the accent color of the system. A grid cell with no widget shows a
+faint square in the shape of a 1×1 button, which takes no touch.
+
 ## 11. Touch
 
 ### 11.1 Version 1
@@ -715,6 +757,9 @@ A handoff document for each milestone goes in `../plans/handoff-m<N>.md`.
 
 ## 17. Decision log
 
+- 2026-12-10: New widgets `core.usage`, `claude.pet` and `core.system-graph` (§10.3, §10.7, §10.8). The usage tile gets its value from a feed script outside the app. The app itself reads no token and no session log. `examples/claude-account-usage.py` is the feed of the owner: it reads the Claude Code sign-in token from the keychain, calls the account usage endpoint, which has no documentation, and counts the tokens of the day in the session logs. The owner approved this on 2026-12-10. `examples/claude-usage.sh` is the feed with no token, from the status line data, which has the weekly window only.
+- 2026-12-10: `core.button` has `iconApp` and `iconFile`, and a 1×1 or 2×2 button is a square (§10.2). `core.now-playing` has the sizes 3×2 and 6×2 and a new look (§10.4). An empty grid cell shows a faint square (§10.9).
+- 2026-12-10: The snapshot test draws each page into a PNG file with sample state, with no panel and no web page. The README picture comes from it.
 - 2026-12-10: The widgets have one dark theme in the style of iOS. `WidgetTheme` holds the tile color, the continuous corner shape, the padding, three text levels and six fixed state colors. No widget uses the accent color of the system. A test draws the pages into PNG files when `EDGE_SNAPSHOT_DIR` is set.
 - 2026-12-10: The media keys need the Accessibility permission. A test on the real system showed that macOS drops the keys without it. The app checks the permission before a key and reports the failure. A stable signature identity keeps the permission over a build.
 - 2026-12-10: Milestone 3 as built. `at` in `claude-hook` is seconds since 1970, the wire field is `event`, and `edgectl` sends eight fields of a hook payload and one environment value (`terminal`). `edgectl claude-hook` has a deadline of 400 ms. The socket refuses `publish` under `claude.`, and `delete` there except for a `claude.session.<id>` topic. An instance lock (`flock`) comes before the socket probe. A `SessionStart` with the source `compact` changes no state. A tap on a session row activates its terminal only if that app is in operation. `core.web` keeps no site data, has no context menu, and goes back to the configured page after 120 s on a different host. Details: `plans/m3-deviations.md`.
