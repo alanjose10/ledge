@@ -16,6 +16,14 @@ private struct Finished {
     var stderr: String
 }
 
+/// The stdin of an `edgectl` process.
+private enum Input {
+    case none
+    case text(String)
+    /// A pipe whose write end the test holds open.
+    case pipe(Pipe)
+}
+
 /// A running `edgectl` process. Its output goes to files, so a full pipe never blocks it.
 private final class Edgectl: @unchecked Sendable {
     static let timeLimit: TimeInterval = 10
@@ -25,7 +33,11 @@ private final class Edgectl: @unchecked Sendable {
     private let stdoutURL: URL
     private let stderrURL: URL
 
-    init(_ arguments: [String], socket: String, folder: String, stdin: String? = nil) throws {
+    /// The environment holds `EDGE_SOCKET` and `extraEnvironment` only.
+    init(
+        _ arguments: [String], socket: String, folder: String, input: Input = .none,
+        extraEnvironment: [String: String] = [:]
+    ) throws {
         let binary = Bundle(for: Token.self).bundleURL.deletingLastPathComponent().appendingPathComponent("edgectl")
         guard FileManager.default.isExecutableFile(atPath: binary.path(percentEncoded: false)) else {
             throw EdgectlError(description: "edgectl is not at \(binary.path(percentEncoded: false)); run swift build first")
@@ -37,16 +49,19 @@ private final class Edgectl: @unchecked Sendable {
         FileManager.default.createFile(atPath: stderrURL.path(percentEncoded: false), contents: nil)
         process.executableURL = binary
         process.arguments = arguments
-        process.environment = ["EDGE_SOCKET": socket]
+        process.environment = extraEnvironment.merging(["EDGE_SOCKET": socket]) { _, socket in socket }
         process.standardOutput = try FileHandle(forWritingTo: stdoutURL)
         process.standardError = try FileHandle(forWritingTo: stderrURL)
-        // A file and not a pipe: a write to a pipe of a process that exited would raise SIGPIPE here.
-        if let stdin {
+        // Text goes through a file and not a pipe: a write to a pipe of a process that exited would raise SIGPIPE here.
+        switch input {
+        case .none:
+            process.standardInput = FileHandle.nullDevice
+        case .text(let stdin):
             let stdinURL = name.appendingPathExtension("in")
             try Data(stdin.utf8).write(to: stdinURL)
             process.standardInput = try FileHandle(forReadingFrom: stdinURL)
-        } else {
-            process.standardInput = FileHandle.nullDevice
+        case .pipe(let pipe):
+            process.standardInput = pipe
         }
         let exited = self.exited
         process.terminationHandler = { _ in exited.signal() }
@@ -98,7 +113,8 @@ private final class Fixture {
         socket = folder + "/edge.sock"
         let pages = self.pages
         let runner = ActionRunner(workspace: RecordingWorkspace(), keys: FakeKeys(), commands: FakeCommands(), pages: { pages })
-        server = SocketServer(path: socket, handler: EdgeRequestHandler(store: store, runner: runner, reload: {}))
+        let handler = EdgeRequestHandler(store: store, runner: runner, reload: {}, claude: ClaudeSessionService(store: store))
+        server = SocketServer(path: socket, handler: handler)
         try server.start()
     }
 
@@ -111,12 +127,12 @@ private final class Fixture {
         try? FileManager.default.removeItem(atPath: folder)
     }
 
-    func start(_ arguments: [String], stdin: String? = nil) throws -> Edgectl {
-        try Edgectl(arguments, socket: socket, folder: folder, stdin: stdin)
+    func start(_ arguments: [String], stdin: String? = nil, extraEnvironment: [String: String] = [:]) throws -> Edgectl {
+        try Edgectl(arguments, socket: socket, folder: folder, input: stdin.map(Input.text) ?? .none, extraEnvironment: extraEnvironment)
     }
 
-    func run(_ arguments: [String], stdin: String? = nil) throws -> Finished {
-        try start(arguments, stdin: stdin).wait()
+    func run(_ arguments: [String], stdin: String? = nil, extraEnvironment: [String: String] = [:]) throws -> Finished {
+        try start(arguments, stdin: stdin, extraEnvironment: extraEnvironment).wait()
     }
 }
 
@@ -287,5 +303,103 @@ private final class Fixture {
         let list = try fixture.run(["state", "list", "c."])
         #expect(list.status == 0)
         #expect(list.stdout.split(separator: "\n").count == 20)
+    }
+
+    // Checks one hook through the real binary.
+    @Test func claudeHookPublishes() async throws {
+        let fixture = try Fixture()
+        defer { fixture.stop() }
+
+        // A SessionStart payload exits with 0 and prints nothing.
+        let payload = #"{"session_id":"Hook-1","transcript_path":"/Users/example/t.jsonl","cwd":"/Users/example/code/proj","#
+            + #""permission_mode":"default","hook_event_name":"SessionStart","source":"startup"}"#
+        let hook = try fixture.run(["claude-hook"], stdin: payload, extraEnvironment: ["__CFBundleIdentifier": "com.example.term"])
+        #expect(hook.status == 0)
+        #expect(hook.stdout.isEmpty)
+        #expect(hook.stderr.isEmpty)
+
+        // The reply comes after the store update, so the topic exists when the process has exited.
+        let session = try #require(await fixture.store.get(Topic("claude.session.hook-1")!)).value.decode(ClaudeSession.self)
+        #expect(session.state == .idle)
+        #expect(session.project == "proj")
+        #expect(session.terminal == "com.example.term")
+    }
+
+    // Checks a hook with no server (Review Focus 4).
+    @Test func claudeHookWithNoServerIsSilent() throws {
+        let folder = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+
+        let start = Date()
+        let payload = #"{"session_id":"s","hook_event_name":"Stop"}"#
+        let result = try Edgectl(["claude-hook"], socket: folder + "/absent.sock", folder: folder, input: .text(payload)).wait()
+        #expect(Date().timeIntervalSince(start) < 0.5)
+        #expect(result.status == 0)
+        #expect(result.stdout.isEmpty)
+        #expect(result.stderr.isEmpty)
+    }
+
+    // Checks bad stdin and bad arguments.
+    @Test func claudeHookBadInputIsSilent() async throws {
+        let fixture = try Fixture()
+        defer { fixture.stop() }
+
+        // Stdin that is not JSON exits with 0, prints nothing and writes nothing.
+        let notJSON = try fixture.run(["claude-hook"], stdin: "nope")
+        #expect(notJSON.status == 0)
+        #expect(notJSON.stdout.isEmpty)
+        #expect(notJSON.stderr.isEmpty)
+        #expect(await fixture.store.snapshot().isEmpty)
+
+        // Every other argument form exits with 0 and prints nothing, also with a valid payload.
+        let payload = #"{"session_id":"s","hook_event_name":"Stop"}"#
+        for arguments in [["claude-hook", "x"], ["claude-hook", "--print-settings", "y"], ["claude-hook", "--help"]] {
+            let result = try fixture.run(arguments, stdin: payload)
+            #expect(result.status == 0, "\(arguments)")
+            #expect(result.stdout.isEmpty, "\(arguments)")
+            #expect(result.stderr.isEmpty, "\(arguments)")
+        }
+        #expect(await fixture.store.snapshot().isEmpty)
+    }
+
+    // Checks the deadline: a stdin that never closes does not keep the process.
+    @Test func claudeHookWithOpenStdinEnds() throws {
+        let fixture = try Fixture()
+        defer { fixture.stop() }
+
+        let pipe = Pipe()
+        let start = Date()
+        let hook = try Edgectl(["claude-hook"], socket: fixture.socket, folder: fixture.folder, input: .pipe(pipe))
+        let result = try hook.wait()
+        #expect(Date().timeIntervalSince(start) < 1)
+        #expect(result.status == 0)
+        #expect(result.stdout.isEmpty)
+        #expect(result.stderr.isEmpty)
+        // The write end stays open until the process has exited.
+        try pipe.fileHandleForWriting.close()
+    }
+
+    // Checks the settings block.
+    @Test func printSettings() throws {
+        let fixture = try Fixture()
+        defer { fixture.stop() }
+
+        // Stdout is JSON with the key hooks, and each command runs this binary.
+        let result = try fixture.run(["claude-hook", "--print-settings"])
+        #expect(result.status == 0)
+        #expect(result.stderr.isEmpty)
+        let json = try JSONDecoder().decode(JSONValue.self, from: Data(result.stdout.utf8))
+        guard case .object(let hooks)? = json["hooks"] else {
+            Issue.record("the output has no hooks object")
+            return
+        }
+        #expect(hooks.count == ClaudeHookCLI.events.count)
+        let binary = Bundle(for: Token.self).bundleURL.deletingLastPathComponent().appendingPathComponent("edgectl")
+        let command = ClaudeHookCLI.shellQuoted(binary.standardized.path(percentEncoded: false)) + " claude-hook"
+        guard case .array(let groups)? = hooks["Stop"], case .array(let entries)? = groups.first?["hooks"] else {
+            Issue.record("the Stop key has no hook entry")
+            return
+        }
+        #expect(entries.first?["command"] == .string(command))
     }
 }

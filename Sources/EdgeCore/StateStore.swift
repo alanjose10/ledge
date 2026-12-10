@@ -83,6 +83,13 @@ public enum StateError: Error, Sendable, Equatable {
     case tooLarge, tooManyTopics, invalidTTL
 }
 
+/// The decision of an `update` body.
+public enum StateUpdate: Sendable, Equatable {
+    case keep
+    case set(JSONValue, ttl: TimeInterval?)
+    case remove
+}
+
 public actor StateStore {
     public static let maxValueBytes = 262_144
     public static let maxTopics = 1000
@@ -113,25 +120,27 @@ public actor StateStore {
     /// A TTL is above 0 and at most `maxTTL`. A value deeper than `JSONDepth.limit` is too large.
     public func publish(_ topic: Topic, _ value: JSONValue, ttl: TimeInterval? = nil) throws {
         expireDue()
-        // The comparisons are false for NaN, and infinity is above `maxTTL`.
-        if let ttl, !(ttl > 0 && ttl <= Self.maxTTL) { throw StateError.invalidTTL }
-        // Before the encode: the encoder recurses once for each level.
-        guard JSONDepth.maximum(of: value) <= JSONDepth.limit else { throw StateError.tooLarge }
-        guard try EdgeJSON.encoder().encode(value).count <= Self.maxValueBytes else { throw StateError.tooLarge }
-        if entries[topic] == nil, entries.count >= Self.maxTopics { throw StateError.tooManyTopics }
-        let current = now()
-        let entry = StateEntry(topic: topic, value: value, updatedAt: current, expiresAt: ttl.map { current.addingTimeInterval($0) })
-        entries[topic] = entry
-        revision += 1
-        broadcast(.set(entry))
+        try write(topic, value, ttl: ttl)
     }
 
     @discardableResult
     public func delete(_ topic: Topic) -> Bool {
-        guard entries.removeValue(forKey: topic) != nil else { return false }
-        revision += 1
-        broadcast(.removed(topic))
-        return true
+        remove(topic)
+    }
+
+    /// Reads, decides and writes one topic with no suspension point between, so no other call can change the
+    /// topic in between. The body gets the current entry after due entries are removed. `.set` has the limits
+    /// and errors of `publish`; `.remove` of an absent topic and `.keep` change nothing and send no event.
+    @discardableResult
+    public func update(_ topic: Topic, _ body: @Sendable (StateEntry?) -> StateUpdate) throws -> StateUpdate {
+        expireDue()
+        let decision = body(entries[topic])
+        switch decision {
+        case .keep: break
+        case .set(let value, let ttl): try write(topic, value, ttl: ttl)
+        case .remove: remove(topic)
+        }
+        return decision
     }
 
     public func get(_ topic: Topic) -> StateEntry? {
@@ -176,6 +185,28 @@ public actor StateStore {
     public func snapshot() -> [StateEntry] {
         expireDue()
         return sortedEntries()
+    }
+
+    private func write(_ topic: Topic, _ value: JSONValue, ttl: TimeInterval?) throws {
+        // The comparisons are false for NaN, and infinity is above `maxTTL`.
+        if let ttl, !(ttl > 0 && ttl <= Self.maxTTL) { throw StateError.invalidTTL }
+        // Before the encode: the encoder recurses once for each level.
+        guard JSONDepth.maximum(of: value) <= JSONDepth.limit else { throw StateError.tooLarge }
+        guard try EdgeJSON.encoder().encode(value).count <= Self.maxValueBytes else { throw StateError.tooLarge }
+        if entries[topic] == nil, entries.count >= Self.maxTopics { throw StateError.tooManyTopics }
+        let current = now()
+        let entry = StateEntry(topic: topic, value: value, updatedAt: current, expiresAt: ttl.map { current.addingTimeInterval($0) })
+        entries[topic] = entry
+        revision += 1
+        broadcast(.set(entry))
+    }
+
+    @discardableResult
+    private func remove(_ topic: Topic) -> Bool {
+        guard entries.removeValue(forKey: topic) != nil else { return false }
+        revision += 1
+        broadcast(.removed(topic))
+        return true
     }
 
     private static func isDue(_ entry: StateEntry, at date: Date) -> Bool {

@@ -28,6 +28,8 @@ public enum Request: Sendable, Equatable {
     case subscribe(pattern: String)
     case action(JSONValue)
     case reload
+    /// `at` is when `edgectl` read the hook; `terminal` is a bundle identifier of at most 255 characters.
+    case claudeHook(event: ClaudeHookEvent, at: Date, terminal: String?)
 }
 
 public struct RequestEnvelope: Sendable, Equatable {
@@ -78,6 +80,12 @@ public enum WireCodec {
             object["op"] = .string("action")
             object["action"] = action
         case .reload: object["op"] = .string("reload")
+        case .claudeHook(let event, let at, let terminal):
+            object["op"] = .string("claude-hook")
+            // The event holds strings only, so the encode cannot fail; null makes the server refuse the line.
+            object["event"] = (try? EdgeJSON.decoder().decode(JSONValue.self, from: EdgeJSON.encoder().encode(event))) ?? .null
+            object["at"] = .number(at.timeIntervalSince1970)
+            if let terminal { object["terminal"] = .string(terminal) }
         }
         object["id"] = id
         return line(.object(object))
@@ -141,6 +149,8 @@ public enum WireCodec {
             case "action":
                 guard let action = object["action"] else { throw missing("action") }
                 request = .action(action)
+            case "claude-hook":
+                request = try claudeHook(object)
             default:
                 return .failure(ProtocolError(code: .unknownOp, message: "unknown op"))
             }
@@ -182,6 +192,16 @@ public enum WireCodec {
         if let entry = object["entry"] { return .reply(id: id, .entry(try entry.decode(StateEntry.self))) }
         if let entries = object["entries"] { return .reply(id: id, .entries(try entries.decode([StateEntry].self))) }
         return .reply(id: id, .ok)
+    }
+
+    private static func claudeHook(_ object: [String: JSONValue]) throws -> Request {
+        guard let value = object["event"], value != .null else { throw missing("event") }
+        guard let event = try? value.decode(ClaudeHookEvent.self) else { throw wrongType("event") }
+        guard let seconds = try number(object, "at") else { throw missing("at") }
+        guard seconds.isFinite else { throw wrongType("at") }
+        let terminal = try string(object, "terminal")
+        if let terminal, terminal.count > 255 { throw wrongType("terminal") }
+        return .claudeHook(event: event, at: Date(timeIntervalSince1970: seconds), terminal: terminal)
     }
 
     private static func missing(_ field: String) -> ProtocolError {

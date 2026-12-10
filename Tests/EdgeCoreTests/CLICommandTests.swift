@@ -167,6 +167,108 @@ private func entry(_ name: String, _ value: JSONValue) -> StateEntry {
         }
     }
 
+    // Checks the forms of claude-hook: two forms run, and every other form is ignored with no usage error.
+    @Test func parsesClaudeHook() {
+        #expect(parsed(["claude-hook"]) == .claudeHook)
+        #expect(parsed(["claude-hook", "--print-settings"]) == .claudeHookPrintSettings)
+        for arguments in [["claude-hook", "x"], ["claude-hook", "--print-settings", "y"], ["claude-hook", "--help"]] {
+            #expect(parsed(arguments) == .claudeHookIgnored, "\(arguments)")
+        }
+        #expect(CLICommand.usage.contains("edgectl claude-hook\n"))
+        #expect(CLICommand.usage.contains("edgectl claude-hook --print-settings"))
+    }
+
+    // Checks the settings block: sorted pretty JSON, one key for each of the 13 events, and a quoted path.
+    @Test func settingsBlockShape() throws {
+        #expect(ClaudeHookCLI.events == [
+            "SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest", "PermissionDenied", "PostToolUse",
+            "PostToolUseFailure", "Notification", "Elicitation", "ElicitationResult", "Stop", "StopFailure", "SessionEnd",
+        ])
+        let text = ClaudeHookCLI.settingsBlock(executablePath: "/opt/edge ctl/it's/edgectl")
+        let json = try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8))
+        guard case .object(let root) = json, case .object(let hooks)? = root["hooks"] else {
+            Issue.record("the block has no hooks object")
+            return
+        }
+        #expect(Array(root.keys) == ["hooks"])
+        #expect(hooks.count == 13)
+        #expect(Set(hooks.keys) == Set(ClaudeHookCLI.events))
+        let command = #"'/opt/edge ctl/it'\''s/edgectl' claude-hook"#
+        let group: JSONValue = .array([.object(["hooks": .array([.object([
+            "type": .string("command"), "command": .string(command), "async": .bool(true), "timeout": .number(5),
+        ])])])])
+        for (name, value) in hooks {
+            #expect(value == group, "\(name)")
+        }
+        // Pretty printed, with the event names in sorted order.
+        #expect(text.contains("\n  "))
+        let positions = ClaudeHookCLI.events.sorted().compactMap { text.range(of: "\"\($0)\"")?.lowerBound }
+        #expect(positions.count == 13)
+        #expect(positions == positions.sorted())
+    }
+
+    // Checks the shell quotes: each path is in single quotes, and a quote in it becomes '\''.
+    @Test func shellQuoting() {
+        #expect(ClaudeHookCLI.shellQuoted("/usr/local/bin/edgectl") == "'/usr/local/bin/edgectl'")
+        #expect(ClaudeHookCLI.shellQuoted("it's") == #"'it'\''s'"#)
+        #expect(ClaudeHookCLI.shellQuoted("$(x) `y` \"z\"") == #"'$(x) `y` "z"'"#)
+        #expect(ClaudeHookCLI.shellQuoted("") == "''")
+    }
+
+    // Checks that the executable path becomes absolute and loses . and .. with no symlink resolution.
+    @Test func executablePathIsAbsolute() {
+        #expect(ClaudeHookCLI.absolutePath("/usr/local/bin/edgectl", currentDirectory: "/tmp") == "/usr/local/bin/edgectl")
+        #expect(ClaudeHookCLI.absolutePath("./bin/../edgectl", currentDirectory: "/opt/x") == "/opt/x/edgectl")
+        #expect(ClaudeHookCLI.absolutePath("/var/./tmp/edgectl", currentDirectory: "/") == "/var/tmp/edgectl")
+    }
+
+    // Checks that a large and deep payload gives a small request: only the known fields reach the request.
+    @Test func requestFromPayload() async throws {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let request = await Task {
+            let deep = String(repeating: "[", count: 400) + String(repeating: "]", count: 400)
+            let payload = #"{"session_id":"abc","hook_event_name":"PostToolUse","tool_name":"Bash","cwd":"/Users/example/proj","tool_input":"#
+                + deep + #","tool_response":""# + String(repeating: "x", count: 3_000_000) + #""}"#
+            return ClaudeHookCLI.request(stdin: Data(payload.utf8), now: now, environment: [:])
+        }.value
+        let expected = ClaudeHookEvent(sessionID: "abc", cwd: "/Users/example/proj", eventName: "PostToolUse", toolName: "Bash")
+        #expect(request == .claudeHook(event: expected, at: now, terminal: nil))
+        if let request {
+            #expect(WireCodec.encode(request, id: .number(1)).count < 2048)
+        }
+    }
+
+    // Checks that input that is not a hook payload, or is above 16 MiB, gives no request.
+    @Test func requestRejectsBadInput() {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let bad = ["", "nope", "[]", #"{"hook_event_name":"Stop"}"#, #"{"session_id":5,"hook_event_name":"Stop"}"#]
+        for text in bad {
+            #expect(ClaudeHookCLI.request(stdin: Data(text.utf8), now: now, environment: [:]) == nil, "\(text)")
+        }
+        let valid = Data(#"{"session_id":"s","hook_event_name":"Stop"}"#.utf8)
+        #expect(ClaudeHookCLI.request(stdin: valid, now: now, environment: [:]) != nil)
+        // The same payload with trailing spaces is still JSON, but above the limit.
+        var padded = valid
+        padded.append(Data(repeating: 0x20, count: ClaudeHookCLI.maxStdinBytes + 1 - valid.count))
+        #expect(ClaudeHookCLI.request(stdin: padded, now: now, environment: [:]) == nil)
+    }
+
+    // Checks the terminal: a bundle identifier of 1 to 255 characters of A-Za-z0-9.- is kept, all else dropped.
+    @Test func terminalFromEnvironment() {
+        let key = "__CFBundleIdentifier"
+        #expect(ClaudeHookCLI.terminal(environment: [key: "com.mitchellh.ghostty"]) == "com.mitchellh.ghostty")
+        #expect(ClaudeHookCLI.terminal(environment: [key: "com.Apple-Terminal.2"]) == "com.Apple-Terminal.2")
+        #expect(ClaudeHookCLI.terminal(environment: [key: String(repeating: "a", count: 255)]) == String(repeating: "a", count: 255))
+        for bad in ["bad id!", "", String(repeating: "a", count: 256), "com.example_term", "com.é"] {
+            #expect(ClaudeHookCLI.terminal(environment: [key: bad]) == nil, "\(bad)")
+        }
+        #expect(ClaudeHookCLI.terminal(environment: [:]) == nil)
+        let payload = Data(#"{"session_id":"s","hook_event_name":"Stop"}"#.utf8)
+        let now = Date(timeIntervalSince1970: 1)
+        #expect(ClaudeHookCLI.request(stdin: payload, now: now, environment: [key: "com.mitchellh.ghostty"])
+            == .claudeHook(event: ClaudeHookEvent(sessionID: "s", eventName: "Stop"), at: now, terminal: "com.mitchellh.ghostty"))
+    }
+
     // Checks the socket path: the environment wins, an empty value counts as not set.
     @Test func socketPathFromEnvironment() {
         let fallback = EdgePaths.configDirectory.appending(path: "edge.sock").path(percentEncoded: false)

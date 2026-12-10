@@ -8,17 +8,19 @@ public protocol RequestHandling: Sendable {
     func subscribe(pattern: String) async -> Result<AsyncStream<StateChange>, ProtocolError>
 }
 
-/// Maps requests to the state store, the action runner and the reload closure.
+/// Maps requests to the state store, the action runner, the reload closure and the Claude Code session service.
 /// Failure messages are fixed texts: they never hold a topic, a value or a field of an action.
 public struct EdgeRequestHandler: RequestHandling {
     private let store: StateStore
     private let runner: ActionRunner
     private let reload: @Sendable () -> Void
+    private let claude: ClaudeSessionService
 
-    public init(store: StateStore, runner: ActionRunner, reload: @escaping @Sendable () -> Void) {
+    public init(store: StateStore, runner: ActionRunner, reload: @escaping @Sendable () -> Void, claude: ClaudeSessionService) {
         self.store = store
         self.runner = runner
         self.reload = reload
+        self.claude = claude
     }
 
     public func handle(_ request: Request) async -> Reply {
@@ -62,6 +64,10 @@ public struct EdgeRequestHandler: RequestHandling {
             }
         case .reload:
             reload()
+            return .ok
+        case .claudeHook(let event, let at, let terminal):
+            // A hook has no use for an error, so every outcome is ok.
+            await claude.handle(event, at: at, terminal: terminal)
             return .ok
         }
     }

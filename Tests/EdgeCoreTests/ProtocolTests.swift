@@ -65,6 +65,52 @@ import Testing
         #expect(decodeFailure(#"{"op":"dance"}"#)?.code == .unknownOp)
     }
 
+    // A claude-hook request survives encode then decode, with and without a terminal; `at` is a number on the wire.
+    @Test func claudeHookRoundTrip() throws {
+        let event = ClaudeHookEvent(sessionID: "s1", cwd: "/Users/example/proj", eventName: "PreToolUse", toolName: "Bash")
+        let at = Date(timeIntervalSince1970: 1_700_000_000.25)
+        for terminal: String? in ["com.example.term", nil] {
+            let request = Request.claudeHook(event: event, at: at, terminal: terminal)
+            let line = WireCodec.encode(request, id: .number(2))
+            let json = try parse(line)
+            #expect(json["op"] == .string("claude-hook"))
+            #expect(json["at"] == .number(1_700_000_000.25))
+            #expect(json["event"] == .object([
+                "session_id": .string("s1"), "cwd": .string("/Users/example/proj"),
+                "hook_event_name": .string("PreToolUse"), "tool_name": .string("Bash"),
+            ]))
+            #expect(json["terminal"] == terminal.map(JSONValue.string))
+            #expect(try WireCodec.decodeRequest(line).get() == RequestEnvelope(id: .number(2), request: request))
+        }
+        // A terminal of 255 characters passes, and a null terminal counts as absent.
+        let long = String(repeating: "a", count: 255)
+        let text = #"{"op":"claude-hook","event":{"session_id":"s","hook_event_name":"Stop"},"at":5,"terminal":"\#(long)"}"#
+        #expect(try WireCodec.decodeRequest(Data(text.utf8)).get().request
+            == .claudeHook(event: ClaudeHookEvent(sessionID: "s", eventName: "Stop"), at: Date(timeIntervalSince1970: 5), terminal: long))
+        let null = #"{"op":"claude-hook","event":{"session_id":"s","hook_event_name":"Stop"},"at":5,"terminal":null}"#
+        #expect(try WireCodec.decodeRequest(Data(null.utf8)).get().request
+            == .claudeHook(event: ClaudeHookEvent(sessionID: "s", eventName: "Stop"), at: Date(timeIntervalSince1970: 5), terminal: nil))
+    }
+
+    // A claude-hook request with no event, a bad event, a bad `at` or a bad terminal gives bad_request.
+    @Test func claudeHookBadRequests() {
+        let event = #"{"session_id":"s","hook_event_name":"Stop"}"#
+        let bad = [
+            #"{"op":"claude-hook"}"#,
+            #"{"op":"claude-hook","event":{"hook_event_name":"Stop"},"at":1}"#,
+            #"{"op":"claude-hook","event":{"session_id":"s"},"at":1}"#,
+            #"{"op":"claude-hook","event":5,"at":1}"#,
+            #"{"op":"claude-hook","event":null,"at":1}"#,
+            #"{"op":"claude-hook","event":\#(event),"at":"x"}"#,
+            #"{"op":"claude-hook","event":\#(event)}"#,
+            #"{"op":"claude-hook","event":\#(event),"at":1,"terminal":5}"#,
+            #"{"op":"claude-hook","event":\#(event),"at":1,"terminal":"\#(String(repeating: "a", count: 256))"}"#,
+        ]
+        for text in bad {
+            #expect(decodeFailure(text)?.code == .badRequest, "\(text)")
+        }
+    }
+
     // A null or absent ttl and prefix both mean nil.
     @Test func nullOptionalFields() throws {
         let publish = try WireCodec.decodeRequest(Data(#"{"op":"publish","topic":"a","value":1,"ttl":null}"#.utf8)).get()

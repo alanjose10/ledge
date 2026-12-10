@@ -4,12 +4,13 @@ import EdgeCore
 @testable import EdgeServices
 
 private func makeHandler(
+    store: StateStore = StateStore(),
     workspace: RecordingWorkspace = RecordingWorkspace(),
     pages: RecordingPages? = nil,
     reload: @escaping @Sendable () -> Void = {}
 ) -> EdgeRequestHandler {
     let runner = ActionRunner(workspace: workspace, keys: FakeKeys(), commands: FakeCommands(), pages: { pages })
-    return EdgeRequestHandler(store: StateStore(), runner: runner, reload: reload)
+    return EdgeRequestHandler(store: store, runner: runner, reload: reload, claude: ClaudeSessionService(store: store))
 }
 
 private func action(_ text: String) throws -> JSONValue {
@@ -98,6 +99,21 @@ private func action(_ text: String) throws -> JSONValue {
         let handler = makeHandler(reload: { calls.increment() })
         #expect(await handler.handle(.reload) == .ok)
         #expect(calls.value == 1)
+    }
+
+    // Checks that a claude-hook request replies ok and writes the session topic.
+    @Test func claudeHookPublishesSession() async throws {
+        let store = StateStore()
+        let handler = makeHandler(store: store)
+        let event = ClaudeHookEvent(sessionID: "S1", cwd: "/Users/example/code/proj", eventName: "UserPromptSubmit")
+        #expect(await handler.handle(.claudeHook(event: event, at: Date(), terminal: "com.example.term")) == .ok)
+        let session = try #require(await store.get(Topic("claude.session.s1")!)).value.decode(ClaudeSession.self)
+        #expect(session.state == .working)
+        #expect(session.terminal == "com.example.term")
+
+        // An event with no valid topic also replies ok: a hook has no use for an error.
+        let bad = ClaudeHookEvent(sessionID: "", eventName: "Stop")
+        #expect(await handler.handle(.claudeHook(event: bad, at: Date(), terminal: nil)) == .ok)
     }
 
     // Checks that a bad pattern is rejected and a good one gives a stream.

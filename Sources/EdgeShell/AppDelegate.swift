@@ -61,7 +61,9 @@ import EdgeWidgets
         let store = stateService?.store ?? StateStore()
         let runner = ActionRunner(
             workspace: SystemWorkspace(), keys: SystemKeystrokes(), commands: SystemCommands(), pages: { model })
-        let handler = EdgeRequestHandler(store: store, runner: runner) { layoutStore.reloadNow() }
+        let claude = ClaudeSessionService(store: store)
+        let handler = EdgeRequestHandler(
+            store: store, runner: runner, reload: { layoutStore.reloadNow() }, claude: claude)
 
         var socketAvailable = false
         if folderReady {
