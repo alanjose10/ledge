@@ -174,6 +174,22 @@ public enum WebWidget: BuiltInWidget {
     @MainActor public static func body(config: Config, context: WidgetContext) -> some View {
         WebTile(config: config, unit: context.metrics.unit)
     }
+
+    static let offText = "Web pages are off in private mode."
+
+    /// The same type, size rule and config check, but a tile with `offText` and no web view: it loads no page.
+    public static var offDescriptor: WidgetDescriptor {
+        WidgetDescriptor(
+            type: type, displayName: displayName, sizeRule: sizeRule,
+            checkConfig: { _ = try $0.decode(Config.self) }
+        ) { context in
+            _ = try context.config.decode(Config.self)
+            return AnyView(
+                PlaceholderText(text: offText, unit: context.metrics.unit)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .tileBackground(unit: context.metrics.unit))
+        }
+    }
 }
 
 // Same subsystem and category as `EdgeLog.layout`, which lives in EdgeServices and is not a dependency here.

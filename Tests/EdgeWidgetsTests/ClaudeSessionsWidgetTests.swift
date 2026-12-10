@@ -48,8 +48,8 @@ private final class RecordingActions: ActionDispatching {
 }
 
 @Suite struct ClaudeSessionsWidgetTests {
-    // Rows are needs-you, working, done, idle; inside one state the oldest first.
-    @Test func rowsAreSortedByStateThenAge() {
+    // Rows are needs-you, working, done, idle; inside one state the most recent change first.
+    @Test func rowsAreSortedByStateThenRecentChange() {
         let rows = ClaudeSessionsWidget.rows(from: [
             session("a", .idle, since: 1),
             session("b", .working, since: 5),
@@ -57,7 +57,7 @@ private final class RecordingActions: ActionDispatching {
             session("d", .working, since: 2),
             session("e", .done, since: 3),
         ])
-        #expect(rows.map(\.id) == ["c", "d", "b", "e", "a"].map { "claude.session." + $0 })
+        #expect(rows.map(\.id) == ["c", "b", "d", "e", "a"].map { "claude.session." + $0 })
         #expect(rows.map(\.state) == [.needsYou, .working, .working, .done, .idle])
     }
 
@@ -65,6 +65,17 @@ private final class RecordingActions: ActionDispatching {
     @Test func equalRowsAreSortedById() {
         let rows = ClaudeSessionsWidget.rows(from: [session("z", .done, since: 0), session("m", .done, since: 0)])
         #expect(rows.map(\.id) == ["claude.session.m", "claude.session.z"])
+    }
+
+    // The order does not depend on the input order.
+    @Test func orderIsStableForAnyInputOrder() {
+        let input = [
+            session("b", .needsYou, since: 3), session("a", .needsYou, since: 3), session("c", .needsYou, since: 7),
+            session("d", .idle, since: 9), session("e", .working, since: 0),
+        ]
+        let expected = ["c", "a", "b", "e", "d"].map { "claude.session." + $0 }
+        #expect(ClaudeSessionsWidget.rows(from: input).map(\.id) == expected)
+        #expect(ClaudeSessionsWidget.rows(from: input.reversed()).map(\.id) == expected)
     }
 
     // A row takes its fields from the session value and never shows the cwd.
@@ -115,7 +126,7 @@ private final class RecordingActions: ActionDispatching {
         let many = (0..<200).map { session(String(format: "s%03d", $0), .working, since: Double($0)) }
         let rows = ClaudeSessionsWidget.rows(from: many)
         #expect(rows.count == 200)
-        #expect(rows.first?.id == "claude.session.s000")
+        #expect(rows.first?.id == "claude.session.s199")
         #expect(StatusListWidget.visibleRows(itemCount: rows.count, capacity: 6) == (shown: 5, more: 195))
     }
 
@@ -174,6 +185,73 @@ private final class RecordingActions: ActionDispatching {
         #expect(ClaudeSessionsWidget.capacity(height: 200, rowHeight: 0) == 0)
         #expect(ClaudeSessionsWidget.capacity(height: .infinity, rowHeight: 40) == 0)
         #expect(ClaudeSessionsWidget.capacity(height: .nan, rowHeight: 40) == 0)
+    }
+
+    // The 4×4 and 6×4 rows use text, dot, spacing and row height 1.3 to 1.5 times those of 4×2.
+    @Test func rowStyleGrowsInTallSizes() {
+        let small = ClaudeSessionsWidget.rowStyle(for: GridSize(columns: 4, rows: 2))
+        #expect(small.fontSize == 22)
+        #expect(small.rowHeight == 44)
+        for size in [GridSize(columns: 4, rows: 4), GridSize(columns: 6, rows: 4)] {
+            let large = ClaudeSessionsWidget.rowStyle(for: size)
+            for (a, b) in [
+                (large.fontSize, small.fontSize), (large.dotSize, small.dotSize), (large.spacing, small.spacing),
+                (large.rowHeight, small.rowHeight),
+            ] {
+                #expect((1.3...1.5).contains(a / b))
+            }
+        }
+    }
+
+    // On the 2560×720 strip with 4 grid rows, 6 rows fit in 4×2 and 10 rows fit in 4×4 and 6×4.
+    @Test func rowsThatFitForEachSize() {
+        let metrics = GridMetrics(container: CGSize(width: 2560, height: 720), grid: GridSize(columns: 16, rows: 4))
+        #expect(ClaudeSessionsWidget.rowsThatFit(size: GridSize(columns: 4, rows: 2), metrics: metrics) == 6)
+        #expect(ClaudeSessionsWidget.rowsThatFit(size: GridSize(columns: 4, rows: 4), metrics: metrics) == 10)
+        #expect(ClaudeSessionsWidget.rowsThatFit(size: GridSize(columns: 6, rows: 4), metrics: metrics) == 10)
+    }
+
+    // The count of rows that fit does not change with the scale of the display.
+    @Test func rowsThatFitAtHalfScale() {
+        let metrics = GridMetrics(container: CGSize(width: 1280, height: 360), grid: GridSize(columns: 16, rows: 4))
+        #expect(ClaudeSessionsWidget.rowsThatFit(size: GridSize(columns: 4, rows: 2), metrics: metrics) == 6)
+        #expect(ClaudeSessionsWidget.rowsThatFit(size: GridSize(columns: 6, rows: 4), metrics: metrics) == 10)
+    }
+
+    // A zero container or an empty grid gives no rows.
+    @Test func rowsThatFitWithUnusableMetrics() {
+        let size = GridSize(columns: 6, rows: 4)
+        let zero = GridMetrics(container: .zero, grid: GridSize(columns: 16, rows: 4))
+        let empty = GridMetrics(container: CGSize(width: 2560, height: 720), grid: GridSize(columns: 0, rows: 0))
+        #expect(ClaudeSessionsWidget.rowsThatFit(size: size, metrics: zero) == 0)
+        #expect(ClaudeSessionsWidget.rowsThatFit(size: size, metrics: empty) == 0)
+    }
+
+    // In 6×4, ten sessions all fit; twelve sessions show nine rows and the line "+3 more".
+    @Test func overflowInLargestSize() {
+        let metrics = GridMetrics(container: CGSize(width: 2560, height: 720), grid: GridSize(columns: 16, rows: 4))
+        let fit = ClaudeSessionsWidget.rowsThatFit(size: GridSize(columns: 6, rows: 4), metrics: metrics)
+        #expect(StatusListWidget.visibleRows(itemCount: 10, capacity: fit) == (shown: 10, more: 0))
+        #expect(StatusListWidget.visibleRows(itemCount: 12, capacity: fit) == (shown: 9, more: 3))
+    }
+
+    // Only a needs-you row gets the tint and the strong project name.
+    @Test func onlyNeedsYouIsEmphasized() {
+        #expect(ClaudeSessionsWidget.isEmphasized(.needsYou))
+        #expect(!ClaudeSessionsWidget.isEmphasized(.working))
+        #expect(!ClaudeSessionsWidget.isEmphasized(.done))
+        #expect(!ClaudeSessionsWidget.isEmphasized(.idle))
+    }
+
+    // The state word "needs you" shows only for a needs-you row in 6×4.
+    @Test func stateWordOnlyInWideSize() {
+        let wide = GridSize(columns: 6, rows: 4)
+        #expect(ClaudeSessionsWidget.stateWord(.needsYou, size: wide) == "needs you")
+        #expect(ClaudeSessionsWidget.stateWord(.working, size: wide) == nil)
+        #expect(ClaudeSessionsWidget.stateWord(.done, size: wide) == nil)
+        #expect(ClaudeSessionsWidget.stateWord(.idle, size: wide) == nil)
+        #expect(ClaudeSessionsWidget.stateWord(.needsYou, size: GridSize(columns: 4, rows: 4)) == nil)
+        #expect(ClaudeSessionsWidget.stateWord(.needsYou, size: GridSize(columns: 4, rows: 2)) == nil)
     }
 
     // The overflow row names the number of rows that are not shown.

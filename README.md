@@ -20,7 +20,8 @@ make clean    # remove the build output
 `make run` stops a running instance first. Otherwise `open` only brings the old instance to the front.
 Use `make stop` to stop the app.
 `make stop` sends `SIGTERM`. The app then saves the state and removes the socket file, as for **Quit**.
-Only one instance runs at a time. A second start finds the socket of the first instance and quits.
+Only one instance runs at a time for each config folder. A second start finds the socket of the first instance and quits.
+To run a second instance for a check, see [Run an isolated instance](#run-an-isolated-instance).
 
 The app has no Dock icon. Use the menu bar item to control it.
 
@@ -36,7 +37,29 @@ To use a different identity, set `CODESIGN_IDENTITY`. See [Signature and Accessi
 
 The layout is in `~/Library/Application Support/EdgeDashboard/layout.json`.
 On the first start, the app makes the folder and writes a default layout.
+The app never replaces a `layout.json` that exists. To get the default layout again, delete the file and start the app.
 The app loads the file again each time you save it.
+
+The default layout has one page, `Main`, on a grid of 16 columns and 4 rows:
+
+```
+ 0         4               10                 15 16
++---------+---------------+------------------+--+
+|  clock  |               |   now playing    |b3|
+|         |  Claude Code  |                  |b4|
++----+----+  sessions     +------------------+--+
+| b1 | b2 |               |   text (note)       |
+|    |    |               |                     |
++----+----+---------------+---------------------+
+```
+
+- A clock, the [Claude Code sessions](#claude-code-sessions) and [Now playing](#now-playing).
+- Buttons that open apps of macOS: Safari (b1), Terminal (b2), Music (b3) and System Settings (b4).
+- A `core.text` tile on the topic `note`. Its placeholder is a command that sets the text:
+  `edgectl publish note '"Hello"'`.
+
+The default layout has no web widget and no `shell`, `keystroke` or `open-url` action.
+So a first start runs no command, and the app makes no network request of its own.
 
 The grid has columns and rows. Each widget has a frame `[x, y, w, h]` in cells; the origin is the top left cell.
 Each widget type supports only some sizes:
@@ -44,12 +67,12 @@ Each widget type supports only some sizes:
 | Type | Sizes (columns × rows) | Config |
 |---|---|---|
 | `core.clock` | 2×1, 3×2, 4×2 | `hour24`, `showSeconds`, `showDate`, `timeZone` |
-| `core.button` | 1×1, 2×1, 2×2 | `icon` (an SF Symbol name), `label`, `color`, `action` (necessary), `stateTopic` |
+| `core.button` | 1×1, 2×1, 2×2 | `icon` (an SF Symbol name, or `app`), `label`, `color`, `action` (necessary), `stateTopic` |
 | `core.text` | any | `topic` (necessary), `placeholder` |
 | `core.progress` | 2×1 or larger | `topic` (necessary), `placeholder` |
 | `core.status-list` | 3×2 or larger | `topic` (necessary), `placeholder` |
 | `claude.sessions` | 4×2, 4×4, 6×4 | none |
-| `core.now-playing` | 4×2, 5×2, 6×4 | none |
+| `core.now-playing` | 4×2, 5×2, 6×2, 6×4 | none |
 | `core.web` | 2×1 or larger | `url` (necessary), `refreshSeconds`, `zoom` |
 
 The button actions are in [Actions](#actions). The topic widgets are in [Topic widgets](#topic-widgets).
@@ -89,6 +112,21 @@ Example:
 }
 ```
 
+The `icon` value `app` shows the real icon of the app that an `open-app` action with a `bundleId` opens:
+
+```json
+{ "id": "mail", "type": "core.button", "frame": [5, 0, 1, 1],
+  "config": { "icon": "app", "label": "Mail",
+              "action": { "kind": "open-app", "bundleId": "com.apple.mail" } } }
+```
+
+- The value `app` always means the app icon. You cannot use the SF Symbol with the name `app`.
+- The app icon has its own colors. The tile color does not change.
+- The button does not start the app to get the icon.
+- A `stateTopic` value can set `icon` to `app`. The app is always the app of the config `action`; a state value cannot select an app.
+- With a different action kind, an `open-app` action with only a `path`, or an app that is not installed, the button shows no icon.
+  The button then shows the `label`, or the action kind when there is no `label`.
+
 A fault in the file never stops the app:
 
 - If the file does not load, the app keeps the last good layout. The menu bar item shows a warning symbol and the error.
@@ -113,6 +151,7 @@ edgectl page Work                                    # shows the page "Work"
 edgectl page next                                    # shows the next page (or "previous")
 edgectl reload                                       # loads layout.json again
 edgectl media toggle                                 # play or pause (also next or previous)
+edgectl layout problems                              # prints each problem of the layout
 edgectl claude-hook --print-settings                 # prints the hooks block for Claude Code
 edgectl help                                         # prints the usage
 ```
@@ -135,7 +174,48 @@ Exit codes:
 | `1` | The command failed. `edgectl` prints the error code and a message, for example `edgectl: not_found: topic not found`. |
 | `2` | The app does not run. |
 
+`layout problems` prints one line for each widget problem: the widget id, the page index (from 0) and a code, with tabs between them.
+The codes are `unknown-type`, `out-of-bounds`, `unsupported-size`, `overlap` and `bad-config`.
+If the layout file does not load, the only line is `-`, `-` and a code that starts with `file-`.
+Before the first load, the line has the code `not-loaded`.
+The list stops after 500 problems, and a last line `-`, `-`, `more` then shows that it was cut.
+In the id, each character that is not printable ASCII shows as `?`. An id longer than 256 bytes is cut and ends with `...`.
+It exits with `0` and prints nothing when the layout has no problems, and with `1` when it has problems.
+
 Set `EDGE_SOCKET` to use a different socket path.
+
+## Run an isolated instance
+
+Set `EDGE_DASHBOARD_HOME` to an absolute path to run a second instance next to your own, for example for an automated check.
+The app and `edgectl` then use that folder for all files: `layout.json`, `state.json`, `edge.sock` and `instance.lock`.
+If the socket path in that folder is too long for a socket address, the socket goes to `edge-<hash>.sock` in the temporary folder of your user.
+`edgectl` finds the same path. Two spellings of one folder give one path.
+These values are an error: an empty value, a relative path, and a path to the default folder, also with another case,
+a double slash or a symlink. `edgectl` then exits with `2`, and the app quits at start. Neither uses the default folder.
+The app also quits with `2` when the folder is a file or a symlink, or when it cannot make the folder.
+
+In this private mode the app:
+
+- makes no panel and no menu bar item, so nothing covers a display;
+- shows no simulator window, unless `EDGE_DASHBOARD_SIMULATOR=1`;
+- never changes the login item, and never reads or writes its saved settings;
+- never asks for a permission, and has the now-playing poll off;
+- refuses the `keystroke`, `media`, `shell`, `shortcut`, `open-app` and `open-url` actions with `off in private mode`,
+  also inside a `multi`. The socket gets the same error for `media`, and `forbidden` for the other kinds, as always;
+- brings no app to the front when you tap a Claude Code session;
+- loads no web page. A web widget shows the text `Web pages are off in private mode.`
+
+The `page` action, the layout store, the state store and the socket server run.
+Run `swift build` first. The app binary is `.build/debug/EdgeShell`.
+
+```sh
+home=$(mktemp -d)
+EDGE_DASHBOARD_HOME=$home .build/debug/EdgeShell & pid=$!
+sleep 1
+EDGE_DASHBOARD_HOME=$home .build/debug/edgectl ping
+EDGE_DASHBOARD_HOME=$home .build/debug/edgectl layout problems
+kill $pid
+```
 
 ## State
 
@@ -204,6 +284,25 @@ edgectl publish mic.state '{"icon":"mic.slash","label":"Muted","color":"#FF3B30"
 edgectl publish mic.state '{"badge":3}'
 ```
 
+### Status page example
+
+`examples/status-feed.sh` publishes local data for a `Status` page:
+
+| Topic | Widget | Data |
+|---|---|---|
+| `mac.power` | `core.text` | The battery charge and the power source. |
+| `mac.disk` | `core.progress` | The used part of the data volume. |
+| `dev.services` | `core.status-list` | One row for each local port in `EDGE_PORTS`. |
+| `github.reviews` | `core.text` | The pull requests that wait for your review. Only with `EDGE_GITHUB=1`. |
+
+```sh
+EDGE_PORTS="db:5432 api:8080" examples/status-feed.sh --loop 60
+```
+
+Each value has a time limit of 300 seconds, so a stopped script leaves no old data.
+The script uses the network only with `EDGE_GITHUB=1`, through `gh`.
+Set `EDGE_DRY_RUN=1` to print each command and publish nothing.
+
 ## Actions
 
 A button runs its `action` when you tap it. An action is an object with a `kind`:
@@ -237,8 +336,13 @@ and the time since the state changed.
 | `done` | green | Claude Code stopped and waits for the next prompt. |
 | `idle` | gray | The session started and has no prompt yet. |
 
-The rows go in this order: `needs-you`, `working`, `done`, `idle`. In each state, the oldest row is first.
-In `needs-you`, the row shows the message of Claude Code, if one exists.
+The rows go in this order: `needs-you`, `working`, `done`, `idle`. In each state, the row with the most recent change
+is first. Rows with the same state and the same time go in the order of the session id.
+A `needs-you` row has an orange tint behind the full row and a bold project name.
+In `needs-you`, the row shows the message of Claude Code, if one exists. In the 6×4 size, the row also shows the
+text `needs you` before the time.
+The 4×4 and 6×4 sizes use larger rows than 4×2, so you can read them from a distance. On a 2560×720 display with
+4 grid rows, 4×2 shows 6 rows and the other sizes show 10 rows. If more sessions exist, the last row shows `+N more`.
 Tap a row to bring the terminal app of the session to the front. The app only brings forward a terminal app
 that is open. It never opens an app, and it never brings the dashboard itself to the front.
 macOS can refuse the activation.
@@ -297,6 +401,8 @@ The app reads the tab title each 5 s. It skips incognito windows.
 ```
 
 The widget shows a text and three controls: previous, play/pause and next.
+The widget has the sizes 4×2, 5×2, 6×2 and 6×4. A wider tile gives the text and the controls more width.
+A title that is too long ends in "…". It has one line when a second line is under it, else two lines.
 For a YouTube video, the text is the video title.
 For YouTube Music, the text is the song name. In some states that site gives no song name in its tab title, and the text is then `YouTube Music`.
 Chrome does not tell if the tab plays, so the widget shows no play state, no artwork and no progress bar.
@@ -356,6 +462,7 @@ The navigation limits:
 
 ## Security
 
+- `EDGE_DASHBOARD_HOME` comes from the environment of the process that starts the app. That process is trusted, as the layout file is. No socket request can change it.
 - The app has no network port. `edgectl` talks to the app through a Unix socket, `edge.sock`, in the config folder.
 - The socket has mode `0600`, and the config folder has mode `0700`. Only your user can connect.
 - If the config folder is a symlink or is not a folder, the app does not use it. The app then runs with no socket and no `state.json`, and the menu bar item shows the error.

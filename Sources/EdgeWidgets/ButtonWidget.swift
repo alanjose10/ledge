@@ -48,9 +48,48 @@ public enum ButtonWidget: BuiltInWidget {
 
     static let missingSymbol = "questionmark.square.dashed"
 
+    /// The icon value that selects the icon of the app that the action opens.
+    static let appIconValue = "app"
+
+    enum IconChoice: Equatable {
+        case none
+        case symbol(String)
+        case app(bundleID: String)
+    }
+
+    /// What the tile draws in place of the icon value.
+    enum TileIcon: Equatable {
+        case symbol(String)
+        case image(NSImage)
+    }
+
     static func symbolName(_ icon: String?) -> String? {
         guard let icon, NSImage(systemSymbolName: icon, accessibilityDescription: nil) != nil else { return nil }
         return icon
+    }
+
+    /// The value "app" gives the icon of the app of an `open-app` action with a bundle identifier, else no icon.
+    /// The bundle identifier comes only from the action, because a state value must not select an app.
+    static func iconChoice(_ icon: String?, action: Action) -> IconChoice {
+        guard let icon else { return .none }
+        guard icon == appIconValue else { return .symbol(icon) }
+        if case .openApp(let bundleID?, _) = action, !bundleID.isEmpty { return .app(bundleID: bundleID) }
+        return .none
+    }
+
+    /// An app that is not installed gives no icon. An unknown symbol gives the missing symbol.
+    @MainActor static func tileIcon(_ choice: IconChoice, apps: any AppIconProviding) -> TileIcon? {
+        switch choice {
+        case .none: nil
+        case .symbol(let name): .symbol(symbolName(name) ?? missingSymbol)
+        case .app(let bundleID): apps.icon(bundleID: bundleID).map(TileIcon.image)
+        }
+    }
+
+    /// With no icon and no label, the action kind is the label, so that the tile is not empty.
+    static func labelText(label: String?, hasIcon: Bool, action: Action) -> String? {
+        if let label { return label }
+        return hasIcon ? nil : action.kind
     }
 
     /// Each string field `icon`, `label`, `color` and `badge` of an object state replaces the config value.
@@ -91,7 +130,28 @@ public enum ButtonWidget: BuiltInWidget {
     @MainActor public static func body(config: Config, context: WidgetContext) -> some View {
         ButtonTile(
             config: config, size: context.size, unit: context.metrics.unit,
-            actions: context.actions, state: context.state)
+            actions: context.actions, state: context.state, apps: WorkspaceAppIcons.shared)
+    }
+}
+
+@MainActor protocol AppIconProviding: AnyObject {
+    /// nil when no app with this bundle identifier is installed.
+    func icon(bundleID: String) -> NSImage?
+}
+
+/// Reads app icons from Launch Services. It never starts an app.
+@MainActor final class WorkspaceAppIcons: AppIconProviding {
+    static let shared = WorkspaceAppIcons()
+
+    // Only found icons go in the cache, so an app that you install later gets its icon.
+    private var cache: [String: NSImage] = [:]
+
+    func icon(bundleID: String) -> NSImage? {
+        if let image = cache[bundleID] { return image }
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return nil }
+        let image = NSWorkspace.shared.icon(forFile: url.path)
+        cache[bundleID] = image
+        return image
     }
 }
 
@@ -100,16 +160,21 @@ private struct ButtonTile: View {
     let size: GridSize
     let unit: CGFloat
     let actions: any ActionDispatching
+    let apps: any AppIconProviding
 
     @State private var observer: TopicObserver?
     @State private var running = false
     @State private var failed = false
 
-    init(config: ButtonWidget.Config, size: GridSize, unit: CGFloat, actions: any ActionDispatching, state: StateStore) {
+    init(
+        config: ButtonWidget.Config, size: GridSize, unit: CGFloat, actions: any ActionDispatching, state: StateStore,
+        apps: any AppIconProviding
+    ) {
         self.config = config
         self.size = size
         self.unit = unit
         self.actions = actions
+        self.apps = apps
         _observer = State(initialValue: config.stateTopic.map { TopicObserver(store: state, topic: $0) })
     }
 
@@ -117,16 +182,13 @@ private struct ButtonTile: View {
         ButtonWidget.appearance(config: config, state: observer?.entry?.value)
     }
 
-    private var iconName: String? {
-        if let icon = appearance.icon { return ButtonWidget.symbolName(icon) ?? ButtonWidget.missingSymbol }
-        return nil
+    private var tileIcon: ButtonWidget.TileIcon? {
+        ButtonWidget.tileIcon(ButtonWidget.iconChoice(appearance.icon, action: config.action), apps: apps)
     }
 
-    private var labelText: String? {
-        let look = appearance
-        if let label = look.label { return label }
-        return look.icon == nil ? config.action.kind : nil
-    }
+    private var symbolSize: CGFloat { 56 * unit * scale }
+    // The art of a macOS app icon is about 80 % of its frame, so this frame matches the symbol size.
+    private var appIconSide: CGFloat { symbolSize * 1.25 }
 
     private var tileColor: Color {
         if failed { return .red }
@@ -136,11 +198,23 @@ private struct ButtonTile: View {
     private var scale: CGFloat { size.rows > 1 ? 1.5 : 1 }
 
     var body: some View {
+        let icon = tileIcon
+        let labelText = ButtonWidget.labelText(label: appearance.label, hasIcon: icon != nil, action: config.action)
         Button(action: tap) {
             VStack(spacing: 8 * unit) {
-                if let iconName {
-                    Image(systemName: iconName)
-                        .font(.system(size: 56 * unit * scale))
+                switch icon {
+                case .symbol(let name)?:
+                    Image(systemName: name)
+                        .font(.system(size: symbolSize))
+                case .image(let image)?:
+                    Image(nsImage: image)
+                        .renderingMode(.original)
+                        .resizable()
+                        .interpolation(.high)
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: appIconSide, height: appIconSide)
+                case nil:
+                    EmptyView()
                 }
                 if let labelText {
                     Text(labelText)

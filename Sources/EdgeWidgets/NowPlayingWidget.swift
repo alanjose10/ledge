@@ -6,8 +6,19 @@ public enum NowPlayingWidget: BuiltInWidget {
     public static let type = "core.now-playing"
     public static let displayName = "Now playing"
     public static let sizeRule = SizeRule.fixed([
-        GridSize(columns: 4, rows: 2), GridSize(columns: 5, rows: 2), GridSize(columns: 6, rows: 4),
+        GridSize(columns: 4, rows: 2), GridSize(columns: 5, rows: 2), GridSize(columns: 6, rows: 2),
+        GridSize(columns: 6, rows: 4),
     ])
+
+    /// The title font size in units. Only the row count changes the layout: the columns only make the tile wider.
+    static func titleSize(for size: GridSize) -> CGFloat {
+        size.rows >= 4 ? 40 : 30
+    }
+
+    /// The title has one line when a second line is under it, else two. The view cuts a longer title at the tail.
+    static func titleLineLimit(_ track: Track) -> Int {
+        track.secondLine == nil ? 2 : 1
+    }
 
     /// No fields. Unknown fields are ignored.
     public struct Config: Decodable, Sendable {
@@ -145,7 +156,6 @@ private struct NowPlayingTile: View {
     }
 
     private var unit: CGFloat { context.metrics.unit }
-    private var large: Bool { context.size.rows >= 4 }
 
     var body: some View {
         let content = NowPlayingWidget.content(from: observer.entry?.value)
@@ -191,7 +201,7 @@ private struct NowPlayingTile: View {
     }
 
     @ViewBuilder private func text(_ content: NowPlayingWidget.Content) -> some View {
-        let titleSize = (large ? 40 : 30) * unit
+        let titleSize = NowPlayingWidget.titleSize(for: context.size) * unit
         switch content {
         case .empty:
             Text(verbatim: NowPlayingWidget.emptyText)
@@ -219,7 +229,7 @@ private struct NowPlayingTile: View {
             Text(verbatim: track.title)
                 .font(.system(size: titleSize, weight: .semibold))
                 .foregroundStyle(.white)
-                .lineLimit(track.secondLine == nil ? 2 : 1)
+                .lineLimit(NowPlayingWidget.titleLineLimit(track))
                 .truncationMode(.tail)
             if let line = track.secondLine {
                 Text(verbatim: line)

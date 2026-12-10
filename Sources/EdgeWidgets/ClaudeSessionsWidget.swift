@@ -29,7 +29,8 @@ public enum ClaudeSessionsWidget: BuiltInWidget {
         var terminal: String?
     }
 
-    /// A value that does not decode to a `ClaudeSession` is skipped. Order: the state, then the oldest `since`, then the id.
+    /// A value that does not decode to a `ClaudeSession` is skipped. Order: the state, then the most recent `since`,
+    /// then the id.
     static func rows(from entries: [StateEntry]) -> [Row] {
         entries.compactMap { entry -> Row? in
             guard let session = try? entry.value.decode(ClaudeSession.self) else { return nil }
@@ -40,7 +41,7 @@ public enum ClaudeSessionsWidget: BuiltInWidget {
         }
         .sorted { a, b in
             if a.state != b.state { return rank(a.state) < rank(b.state) }
-            if a.since != b.since { return a.since < b.since }
+            if a.since != b.since { return a.since > b.since }
             return a.id < b.id
         }
     }
@@ -52,6 +53,49 @@ public enum ClaudeSessionsWidget: BuiltInWidget {
         case .done: 2
         case .idle: 3
         }
+    }
+
+    /// A needs-you row has a tint behind the full row and a strong project name.
+    static func isEmphasized(_ state: ClaudeSessionState) -> Bool {
+        state == .needsYou
+    }
+
+    /// The fixed word at the right of a needs-you row. Only the 6-column size has the width for it.
+    static func stateWord(_ state: ClaudeSessionState, size: GridSize) -> String? {
+        state == .needsYou && size.columns >= 6 ? "needs you" : nil
+    }
+
+    /// The sizes of one row, in multiples of the grid unit.
+    struct RowStyle: Equatable {
+        var fontSize: CGFloat
+        var dotSize: CGFloat
+        var spacing: CGFloat
+        var rowHeight: CGFloat
+        var inset: CGFloat
+        /// The space above and below the tint of a row.
+        var gap: CGFloat
+        var cornerRadius: CGFloat
+    }
+
+    /// A person reads the 4-row sizes from a distance, so their rows are about 1.36 times larger than in 4×2.
+    static func rowStyle(for size: GridSize) -> RowStyle {
+        size.rows >= 4
+            ? RowStyle(fontSize: 30, dotSize: 19, spacing: 16, rowHeight: 60, inset: 14, gap: 3, cornerRadius: 14)
+            : RowStyle(fontSize: 22, dotSize: 14, spacing: 12, rowHeight: 44, inset: 10, gap: 2, cornerRadius: 10)
+    }
+
+    // The fixed parts of the tile above the list, in grid units. The tile view uses the same values.
+    static let tilePadding: CGFloat = 16
+    static let headerHeight: CGFloat = 36
+    static let headerSpacing: CGFloat = 8
+
+    /// The number of whole rows, the "+N more" line included, in the list of a tile of this size.
+    static func rowsThatFit(size: GridSize, metrics: GridMetrics) -> Int {
+        guard metrics.unit > 0 else { return 0 }
+        // The 4-unit inset of `GridMetrics.rect(for:)` on each side.
+        let tileHeight = metrics.cell.height / metrics.unit * CGFloat(size.rows) - 8
+        let listHeight = tileHeight - 2 * tilePadding - headerHeight - headerSpacing
+        return capacity(height: listHeight, rowHeight: rowStyle(for: size).rowHeight)
     }
 
     static func needsYouCount(_ rows: [Row]) -> Int {
@@ -117,26 +161,26 @@ private struct ClaudeSessionsTile: View {
     }
 
     private var unit: CGFloat { context.metrics.unit }
-    private var rowHeight: CGFloat { 44 * unit }
+    private var style: ClaudeSessionsWidget.RowStyle { ClaudeSessionsWidget.rowStyle(for: context.size) }
+    private var rowHeight: CGFloat { style.rowHeight * unit }
 
     var body: some View {
         let rows = ClaudeSessionsWidget.rows(from: observer.entries)
-        VStack(alignment: .leading, spacing: 8 * unit) {
+        VStack(alignment: .leading, spacing: ClaudeSessionsWidget.headerSpacing * unit) {
             header(needsYou: ClaudeSessionsWidget.needsYouCount(rows))
             if rows.isEmpty {
                 PlaceholderText(text: "No sessions", unit: unit)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                GeometryReader { proxy in
-                    let capacity = ClaudeSessionsWidget.capacity(height: proxy.size.height, rowHeight: rowHeight)
-                    // Only the rows show a time, so only they follow the clock.
-                    TimelineView(.periodic(from: .now, by: 1)) { timeline in
-                        list(rows, capacity: capacity, now: timeline.date)
-                    }
+                let capacity = ClaudeSessionsWidget.rowsThatFit(size: context.size, metrics: context.metrics)
+                // Only the rows show a time, so only they follow the clock.
+                TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                    list(rows, capacity: capacity, now: timeline.date)
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
         }
-        .padding(16 * unit)
+        .padding(ClaudeSessionsWidget.tilePadding * unit)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .tileBackground(unit: unit)
         .task { await observer.run() }
@@ -158,6 +202,8 @@ private struct ClaudeSessionsTile: View {
             Spacer(minLength: 0)
         }
         .lineLimit(1)
+        // A fixed height keeps `rowsThatFit` equal to the real list height.
+        .frame(height: ClaudeSessionsWidget.headerHeight * unit)
     }
 
     private func list(_ rows: [ClaudeSessionsWidget.Row], capacity: Int, now: Date) -> some View {
@@ -167,13 +213,13 @@ private struct ClaudeSessionsTile: View {
                 rowView(row, now: now)
             }
             if visible.more > 0 {
-                Text(ClaudeSessionsWidget.overflowText(more: visible.more))
+                Text(verbatim: ClaudeSessionsWidget.overflowText(more: visible.more))
                     .foregroundStyle(.white.opacity(0.5))
-                    .padding(.horizontal, 10 * unit)
+                    .padding(.horizontal, style.inset * unit)
                     .frame(height: rowHeight)
             }
         }
-        .font(.system(size: 22 * unit))
+        .font(.system(size: style.fontSize * unit))
         .lineLimit(1)
         .truncationMode(.tail)
     }
@@ -182,33 +228,40 @@ private struct ClaudeSessionsTile: View {
         Button {
             ClaudeSessionsWidget.tap(row, context: context)
         } label: {
-            HStack(spacing: 12 * unit) {
+            let emphasized = ClaudeSessionsWidget.isEmphasized(row.state)
+            HStack(spacing: style.spacing * unit) {
                 Circle()
                     .fill(ClaudeSessionsWidget.color(row.state))
-                    .frame(width: 14 * unit, height: 14 * unit)
-                Text(row.project)
-                    .fontWeight(.medium)
+                    .frame(width: style.dotSize * unit, height: style.dotSize * unit)
+                Text(verbatim: row.project)
+                    .fontWeight(emphasized ? .bold : .medium)
                     .foregroundStyle(.white)
                 if let detail = ClaudeSessionsWidget.detailText(row) {
-                    Text(detail)
+                    Text(verbatim: detail)
                         .foregroundStyle(.white.opacity(0.5))
                         .layoutPriority(-1)
                 }
                 Spacer(minLength: 8 * unit)
-                Text(ClaudeSessionsWidget.elapsedText(since: row.since, now: now))
+                if let word = ClaudeSessionsWidget.stateWord(row.state, size: context.size) {
+                    Text(verbatim: word)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(ClaudeSessionsWidget.color(row.state))
+                        .layoutPriority(1)
+                }
+                Text(verbatim: ClaudeSessionsWidget.elapsedText(since: row.since, now: now))
                     .monospacedDigit()
                     .foregroundStyle(.white.opacity(0.7))
                     .layoutPriority(1)
             }
-            .padding(.horizontal, 10 * unit)
+            .padding(.horizontal, style.inset * unit)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background {
-                if row.state == .needsYou {
-                    RoundedRectangle(cornerRadius: 10 * unit)
-                        .fill(ClaudeSessionsWidget.color(.needsYou).opacity(0.35))
+                if emphasized {
+                    RoundedRectangle(cornerRadius: style.cornerRadius * unit)
+                        .fill(ClaudeSessionsWidget.color(row.state).opacity(0.35))
                 }
             }
-            .padding(.vertical, 2 * unit)
+            .padding(.vertical, style.gap * unit)
             .frame(height: rowHeight)
             .contentShape(Rectangle())
         }

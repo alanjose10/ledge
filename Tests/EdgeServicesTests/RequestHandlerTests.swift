@@ -23,6 +23,17 @@ private func action(_ text: String) throws -> JSONValue {
         #expect(await makeHandler().handle(.ping) == .version(1))
     }
 
+    // Checks that layout-problems gives the list of the closure, and not-loaded with no closure.
+    @Test func layoutProblemsGivesList() async {
+        let store = StateStore()
+        let runner = ActionRunner(workspace: RecordingWorkspace(), keys: FakeKeys(), commands: FakeCommands(), media: FakeMedia(), pages: { nil })
+        let problems = [LayoutProblem(code: .unsupportedSize, widgetID: "w", page: 0)]
+        let handler = EdgeRequestHandler(
+            store: store, runner: runner, reload: {}, claude: ClaudeSessionService(store: store), layoutProblems: { problems })
+        #expect(await handler.handle(.layoutProblems) == .problems(problems))
+        #expect(await makeHandler().handle(.layoutProblems) == .problems([LayoutProblem(code: .notLoaded)]))
+    }
+
     // Checks that a published value comes back from get.
     @Test func publishThenGet() async {
         let handler = makeHandler()

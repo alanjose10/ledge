@@ -170,15 +170,41 @@ private final class RecordingActions: ActionDispatching {
         #expect(url(nil) == nil)
     }
 
-    // The widget is registered with the three fixed sizes.
+    // The widget is registered with the four fixed sizes.
     @Test func isRegisteredWithFixedSizes() {
         #expect(NowPlayingWidget.type == "core.now-playing")
         let rule = NowPlayingWidget.sizeRule
         #expect(rule.allows(GridSize(columns: 4, rows: 2)))
         #expect(rule.allows(GridSize(columns: 5, rows: 2)))
+        #expect(rule.allows(GridSize(columns: 6, rows: 2)))
         #expect(rule.allows(GridSize(columns: 6, rows: 4)))
         #expect(!rule.allows(GridSize(columns: 3, rows: 2)))
         #expect(!rule.allows(GridSize(columns: 4, rows: 4)))
+        #expect(!rule.allows(GridSize(columns: 7, rows: 2)))
+        #expect(!rule.allows(GridSize(columns: 6, rows: 3)))
+    }
+
+    // The two-row sizes use the small title, and 6x4 uses the large title.
+    @Test func titleSizeForEachSize() {
+        #expect(NowPlayingWidget.titleSize(for: GridSize(columns: 4, rows: 2)) == 30)
+        #expect(NowPlayingWidget.titleSize(for: GridSize(columns: 5, rows: 2)) == 30)
+        #expect(NowPlayingWidget.titleSize(for: GridSize(columns: 6, rows: 2)) == 30)
+        #expect(NowPlayingWidget.titleSize(for: GridSize(columns: 6, rows: 4)) == 40)
+    }
+
+    // A title with a second line under it has one line; a title alone has two. A long title ends in "…".
+    @Test func titleLineLimit() {
+        func track(_ info: NowPlayingInfo) -> NowPlayingWidget.Track? {
+            guard case .track(let track) = NowPlayingWidget.content(from: value(info)) else { return nil }
+            return track
+        }
+        let long = String(repeating: "A long song name ", count: 20)
+        let alone = track(NowPlayingInfo(source: .chrome, title: long))
+        let withArtist = track(NowPlayingInfo(source: .chrome, title: long, artist: "Artist"))
+        let withNote = track(NowPlayingInfo(source: .chrome, title: long, controls: "accessibility"))
+        #expect(alone.map(NowPlayingWidget.titleLineLimit) == 2)
+        #expect(withArtist.map(NowPlayingWidget.titleLineLimit) == 1)
+        #expect(withNote.map(NowPlayingWidget.titleLineLimit) == 1)
     }
 
     // Each control sends its media action on a track, and the empty state sends nothing.

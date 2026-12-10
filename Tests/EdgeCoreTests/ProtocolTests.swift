@@ -32,6 +32,7 @@ import Testing
             .subscribe(pattern: "a.*"),
             .action(.object(["type": .string("page"), "id": .string("home")])),
             .reload,
+            .layoutProblems,
         ]
         for request in requests {
             for id in [JSONValue.number(7), nil] {
@@ -139,6 +140,13 @@ import Testing
         let replies: [Reply] = [
             .ok, .version(1), .entry(entry()), .entry(entry(expires: true)),
             .entries([entry(), entry(expires: true)]), .entries([]),
+            .problems([]),
+            .problems([
+                LayoutProblem(code: .unsupportedSize, widgetID: "clock", page: 0),
+                LayoutProblem(code: .fileNotValid),
+                LayoutProblem(code: .fileDuplicateID, widgetID: "d"),
+                LayoutProblem(code: .more),
+            ]),
             .failure(ProtocolError(code: .notFound, message: "no such topic")),
         ]
         for reply in replies {
@@ -185,5 +193,30 @@ import Testing
         let json = try parse(WireCodec.encode(.entry(e), id: nil))
         #expect(json["entry"]?["updatedAt"] == .number(e.updatedAt.timeIntervalSince1970))
         #expect(json["entry"]?["expiresAt"] == .number(e.expiresAt!.timeIntervalSince1970))
+    }
+
+    // The layout-problems request has only the op, and a problem holds the code, the widget id and the page.
+    @Test func layoutProblemsWireShape() throws {
+        #expect(try parse(WireCodec.encode(.layoutProblems, id: nil)) == .object(["op": .string("layout-problems")]))
+        let line = WireCodec.encode(.problems([LayoutProblem(code: .overlap, widgetID: "w", page: 1)]), id: nil)
+        #expect(try parse(line) == .object([
+            "ok": .bool(true),
+            "problems": .array([.object(["code": .string("overlap"), "widget": .string("w"), "page": .number(1)])]),
+        ]))
+    }
+
+    // A problem with a code outside the fixed list, or with a bad field, makes the whole reply bad.
+    @Test func badProblemsThrow() {
+        let bad = [
+            #"{"ok":true,"problems":{}}"#,
+            #"{"ok":true,"problems":[{"code":"other"}]}"#,
+            #"{"ok":true,"problems":[{}]}"#,
+            #"{"ok":true,"problems":[{"code":"overlap","widget":3}]}"#,
+            #"{"ok":true,"problems":[{"code":"overlap","page":-1}]}"#,
+            #"{"ok":true,"problems":[{"code":"overlap","page":1.5}]}"#,
+        ]
+        for text in bad {
+            #expect(throws: (any Error).self, "\(text)") { try WireCodec.decodeServerMessage(Data(text.utf8)) }
+        }
     }
 }

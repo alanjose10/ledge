@@ -117,4 +117,35 @@ private func isAny(_ rule: SizeRule?) -> Bool {
         #expect(problem(result) == .outOfBounds)
         #expect(counter.count == 0)
     }
+
+    // The problem lookup agrees with the error tile and makes no view.
+    @Test func problemAgreesWithMakeView() {
+        let counter = CallCounter()
+        let registry = WidgetRegistry()
+        registry.register(Probe.self)
+        registry.register(WidgetDescriptor(
+            type: "test.count", displayName: "Count", sizeRule: .any,
+            make: { _ in
+                counter.count += 1
+                return AnyView(EmptyView())
+            }))
+        let widgets = [
+            placed("test.probe"),
+            placed("test.probe", config: .object(["count": .string("three")])),
+            placed("test.missing"),
+            placed("test.probe", problem: .unsupportedSize),
+        ]
+        for widget in widgets {
+            let tile = problem(registry.makeView(for: widget, metrics: metrics, actions: NoActions(), state: StateStore()))
+            #expect(registry.problem(for: widget) == tile)
+        }
+        guard case .badConfig(let text)? = registry.problem(for: widgets[1]) else {
+            Issue.record("Expected badConfig")
+            return
+        }
+        #expect(text.hasPrefix("count: "))
+        // A descriptor with no config check reports no problem, and the lookup never calls make.
+        #expect(registry.problem(for: placed("test.count")) == nil)
+        #expect(counter.count == 0)
+    }
 }

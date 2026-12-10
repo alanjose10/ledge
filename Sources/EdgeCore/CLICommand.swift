@@ -16,6 +16,7 @@ public enum CLICommand: Sendable, Equatable {
     case page(PageTarget)
     case media(MediaCommand)
     case reload
+    case layoutProblems
     case help
     /// `edgectl` handles these three in `main.swift` before the parse, so that every form ends silently.
     case claudeHook, claudeHookPrintSettings, claudeHookIgnored
@@ -33,6 +34,7 @@ public enum CLICommand: Sendable, Equatable {
           edgectl page <name|next|previous>
           edgectl media <toggle|next|previous>
           edgectl reload
+          edgectl layout problems
           edgectl claude-hook
           edgectl claude-hook --print-settings
           edgectl help | --help | -h
@@ -40,6 +42,8 @@ public enum CLICommand: Sendable, Equatable {
         claude-hook reads one Claude Code hook payload on stdin and sends it to the app.
         It prints nothing and always exits with 0, also when the app does not run.
         claude-hook --print-settings prints the hooks block to add to the Claude Code settings.
+        layout problems prints one line for each problem: widget id, page index and code.
+        It exits with 0 when the layout has no problems, and with 1 when it has problems.
         """
 
     /// Parses the arguments without the program name. Options come after the command words.
@@ -60,6 +64,9 @@ public enum CLICommand: Sendable, Equatable {
             // A hook must never fail, so a bad form is not a usage error.
             default: return .success(.claudeHookIgnored)
             }
+        case "layout":
+            guard rest == ["problems"] else { return failure("layout needs problems") }
+            return .success(.layoutProblems)
         case "publish":
             return parsePublish(rest)
         case "state":
@@ -158,6 +165,11 @@ public struct CLIOutput: Sendable, Equatable {
         self.init(stdout: [], stderr: ["edgectl: \(usageError.message)", CLICommand.usage], status: 1)
     }
 
+    /// Exit code 2, as for an app that does not run: no app can answer for this environment.
+    public init(homeError: EdgePaths.HomeError) {
+        self.init(stdout: [], stderr: ["edgectl: \(homeError.message)"], status: 2)
+    }
+
     public init(clientError: SocketClientError) {
         let message: String
         switch clientError {
@@ -229,6 +241,8 @@ extension CLICommand {
             return .send(.action(.object(["kind": .string("media"), "command": .string(command.rawValue)])))
         case .reload:
             return .send(.reload)
+        case .layoutProblems:
+            return .send(.layoutProblems)
         case .claudeHook, .claudeHookPrintSettings, .claudeHookIgnored:
             // `main.swift` runs these forms itself and never gets here.
             return .finish(.success)
@@ -247,6 +261,8 @@ extension CLICommand {
             return .success
         case (.stateGet, .entry(let entry)):
             return CLIOutput(stdout: [CLICommand.json(entry.value)], stderr: [], status: 0)
+        case (.layoutProblems, .problems(let problems)):
+            return CLIOutput(stdout: problems.map(\.line), stderr: [], status: problems.isEmpty ? 0 : 1)
         case (.stateList, .entries(let entries)):
             let lines = entries.map { "\($0.topic.name)\t\(CLICommand.json($0.value))" }
             return CLIOutput(stdout: lines, stderr: [], status: 0)

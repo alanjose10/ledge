@@ -49,10 +49,15 @@ func run() -> CLIOutput {
     case .finish(let output): return output
     case .send(let next): request = next
     }
+    let path: String
+    switch EdgePaths.clientSocketPath(environment: ProcessInfo.processInfo.environment) {
+    case .failure(let error): return CLIOutput(homeError: error)
+    case .success(let value): path = value
+    }
     let client: SocketClient
     let output: CLIOutput
     do {
-        client = try SocketClient(path: EdgePaths.socketPath(environment: ProcessInfo.processInfo.environment), timeout: 2)
+        client = try SocketClient(path: path, timeout: 2)
         output = command.output(for: try client.request(request))
     } catch {
         return clientError(error)
@@ -82,8 +87,10 @@ func runClaudeHook() -> Never {
     }
     guard arguments == ["claude-hook"], let payload = readStdin(limit: ClaudeHookCLI.maxStdinBytes) else { _exit(0) }
     let environment = ProcessInfo.processInfo.environment
+    // A home that is not usable sends nothing: the hook must not reach the default folder by mistake.
     if let request = ClaudeHookCLI.request(stdin: payload, now: Date(), environment: environment),
-       let client = try? SocketClient(path: EdgePaths.socketPath(environment: environment), timeout: ClaudeHookCLI.timeout) {
+       case .success(let path) = EdgePaths.clientSocketPath(environment: environment),
+       let client = try? SocketClient(path: path, timeout: ClaudeHookCLI.timeout) {
         _ = try? client.request(request)
     }
     _exit(0)
