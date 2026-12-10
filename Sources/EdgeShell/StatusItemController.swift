@@ -12,7 +12,10 @@ import EdgeWidgets
     private let model: DashboardModel
     private let displayManager: DisplayManager
     private let defaults: UserDefaults
+    private let loginItem: any LoginItemControlling
     private let setSimulatorShown: @MainActor (Bool) -> Void
+    /// Set when a register call threw. The item then stays unavailable until the next start.
+    private var loginItemFailed = false
 
     /// Nil until the app makes the store. The layout items are disabled until then.
     var layoutStore: LayoutStore?
@@ -23,11 +26,13 @@ import EdgeWidgets
 
     init(
         model: DashboardModel, displayManager: DisplayManager, defaults: UserDefaults = .standard,
+        loginItem: any LoginItemControlling = SystemLoginItem(),
         setSimulatorShown: @escaping @MainActor (Bool) -> Void
     ) {
         self.model = model
         self.displayManager = displayManager
         self.defaults = defaults
+        self.loginItem = loginItem
         self.setSimulatorShown = setSimulatorShown
         super.init()
         menu.autoenablesItems = false
@@ -81,6 +86,14 @@ import EdgeWidgets
         let simulator = item("Show Simulator", #selector(toggleSimulator))
         simulator.state = defaults.bool(forKey: Self.showSimulatorKey) ? .on : .off
         menu.addItem(simulator)
+
+        // Read each time the menu opens, so an approval in System Settings shows at once.
+        let loginState = LoginItemMenu.state(of: loginItem, registerFailed: loginItemFailed)
+        let login = item(
+            LoginItemMenu.title(for: loginState), #selector(toggleLoginItem),
+            enabled: LoginItemMenu.isAvailable(loginState))
+        login.state = LoginItemMenu.isChecked(loginState) ? .on : .off
+        menu.addItem(login)
 
         menu.addItem(.separator())
         let quit = NSMenuItem(
@@ -162,6 +175,11 @@ import EdgeWidgets
 
     @objc private func selectDisplay(_ sender: NSMenuItem) {
         displayManager.selectedUUID = sender.representedObject as? String
+    }
+
+    @objc private func toggleLoginItem() {
+        let shown = LoginItemMenu.state(of: loginItem, registerFailed: loginItemFailed)
+        if LoginItemMenu.click(loginItem, shown: shown) { loginItemFailed = true }
     }
 
     @objc private func toggleSimulator() {

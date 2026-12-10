@@ -13,6 +13,8 @@ import EdgeWidgets
     private var layoutStore: LayoutStore?
     private var stateService: StateService?
     private var socketServer: SocketServer?
+    /// Nil when the poll did not start: in a second instance and with no usable config folder.
+    private var nowPlaying: NowPlayingService?
     private var instanceLock: InstanceLock?
     private var signalSources: [any DispatchSourceSignal] = []
 
@@ -59,7 +61,6 @@ import EdgeWidgets
 
         let stateService = folderReady ? StateService(directory: directory) : nil
         let store = stateService?.store ?? StateStore()
-        // No poll yet: a later step of milestone 3 starts it.
         let nowPlaying = NowPlayingService(store: store, backends: [ChromeBackend()])
         let runner = ActionRunner(
             workspace: SystemWorkspace(), keys: SystemKeystrokes(), commands: SystemCommands(), media: nowPlaying,
@@ -88,6 +89,12 @@ import EdgeWidgets
         }
         self.stateService = stateService
         self.layoutStore = layoutStore
+
+        // After the socket. A second instance returned above; the mode with no config folder starts no poll.
+        if folderReady {
+            self.nowPlaying = nowPlaying
+            Task { await nowPlaying.start() }
+        }
 
         if let stateService { Task { await stateService.start() } }
         var layoutStarted = false
@@ -132,7 +139,8 @@ import EdgeWidgets
         }
     }
 
-    /// Stops the socket server, saves the state, then releases the instance lock. A second instance quits at once.
+    /// Stops the socket server and the now-playing poll, saves the state, then releases the instance lock.
+    /// A second instance quits at once.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard !isSecondInstance, let stateService else {
             releaseInstanceLock()
@@ -145,7 +153,11 @@ import EdgeWidgets
         // `stop` blocks until the connections close, so it runs here and not in a task.
         socketServer?.stop()
         socketServer = nil
+        let nowPlaying = self.nowPlaying
+        self.nowPlaying = nil
         Task {
+            // Before the state service stops, so that the save includes the deleted now-playing topic.
+            await nowPlaying?.stop()
             await stateService.stop()
             replyToTerminate()
         }

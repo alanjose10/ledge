@@ -48,8 +48,13 @@ Each widget type supports only some sizes:
 | `core.text` | any | `topic` (necessary), `placeholder` |
 | `core.progress` | 2×1 or larger | `topic` (necessary), `placeholder` |
 | `core.status-list` | 3×2 or larger | `topic` (necessary), `placeholder` |
+| `claude.sessions` | 4×2, 4×4, 6×4 | none |
+| `core.now-playing` | 4×2, 5×2, 6×4 | none |
+| `core.web` | 2×1 or larger | `url` (necessary), `refreshSeconds`, `zoom` |
 
 The button actions are in [Actions](#actions). The topic widgets are in [Topic widgets](#topic-widgets).
+The other widgets are in [Claude Code sessions](#claude-code-sessions), [Now playing](#now-playing)
+and [Web widget](#web-widget).
 
 Example:
 
@@ -107,8 +112,13 @@ edgectl state watch 'build.*'                        # prints each change until 
 edgectl page Work                                    # shows the page "Work"
 edgectl page next                                    # shows the next page (or "previous")
 edgectl reload                                       # loads layout.json again
+edgectl media toggle                                 # play or pause (also next or previous)
+edgectl claude-hook --print-settings                 # prints the hooks block for Claude Code
 edgectl help                                         # prints the usage
 ```
+
+`edgectl claude-hook` with no other argument is the hook command for Claude Code. Do not run it yourself.
+See [Claude Code sessions](#claude-code-sessions).
 
 The value is JSON. A bare word is not JSON, so put a string in double quotes: `'"hello"'`.
 `state list` prints one line for each topic: the topic name, a tab, and the value.
@@ -206,6 +216,7 @@ A button runs its `action` when you tap it. An action is an object with a `kind`
 | `keystroke` | `{"kind": "keystroke", "keys": "cmd+shift+p"}` | Sends a key chord to the app in front. It needs the Accessibility permission. |
 | `shortcut` | `{"kind": "shortcut", "name": "Toggle Mic"}` | Runs a shortcut of the Shortcuts app. |
 | `shell` | `{"kind": "shell", "command": "make deploy", "cwd": "~/code/app"}` | Runs the command with `/bin/zsh -lc`. `cwd` is optional. The app stops the command after 30 s. A non-zero exit code is a failure. |
+| `media` | `{"kind": "media", "command": "toggle"}` | Sends a media command to the music source. `command` is `toggle`, `next` or `previous`. See [Now playing](#now-playing). |
 | `multi` | `{"kind": "multi", "actions": [{"kind": "open-app", "bundleId": "com.apple.Terminal"}, {"kind": "keystroke", "keys": "cmd+t"}], "delayMs": 300}` | Runs the actions in sequence, with `delayMs` (0 to 10000) between them. It stops at the first failure. |
 
 The modifiers of `keys` are `cmd`, `shift`, `opt`, `ctrl` and `fn`. The key is one character, `f1` to `f20`,
@@ -213,15 +224,133 @@ or one of `return`, `tab`, `space`, `escape`, `delete`, `up`, `down`, `left`, `r
 
 When an action fails, the button flashes red. The log gets the cause.
 
+## Claude Code sessions
+
+The `claude.sessions` widget shows one row for each Claude Code session.
+A row shows the project (the last part of the session folder), the title of the session, the state,
+and the time since the state changed.
+
+| State | Color | Meaning |
+|---|---|---|
+| `needs-you` | orange | Claude Code waits for you: a permission dialog, a question, or an input request. |
+| `working` | accent color | Claude Code works on a prompt. |
+| `done` | green | Claude Code stopped and waits for the next prompt. |
+| `idle` | gray | The session started and has no prompt yet. |
+
+The rows go in this order: `needs-you`, `working`, `done`, `idle`. In each state, the oldest row is first.
+In `needs-you`, the row shows the message of Claude Code, if one exists.
+Tap a row to bring the terminal app of the session to the front. The app only brings forward a terminal app
+that is open. It never opens an app. macOS can refuse the activation.
+
+```json
+{ "id": "sessions", "type": "claude.sessions", "frame": [0, 0, 4, 4] }
+```
+
+### Add the hooks
+
+The app never edits the Claude Code settings. You add the hooks yourself:
+
+1. Run `make app` and `make install`.
+2. Run `edgectl claude-hook --print-settings`. It prints a JSON object with one `hooks` object.
+3. Open `~/.claude/settings.json`.
+4. If the file has no `hooks` object, copy the `hooks` object into it.
+5. If the file has a `hooks` object, merge the new entries into it. Keep your own hooks.
+6. Start a new Claude Code session.
+
+Each hook entry runs `edgectl claude-hook` and has `"async": true`, so Claude Code does not wait for it.
+`edgectl claude-hook` never prints, always exits with `0`, and stops after 400 ms. When the app does not run,
+the hook does nothing.
+
+### What leaves the hook
+
+`edgectl claude-hook` reads the hook payload on stdin and sends only these nine fields to the app:
+`session_id`, `hook_event_name`, `cwd`, `tool_name`, `notification_type`, `message`, `session_title`, `agent_id`
+and `source`. It cuts each field to a maximum length.
+It also sends the time and the bundle identifier of the terminal app.
+The prompt text, the tool input, the tool output and the transcript path do not leave `edgectl`.
+
+Each session has the topic `claude.session.<id>`. The `claude.` namespace is reserved.
+Only `edgectl claude-hook` changes these topics. `SessionEnd` removes the row.
+A row with no event for 6 hours expires.
+
+### Known limits
+
+- When you deny a permission dialog, Claude Code sends no event. The row stays in `needs-you` until the next prompt.
+- When Claude Code runs two calls of one tool at the same time, the end of one call can clear `needs-you`
+  while the dialog of the other call is still open.
+
+## Now playing
+
+The `core.now-playing` widget shows what plays in Google Chrome.
+The only music source is a YouTube Music tab (`music.youtube.com`) or a YouTube video tab (`www.youtube.com/watch`).
+A YouTube Music tab comes before a YouTube tab.
+The app reads the tab title each 5 s. It skips incognito windows.
+
+```json
+{ "id": "music", "type": "core.now-playing", "frame": [4, 0, 4, 2] }
+```
+
+The widget shows the title of the tab and three controls: previous, play/pause and next.
+Chrome does not tell if the tab plays, so the widget shows no play state, no artwork and no progress bar.
+
+The app reads the tab title through Apple Events, so it needs the Automation permission for Google Chrome:
+
+- The app never asks for the permission when it reads the title. Until you allow it, the widget shows
+  "Allow Edge Dashboard to control Google Chrome".
+- Tap play/pause one time. macOS then asks for the permission. Click **Allow**.
+- If you denied it, open **System Settings > Privacy & Security > Automation**.
+  Under **EdgeDashboard**, turn on **Google Chrome**.
+
+The controls send the system media keys. They need no permission.
+A media key goes out only when the app saw a YouTube tab with a title in the last 15 s.
+Without that tab, the command fails, and `edgectl media` prints `action_failed`.
+The reason: with no media app, macOS starts the Music app when it gets a media key.
+The app never opens Chrome or a music app.
+
+To control the music from a script or a button, use `edgectl media toggle|next|previous`,
+or a button with the `media` action. The app publishes the track to the topic `core.now-playing`.
+
+## Web widget
+
+The `core.web` widget shows a web page in a tile.
+
+```json
+{ "id": "status-page", "type": "core.web", "frame": [8, 0, 4, 2],
+  "config": { "url": "https://example.com/status", "refreshSeconds": 300, "zoom": 0.8 } }
+```
+
+| Field | Range | Meaning |
+|---|---|---|
+| `url` | `https://`, `http://` or `file://` | The page. A web URL needs a host. A file URL must be a local file. |
+| `refreshSeconds` | 5 to 86400 | Optional. The widget loads `url` again at this interval. |
+| `zoom` | 0.25 to 4 | Optional. The page zoom. The default is 1. |
+
+The widget gets taps, drags and scrolls, but no keyboard input. Thus you cannot type in the page or log in.
+
+The navigation limits:
+
+- A link in the page can go to any `https` or `http` page.
+- A `file://` page can only go to files in the folder of the `url` file.
+- A link that opens a new window does nothing. The widget refuses downloads, pop-ups, page dialogs and other URL schemes.
+- After 120 s with no input, a tile on a different host goes back to `url`.
+- The page has no context menu.
+- The widget keeps no site data: no cookies and no cache stay after the app stops.
+- When the `url` page does not load, the tile shows "Page not available" and a **Retry** button.
+
 ## Security
 
 - The app has no network port. `edgectl` talks to the app through a Unix socket, `edge.sock`, in the config folder.
 - The socket has mode `0600`, and the config folder has mode `0700`. Only your user can connect.
 - If the config folder is a symlink or is not a folder, the app does not use it. The app then runs with no socket and no `state.json`, and the menu bar item shows the error.
 - The socket accepts at most 64 connections at the same time. The app closes a new connection above that number at once.
-- The socket can run only the `page` action. It refuses all other kinds with the error `forbidden`.
+- The socket can run only the `page` and `media` actions. It refuses all other kinds with the error `forbidden`.
 - `shell` and `keystroke` actions come only from `layout.json`. A process that can write `layout.json` can already run code as your user.
 - The `core.` and `claude.` namespaces are reserved for the app. The socket cannot publish to them or delete from them. Only the `claude-hook` operation changes a `claude.` topic.
+- The app never edits the Claude Code settings. Only nine fields of a hook payload go to the app.
+  See [What leaves the hook](#what-leaves-the-hook).
+- The app runs one fixed AppleScript. It reads the tab URLs and titles of Google Chrome and changes nothing.
+  No socket request, state value or web page can change the script or start an app.
+- The web widget has no keyboard input and no bridge to the app. A page cannot open a window or a URL in another app.
 
 ## Signature and Accessibility permission
 
@@ -267,7 +396,19 @@ The menu has these items:
 - **Page** selects the page.
 - **Display** selects the display for the panel. **Automatic** selects a display named `XENEON EDGE`, or else a 2560×720 display. The main display is not available.
 - **Show Simulator** shows or hides the simulator window.
+- **Start at Login** starts the app when you log in. See [Start at login](#start-at-login).
 - **Quit Edge Dashboard** stops the app.
+
+## Start at login
+
+Select **Start at Login** in the menu bar item. A check mark shows that it is on. Select it again to turn it off.
+The app reads the setting each time you open the menu.
+
+- macOS registers the path of the app. Put the app in a stable place first, for example `/Applications`.
+  If you turn it on for `build/EdgeDashboard.app`, macOS starts that build, and `make app` replaces it.
+- If macOS needs your approval, the item shows **Start at Login (Approve in System Settings)**.
+  Open **System Settings > General > Login Items** and turn on **EdgeDashboard**.
+- If macOS refuses the change, the item is not available until the app starts again. The log gets the cause.
 
 ## Manual panel checklist
 
