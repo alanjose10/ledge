@@ -1,0 +1,690 @@
+# Edge Dashboard for macOS — Design
+
+Status: draft for approval.
+Supersedes: `../archive/2026-12-draft-system-design.md`.
+
+Items that depend on the hardware or on external behaviour have the mark **[verify]**.
+Items that the author decided without input from the owner have the mark **[call]**.
+
+## 1. Intent
+
+The Corsair Xeneon Edge is a 2560×720 touch strip. On macOS it is only a small second
+display. This app makes it a permanent dashboard: a grid of widgets and shortcut buttons
+that is always there and never behaves like an open app.
+
+Version 1 has one user: the owner, on the owner's Mac. Its purpose is to prove that the
+dashboard is useful each day before more work goes into a plugin platform. The most
+important information on the screen is the state of each Claude Code session,
+specifically which session waits for the user.
+
+The Edge hardware is not available yet. Version 1 must be fully usable on a simulator
+window or on any second display.
+
+## 2. Goals, non-goals, anti-goals
+
+### Goals for version 1
+
+- **Sticky surface.** The dashboard stays on the Edge on all Spaces. It has no Dock icon,
+  no Cmd-Tab entry, and no Mission Control tile. It never takes focus from the active app.
+- **Grid from a file.** `layout.json` puts each widget at a position and size on a grid.
+  The app applies a changed file without a restart.
+- **State from scripts.** One shell command publishes a JSON value that a widget shows.
+- **Claude Code status.** A widget lists the sessions and highlights a session that waits
+  for the user.
+- **Now playing.** A widget shows and controls Spotify and Apple Music.
+- **Shortcut buttons.** A button sends a keystroke, opens an app or URL, or runs a command.
+- **Seams for later.** Plugins, touch and edit mode fit later without a rewrite of the core.
+
+### Non-goals for version 1
+
+- Plugin manifests, provider processes, the web widget bridge, and the per-plugin trust model.
+- Edit mode with drag and resize. The user edits `layout.json`.
+- Direct HID touch. This is milestone 4 and needs the hardware.
+- Calendar, timer, context profiles, portrait orientation, and the MediaRemote backend.
+- Notarization and distribution to other users.
+- Corsair device control, App Store distribution, Windows and Linux. These stay out permanently.
+
+### Anti-goals
+
+- The dashboard takes focus. A "send ⌘B" button then sends the keys to the dashboard.
+- A local process can use the permissions of the app (see §9.3).
+- A bad layout file, a bad state value or a broken web page stops the app.
+- A Claude Code hook becomes slow or fails because the app does not run.
+- A media query starts Spotify or Music when the app was closed.
+
+## 3. Constraints
+
+- macOS has no native touch support. Until milestone 4, all input is mouse input.
+- The app cannot use the sandbox. It posts keystrokes, runs commands, and will seize a HID device.
+- macOS binds the Accessibility and Automation permissions to the code signature. A build
+  with an ad-hoc signature loses them at each rebuild. The build must sign with one stable
+  identity (§5.2).
+- The Edge is 720 pixels high. A menu bar on that display must not cover the dashboard.
+- All built-in widgets must work with tap, long press and swipe only. They must not need
+  hover, a right click or a keyboard. This keeps them correct when touch arrives.
+
+## 4. Approaches
+
+The shell is AppKit in all approaches, because the panel behaviour needs AppKit.
+
+| Approach | Description | Trade-off |
+|---|---|---|
+| **A. Native widgets plus one web widget type** | Built-in widgets are SwiftUI in a type-erased registry. One built-in widget shows a URL in a `WKWebView`. | Lowest memory. Direct access to system APIs. Fewest unknowns for synthetic touch events. A new widget needs a rebuild. |
+| B. One full-screen web view | The grid and all widgets are one web app. The native side is the panel, the services and a bridge. | Hot reload of all UI. Each native data source needs a bridge call. Touch must also reach web content in a different process. A second toolchain. |
+| C. One web view for each widget | The Stream Deck plugin model from the first day. | Highest memory. It builds the platform that version 1 defers. |
+
+**Picked: A.** The owner picked it on 2026-12-10. Touch is the largest risk and native
+views give it the fewest unknowns. The one web widget type keeps the web path alive at a
+low cost.
+
+## 5. Architecture
+
+```
+┌───────────────────── EdgeDashboard.app (agent, no Dock icon) ─────────────────────┐
+│                                                                                   │
+│  EdgeShell (AppKit)          EdgeWidgets (SwiftUI)        EdgeCore (no UI)        │
+│  ├ DisplayManager            ├ WidgetRegistry             ├ Layout model + checks │
+│  ├ DashboardPanel            ├ GridView / PageView        ├ StateStore            │
+│  ├ SimulatorWindow           └ Built-in widgets           ├ Action model          │
+│  ├ StatusItem (menu bar)                                  ├ Protocol types        │
+│  └ LayoutWatcher             EdgeServices                 └ JSONValue             │
+│                              ├ ActionRunner + executors                           │
+│                              ├ NowPlayingService                                  │
+│                              ├ ClaudeSessionMapper                                │
+│                              └ SocketServer ◄──────────────┐                      │
+└────────────────────────────────────────────────────────────┼──────────────────────┘
+                                                             │ Unix socket, JSON lines
+                 edgectl ── Claude Code hooks, shell scripts, cron
+```
+
+Three rules carry the design:
+
+1. All items on the grid are widgets. All data that a widget shows comes from the
+   StateStore. All effects that a widget causes go through the ActionRunner.
+2. A script publishes state with one shell command.
+3. The host owns permissions and hardware. A caller outside the app never gets them.
+
+### 5.1 Packages
+
+One Swift package with these targets **[call]**:
+
+| Target | Kind | Depends on | Content |
+|---|---|---|---|
+| `EdgeCore` | library | Foundation only | `JSONValue`, layout model and validation, `StateStore`, action model, protocol types and codec |
+| `EdgeServices` | library | `EdgeCore` | `ActionRunner`, executors, `NowPlayingService`, `ClaudeSessionMapper`, `SocketServer` |
+| `EdgeWidgets` | library | `EdgeCore` | `WidgetRegistry`, grid views, built-in widgets |
+| `EdgeShell` | executable | all libraries | App delegate, panel, simulator, display handling, menu bar item, layout watcher |
+| `edgectl` | executable | `EdgeCore` | CLI client |
+
+`EdgeCore` has no AppKit or SwiftUI import, so its tests run without a UI. The language
+mode is Swift 6. The deployment target is macOS 15 **[call]**; one user means that older
+systems give no benefit.
+
+### 5.2 App bundle and signature
+
+A script (`make app`) builds the package and assembles `EdgeDashboard.app` **[call]**. No
+Xcode project exists. The reason is that all build steps then run from the command line.
+
+- `Info.plist` sets `LSUIElement = true`, the bundle identifier `io.github.alanjose10.EdgeDashboard`
+  **[call]**, and `NSAppleEventsUsageDescription`.
+- `edgectl` is in `Contents/MacOS/`. `make install` puts a symlink in `~/.local/bin`.
+- The script signs the bundle with one stable identity, given in the `CODESIGN_IDENTITY`
+  variable. An Apple Development certificate or a self-signed code-signing certificate
+  are both sufficient. The README tells the user how to make one.
+- The app starts at login through `SMAppService.mainApp`, with a menu bar toggle.
+
+### 5.3 Concurrency model
+
+- UI types and the `WidgetRegistry` are `@MainActor`.
+- `StateStore` is an actor. A subscriber gets an `AsyncStream`.
+- `SocketServer` runs each connection as a task. It talks to the `StateStore` and to the
+  `ActionRunner` only.
+- Widgets read state through an `@Observable` adapter that the `WidgetContext` supplies.
+  The adapter owns the subscription and cancels it when the view goes away.
+
+## 6. Panel and display
+
+### 6.1 The panel
+
+The dashboard is one borderless `NSPanel` that covers the full `frame` of the target screen.
+
+| Requirement | Mechanism |
+|---|---|
+| Not an open app | `LSUIElement = true`. A menu bar item gives the controls. |
+| Same on all Spaces | `collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]` |
+| Not in Mission Control | `.stationary`, and the window is a panel. |
+| Never takes focus | `.nonactivatingPanel` style mask, and `canBecomeKey` always returns `false` **[call]**. Version 1 thus has no text input on the dashboard, also not in a web widget. A panel that can become key needs a rule for when it gives the key status back; that rule arrives with the feature that needs text input. |
+| First click works | The hosting view returns `true` from `acceptsFirstMouse(for:)`. Without it, a click on a window that is not key is lost. |
+| Owns the full screen | Window level `.mainMenu + 1`. With "Displays have separate Spaces" on, macOS draws a menu bar on each display. A lower level lets it cover the top of the dashboard. |
+| Stays after unplug, replug, sleep | `DisplayManager` observes `NSApplication.didChangeScreenParametersNotification`, finds the target again and attaches the panel again. |
+
+### 6.2 Target display
+
+`DisplayManager` picks the target in this order:
+
+1. The display that the user selected in the menu bar item. The app stores its
+   display UUID (from `CGDisplayCreateUUIDFromDisplayID`) in `UserDefaults`. The
+   `CGDirectDisplayID` itself is not stable after a reconnect.
+2. A display whose localized name contains `XENEON EDGE` **[verify: actual name]**.
+3. A display whose pixel size is 2560×720.
+4. No target. The app shows no panel. The simulator opens if the user enabled it.
+
+The app never puts the panel on the main display automatically, because the panel covers
+the full screen above all windows.
+
+### 6.3 Simulator
+
+The simulator is an ordinary titled window at the normal window level. Its content has an
+aspect ratio of 32:9 and a default size of 1280×360 points. It shows the same `GridView`
+as the panel. The menu bar item opens and closes it. It is the development surface until
+the hardware arrives, and it stays as a preview after that.
+
+### 6.4 Canvas and units
+
+The grid always draws on a canvas with an aspect ratio of 32:9. On a target with a
+different ratio, the canvas has the largest size that fits and sits in the center
+**[call]**. The panel still covers the full screen, and the area outside the canvas is
+black. Widgets thus have the same proportions on a second display, in the simulator and
+on the Edge.
+
+A widget must not use fixed pixel sizes, because the Edge can run at 1x or in a HiDPI mode
+**[verify]** and the simulator is smaller. The grid gives each widget a `GridMetrics` value:
+
+- `cell`: the size of one cell in points.
+- `unit`: the canvas height divided by 720. Fonts, padding and corner radii are
+  multiples of `unit`.
+
+On a canvas of 2560×720 points, `unit` is 1. In the default simulator it is 0.5.
+
+### 6.5 Menu bar item
+
+Items: the layout error, if one exists; Reload Layout; Open Layout File; Reveal Config
+Folder; Page (submenu); Display (submenu); Show Simulator; Start at Login; Quit.
+
+## 7. Grid and layout
+
+### 7.1 Model
+
+- The grid is uniform. The default is 16 columns × 4 rows. Each cell is 160×180 pixels at
+  the native resolution.
+- A widget instance has a frame `[x, y, w, h]` in cells. The origin is the top left cell.
+- Each widget type declares a size rule: all sizes, a list of fixed sizes, or a minimum size.
+- A layout has one or more pages. The app shows one page at a time. In version 1 the
+  `page` action and the menu bar change the page. The swipe gesture arrives with touch.
+- The gap between widgets is `8 × unit`. The grid draws the gap; a widget fills its frame.
+
+### 7.2 File
+
+Path: `~/Library/Application Support/EdgeDashboard/layout.json`. On the first start the
+app writes a default layout with a clock, a now-playing widget, a Claude sessions widget
+and two buttons.
+
+```json
+{
+  "version": 1,
+  "grid": { "columns": 16, "rows": 4 },
+  "pages": [
+    {
+      "name": "Work",
+      "widgets": [
+        { "id": "clock",  "type": "core.clock",       "frame": [0, 0, 3, 2] },
+        { "id": "music",  "type": "core.now-playing", "frame": [3, 0, 5, 2] },
+        { "id": "claude", "type": "claude.sessions",  "frame": [8, 0, 4, 4] },
+        { "id": "build",  "type": "core.button",      "frame": [12, 0, 1, 1],
+          "config": { "icon": "hammer", "label": "Build",
+                      "action": { "kind": "keystroke", "keys": "cmd+b" } } }
+      ]
+    }
+  ]
+}
+```
+
+### 7.3 Validation
+
+The loader checks the file in two levels.
+
+**File errors** reject the full file. The app keeps the last good layout, shows the error
+in the menu bar item, and writes a log entry. File errors are: JSON that does not parse,
+a `version` that the app does not know, a grid with a dimension below 1, no pages, and
+two widgets with the same `id`.
+
+**Widget errors** replace one widget with an error tile that shows the cause. The other
+widgets load normally. Widget errors are: an unknown `type`, a frame outside the grid, a
+size that the type does not support, a frame that overlaps an earlier widget on the same
+page, and a `config` that does not decode.
+
+On the first start with a bad file, the app shows an empty grid and the error.
+
+### 7.4 Hot reload
+
+`LayoutWatcher` watches the config folder, not the file, because most editors save with
+an atomic rename. It waits 200 ms after the last event and then loads the file. On
+reload, an instance keeps its view state if its `id`, `type` and `config` did not change.
+All other instances are made again. The current page stays selected if its name still exists.
+
+## 8. Widget runtime
+
+### 8.1 Registry
+
+The registry holds type-erased descriptors. This form also fits a web or plugin widget later.
+
+```swift
+public struct WidgetDescriptor: Sendable {
+    public let type: String                 // "core.clock"
+    public let displayName: String
+    public let sizeRule: SizeRule
+    public let make: @MainActor (WidgetContext) throws -> AnyView
+}
+
+public enum SizeRule: Sendable {
+    case any
+    case fixed([GridSize])
+    case atLeast(GridSize)                  // each dimension at or above the minimum
+}
+
+@MainActor
+public struct WidgetContext {
+    public let instanceID: String
+    public let config: JSONValue            // raw config from layout.json; {} if absent
+    public let size: GridSize
+    public let metrics: GridMetrics
+    public let state: StateReader           // observe(topic), observe(prefix:)
+    public let actions: ActionDispatcher    // run(Action) from origin .layout
+}
+```
+
+A built-in widget uses a typed helper on top of the descriptor:
+
+```swift
+public protocol BuiltInWidget {
+    associatedtype Config: Decodable & Sendable
+    associatedtype Body: View
+    static var type: String { get }
+    static var displayName: String { get }
+    static var sizeRule: SizeRule { get }
+    @MainActor static func body(config: Config, context: WidgetContext) -> Body
+}
+// registry.register(ClockWidget.self) decodes Config and wraps the body in AnyView.
+```
+
+All `Config` properties have defaults, so `"config"` can be absent. A `throw` from `make`
+gives an error tile.
+
+### 8.2 Lifecycle
+
+- The app makes the views of the current page only. A page change removes the old views,
+  and their subscriptions end.
+- A widget holds no state that must persist. Persistent data is in the StateStore or in
+  `layout.json`.
+
+## 9. Core services
+
+### 9.1 StateStore
+
+A keyed store of JSON values with publish and subscribe.
+
+```swift
+public actor StateStore {
+    public func publish(_ topic: Topic, _ value: JSONValue, ttl: Duration? = nil)
+    public func delete(_ topic: Topic)
+    public func get(_ topic: Topic) -> Entry?
+    public func list(prefix: String?) -> [Entry]
+    public func subscribe(_ pattern: TopicPattern) -> AsyncStream<Change>
+}
+// Entry: topic, value, updatedAt, expiresAt?
+// Change: .set(Entry) | .removed(Topic)
+```
+
+- **Topic names.** Segments of `[a-z0-9_-]+` with dots between them, at most 128
+  characters. Examples: `build.status`, `claude.session.3f9a…`.
+- **Patterns.** An exact topic, or a prefix that ends with `.*`. A new subscriber first
+  gets the current entries that match.
+- **TTL.** An entry with a TTL expires at `updatedAt + ttl`. Expiry sends `.removed`. A
+  new publish to the same topic replaces the value and the TTL.
+- **Limits.** A value is at most 256 KB as JSON text. The store holds at most 1000
+  topics. A publish above a limit fails with an error.
+- **Reserved namespace.** Only host services publish to `core.*`. The socket rejects it.
+- **Persistence.** The store writes all entries to `state.json` in the config folder, at
+  most 1 s after a change. At start it loads the file and drops expired entries. A file
+  that does not parse is renamed to `state.json.bad` and the store starts empty.
+- **Clock.** The store takes an injected clock, so tests control TTL expiry.
+
+### 9.2 ActionRunner
+
+An action is a JSON object with a `kind`. Each kind has one executor behind a protocol, so
+tests use fakes.
+
+| Kind | Fields | Mechanism | Permission |
+|---|---|---|---|
+| `keystroke` | `keys`: `"cmd+shift+p"` | `CGEvent` key down and up, posted to the session event tap | Accessibility |
+| `open-app` | `bundleId` or `path` | `NSWorkspace` | none |
+| `open-url` | `url` (also `file://`) | `NSWorkspace` | none |
+| `shortcut` | `name` | `/usr/bin/shortcuts run <name>` | none |
+| `shell` | `command`, optional `cwd` | `/bin/zsh -lc <command>`, timeout 30 s, output to the log | none |
+| `media` | `command`: `toggle`, `next`, `previous` | `NowPlayingService` | Automation |
+| `page` | `name` or `index` or `"next"` / `"previous"` | Grid | none |
+| `multi` | `actions`, optional `delayMs` between them | Runs them in sequence; stops at the first failure | per action |
+
+- **Keys format.** Modifiers `cmd`, `shift`, `opt`, `ctrl`, `fn` plus one key: a
+  character, `f1`–`f20`, or a name (`return`, `tab`, `space`, `escape`, `delete`, `up`,
+  `down`, `left`, `right`, `home`, `end`, `pageup`, `pagedown`). The full key table is
+  left to the builder.
+- **Result.** `run` returns success or a typed error. A button shows a short failure
+  flash and the log gets the cause.
+- **Permission.** If Accessibility is not granted, the first `keystroke` action calls
+  `AXIsProcessTrustedWithOptions` with the prompt option. Until the user grants it, a
+  keystroke button shows a warning mark.
+- Dropped from the draft: `applescript` and `open-file`. `shell` with `osascript` and
+  `open-url` with `file://` do the same work **[call]**.
+
+### 9.3 Origin rule
+
+The draft let any local process run a `keystroke` action through the socket. That gives
+the Accessibility permission of the app to all local processes.
+
+Each action has an origin: `.layout` (a widget in `layout.json`) or `.socket`. The
+`ActionRunner` accepts from `.socket` only the kinds `page` and `media`. All other kinds
+fail with the error `forbidden`. A local process that wants to open an app or run a
+command can do that without the dashboard.
+
+The layout file is the trust boundary. A process that can write `layout.json` can already
+run code as the user.
+
+### 9.4 Local API
+
+- **Socket.** A Unix domain socket at
+  `~/Library/Application Support/EdgeDashboard/edge.sock`, mode `0600`. The config folder
+  has mode `0700`. No TCP port exists.
+- **One instance.** At start the app tries to connect to the socket. If the connection
+  succeeds, a second instance exits. If it fails, the app removes the stale file and binds.
+- **Framing.** UTF-8 JSON, one object on each line, at most 1 MB for each line.
+- **Request.** `{"id": <number>, "op": <string>, …}`. `id` is optional; the reply repeats it.
+- **Reply.** `{"id": 1, "ok": true, …}` or
+  `{"id": 1, "ok": false, "error": {"code": "…", "message": "…"}}`.
+- **Error codes.** `bad_request`, `unknown_op`, `invalid_topic`, `reserved_topic`,
+  `too_large`, `forbidden`, `not_found`, `action_failed`.
+
+| `op` | Fields | Reply |
+|---|---|---|
+| `ping` | — | `version` (protocol version, `1`) |
+| `publish` | `topic`, `value`, optional `ttl` (seconds) | — |
+| `delete` | `topic` | — |
+| `get` | `topic` | `entry` or error `not_found` |
+| `list` | optional `prefix` | `entries` |
+| `subscribe` | `pattern` | `ok`, then one line for each change: `{"event":"set","entry":{…}}` or `{"event":"removed","topic":"…"}` |
+| `action` | `action` | — |
+| `reload` | — | — (loads `layout.json` now) |
+| `claude-hook` | `payload` (the hook JSON), `at` (the time when `edgectl` started, in ms since 1970), `terminal` | — (see §10.5) |
+
+### 9.5 `edgectl`
+
+```sh
+edgectl publish build.status '{"state":"running","label":"api tests"}' --ttl 600
+edgectl state get build.status
+edgectl state list [prefix]
+edgectl state delete build.status
+edgectl state watch 'claude.session.*'
+edgectl page Meetings
+edgectl media toggle
+edgectl reload
+edgectl claude-hook            # reads the hook JSON from stdin
+edgectl claude-hook --print-settings
+```
+
+- Exit codes: `0` success, `1` request error, `2` the app does not run.
+- `publish` reads the value from stdin if the value argument is `-`.
+- `claude-hook` always exits with `0`, prints nothing, and stops after 300 ms. A hook must
+  never slow or break a Claude Code session.
+
+## 10. Widgets in version 1
+
+Sizes are `columns × rows`. All config fields are optional unless the text says otherwise.
+
+### 10.1 `core.clock`
+
+Sizes: 2×1, 3×2, 4×2. Config: `style` (`digital`), `hour24` (system default),
+`showSeconds` (`false`), `showDate` (`true`), `timeZone` (system). It updates on the
+minute, or on the second when `showSeconds` is on.
+
+### 10.2 `core.button`
+
+Sizes: 1×1, 2×1, 2×2. Config: `icon` (SF Symbol name), `label`, `color`, `action`
+(necessary), `stateTopic`.
+
+When `stateTopic` is set, the value of that topic overrides the look. The value is an
+object with optional `icon`, `label`, `color` and `badge` fields. This gives a button
+that shows live state, for example a mute button. A tap runs the action with the origin
+`.layout`.
+
+### 10.3 Generic topic widgets
+
+These make tier 0 extension possible. Each has a necessary `topic` field in its config.
+
+| Type | Sizes | Value shape | Shows |
+|---|---|---|---|
+| `core.text` | any | a string, or `{ "title"?, "text", "color"? }` | A title and text that fits the frame |
+| `core.progress` | at least 2×1 | `{ "label"?, "value": 0…1, "state"? }` | A bar with a label; `state` is `running`, `ok` or `failed` |
+| `core.status-list` | at least 3×2 | `{ "items": [ { "label", "state", "detail"? } ] }` | Rows with a state dot |
+
+When the topic has no value, the widget shows its `placeholder` config text, dimmed.
+
+### 10.4 `core.now-playing`
+
+Sizes: 4×2, 5×2, 6×4. It shows the artwork, title, artist, a position bar, and the
+previous, play/pause and next controls.
+
+`NowPlayingService` publishes `core.now-playing`:
+
+```json
+{ "source": "spotify", "playing": true, "title": "…", "artist": "…", "album": "…",
+  "artworkUrl": "…", "duration": 215.0, "position": 42.5, "positionAt": "<ISO 8601>" }
+```
+
+- **Backends.** Spotify and Apple Music, through AppleScript in the app process. Each is
+  one type behind a `NowPlayingBackend` protocol, so a MediaRemote backend fits later.
+- **Never start an app.** A backend sends a query only when its app is in
+  `NSWorkspace.shared.runningApplications`. A `tell application` to a closed app starts it.
+- **Refresh.** Each backend observes the distributed notification of its app
+  (`com.spotify.client.PlaybackStateChanged`, `com.apple.Music.playerInfo`) **[verify]**
+  and also polls each 5 s when its app runs. The widget advances the position bar locally
+  from `position` and `positionAt`.
+- **Active source.** The source that plays. If both play or neither plays, the source
+  that changed last.
+- **Nothing to show.** When neither app runs, the service deletes the topic and the
+  widget shows an idle state.
+- **Artwork.** Spotify gives an artwork URL. Artwork from Apple Music is best effort and
+  left to the builder.
+- **Permission.** The first query to each app causes the macOS Automation prompt. If the
+  user denies it, the widget shows a "permission necessary" state for that source.
+
+### 10.5 `claude.sessions`
+
+Sizes: 4×2, 4×4, 6×4. It shows one row for each session: the project folder name, the
+state, and the time in that state. Rows are in this order: `needs-you`, `working`,
+`done`, `idle`. A `needs-you` row has a strong highlight, and the widget header shows the
+count. If more rows exist than fit, the last row shows "+N more".
+
+**Data flow.** Each Claude Code hook runs `edgectl claude-hook`. The CLI sends the hook
+JSON and two environment values to the app. `ClaudeSessionMapper` in the app turns it into
+a publish to one topic for each session: `claude.session.<session_id>`. One topic for each
+session means that hooks from parallel sessions cannot overwrite each other.
+
+```json
+{ "sessionId": "…", "cwd": "/Users/…/project", "project": "project",
+  "state": "needs-you", "since": "<ISO 8601>", "message": "…", "terminal": "com.mitchellh.ghostty" }
+```
+
+**State mapping.**
+
+The mapper reads these fields of the hook JSON: `session_id`, `cwd`, `hook_event_name`,
+`tool_name`, `notification_type`, `message`. The source is the Claude Code hooks
+reference, read on 2026-12-10 through a summary tool. **[verify: read the page text
+before the implementation of milestone 3]**
+
+| `hook_event_name` | Condition | Result |
+|---|---|---|
+| `SessionStart` | — | state `idle` |
+| `UserPromptSubmit` | — | state `working` |
+| `PreToolUse` | `tool_name` is `AskUserQuestion` | state `needs-you` |
+| `PreToolUse` | all other tools | state `working` |
+| `PermissionRequest` | — | state `needs-you` |
+| `Notification` | `notification_type` is `permission_prompt`, `elicitation_dialog`, `elicitation_url_dialog` or `agent_needs_input` | state `needs-you`, with `message` |
+| `Notification` | all other types, also `idle_prompt` | no change |
+| `PostToolUse`, `PostToolUseFailure`, `PermissionDenied` | the state is not `needs-you`, or the clear rule below is true | state `working` |
+| `Stop` | — | state `done` |
+| `SessionEnd` | — | delete the topic |
+| all other events | — | no change |
+
+- `needs-you` means that the session stopped in the middle of its work and waits for an
+  answer. `done` means that the turn ended. `idle_prompt` does not change `done` to
+  `needs-you` **[call]**; if it did, each finished session would get the highlight after
+  a short time and the highlight would lose its value.
+- **Order.** Hooks are asynchronous and each one starts its own `edgectl` process, so
+  events can arrive out of order. `edgectl` puts its start time in `at`. The mapper keeps
+  the `at` of the last event that it applied for each session and ignores an older event.
+- **Clear rule.** Parallel tool calls and subagents share one `session_id`, and
+  `PermissionRequest` has no `tool_use_id`. A `PostToolUse` from a different tool must
+  not hide an open prompt. When the mapper sets `needs-you`, it stores the `tool_name`
+  of the cause in the topic value as `pendingTool` (absent for a `Notification`). After
+  that, only these events end `needs-you`: a `PostToolUse`, `PostToolUseFailure` or
+  `PermissionDenied` with the same `tool_name` (or any of them if `pendingTool` is
+  absent), `UserPromptSubmit`, `Stop`, and `SessionEnd`.
+- The rule prefers a highlight that stays too long to a highlight that goes away too
+  early **[call]**. Known limits: two parallel calls of the same tool, and a prompt that
+  the user denies when the session then continues with different tools. In the second
+  case the highlight stays until the next `Stop`. Milestone 3 records real sessions and
+  adjusts the rule if these cases are frequent.
+- `since` changes only when the state changes.
+- An event for a session that has no topic makes the topic. This covers a session that
+  started before the app.
+- The printed settings block registers one command for these events: `SessionStart`,
+  `UserPromptSubmit`, `PreToolUse`, `PermissionRequest`, `PermissionDenied`, `PostToolUse`,
+  `PostToolUseFailure`, `Notification`, `Stop`, `SessionEnd`. Each entry sets
+  `"async": true` **[verify]** and `"timeout": 5`.
+- Model, cost and context usage come from the status line JSON, not from hooks. They are
+  not in version 1.
+
+Each event sets the TTL of the topic again to 6 h, so a session that ended without a
+`SessionEnd` event goes away.
+
+**Terminal.** `edgectl` sends, as `terminal`, the `__CFBundleIdentifier` environment value, which macOS
+sets to the bundle identifier of the app that started the process tree **[verify]**. A
+tap on a row activates that app. Focus on the exact tab or window is deferred.
+
+**Setup.** `edgectl claude-hook --print-settings` prints the `hooks` JSON block for
+`~/.claude/settings.json`. The user adds it. The app never edits Claude Code settings
+**[call]**.
+
+### 10.6 `core.web`
+
+Sizes: at least 2×1. Config: `url` (necessary; `https://`, `http://` or `file://`),
+`refreshSeconds`, `zoom`. It shows the page in a `WKWebView` with the default data store.
+The page gets clicks and scroll but no keyboard input (§6.1), so a page that needs a
+login in the widget does not work in version 1. No bridge to the host exists in
+version 1. A page that fails shows an error tile with a retry control.
+
+## 11. Touch
+
+### 11.1 Version 1
+
+`TouchService` is the one interface for input from the Edge. In version 1 it has one
+implementation, `PointerInput`, which does nothing: the mouse reaches the panel through
+normal AppKit events. If the Edge arrives before milestone 4 is done, macOS probably treats a
+touch as an absolute pointer. It can map the touch to the main display and not to the
+Edge **[verify]**. Touch can thus be unusable until milestone 4, and the mouse stays the
+input.
+
+Gestures that widgets can use: tap, long press, horizontal swipe on the grid for pages,
+and vertical scroll in a widget. Multi-touch is not necessary.
+
+### 11.2 Spike on the day the hardware arrives
+
+The spike is throwaway code. It answers these questions in order, and each answer goes
+into the decision log:
+
+0. With no app code, where does a touch on the Edge move the system cursor?
+1. Does the Edge show as a HID digitizer (usage page `0x0D`), and what is its report format?
+2. Can `IOHIDManager` seize it with only the Input Monitoring permission, without root?
+3. Does the system cursor stop when the device is seized?
+4. Does a synthetic mouse `NSEvent` through `NSWindow.sendEvent` fire a SwiftUI `Button`
+   in a panel that is not key?
+5. Does the same event operate a `WKWebView`?
+6. What are the display name, vendor ID and product ID? Does macOS offer a HiDPI mode?
+7. Does iCUE for macOS change the behaviour of the display or the digitizer?
+
+If the answer to question 2 or 3 is no, the fallback is `PointerInput` plus a cursor
+restore: the app saves the cursor position before a tap on the Edge and puts it back
+after. Milestone 4 gets its own design after the spike.
+
+## 12. Errors and logs
+
+- The app uses `os.Logger` with the subsystem `io.github.alanjose10.EdgeDashboard` and one category
+  for each area: `layout`, `state`, `socket`, `action`, `media`, `claude`, `display`.
+- Logs never contain state values, keystroke content or command output above the debug
+  level, because these can hold private data. They contain topics, action kinds and causes.
+- No input from a file, the socket or a web page can stop the app. Each such fault
+  becomes an error tile, an error reply or a log entry.
+- A fault in one widget does not affect the other widgets.
+
+## 13. Tests
+
+- **`EdgeCore` unit tests.** Layout decode and each validation rule. StateStore publish,
+  subscribe, patterns, limits, TTL with the injected clock, and persistence. Protocol
+  codec. Action decode. Keys parser.
+- **`EdgeServices` unit tests.** The origin rule. `multi` sequence and stop at failure,
+  with fake executors. `ClaudeSessionMapper` with one recorded payload for each hook event.
+  The now-playing source selection with fake backends.
+- **Integration tests.** A `SocketServer` on a temporary path with the real `edgectl`
+  binary: publish then get, subscribe then publish, a forbidden action, a line above the
+  limit, and `claude-hook` with no server (exit `0` in less than 500 ms).
+- **Manual checklist** for the panel, kept in the README. It covers: all Spaces, Mission
+  Control, Cmd-Tab, a full-screen app on a different display, sleep and wake, unplug and
+  replug, the menu bar on the target display, and focus after a button tap.
+
+Real keystroke posting, real AppleScript and real display changes have no automatic tests.
+
+## 14. Milestones
+
+Each milestone ends with a usable app.
+
+| # | Name | Content | Done when |
+|---|---|---|---|
+| 1 | Sticky grid | Package and `make app`. Panel, simulator, `DisplayManager`, menu bar item. Layout model, validation, hot reload. Registry, `core.clock`, `core.button` with the `open-app`, `open-url` and `page` actions. | The manual panel checklist passes on a second display. An edit to `layout.json` shows in less than 1 s. |
+| 2 | State and actions | `StateStore`, `SocketServer`, `edgectl`. All action kinds and the origin rule. Generic topic widgets and the button `stateTopic`. | `edgectl publish` changes a widget. A keystroke button operates the frontmost app. |
+| 3 | Claude Code, music, web | `claude-hook`, `ClaudeSessionMapper`, `claude.sessions`. `NowPlayingService` with both backends, `core.now-playing`. `core.web`. Start at login. | The owner uses the dashboard for a full work day. |
+| 4 | Touch | The spike of §11.2, then direct HID input. Separate design. | Needs the hardware. |
+
+After milestone 4, in an order to decide then: the web widget bridge and plugins, edit
+mode, calendar, context profiles, portrait orientation, the MediaRemote backend, notarization.
+
+A handoff document for each milestone goes in `../plans/handoff-m<N>.md`.
+
+## 15. Left to the builder
+
+- The visual design of each widget: fonts, colors, spacing. The base is a dark theme
+  with high contrast, because the Edge sits below the main display.
+- Internal type names and file layout inside each target.
+- The full key name table for `keystroke`.
+- The exact AppleScript for each music backend, and Apple Music artwork.
+- The debounce and file watch mechanism (FSEvents or a dispatch source).
+- The argument parser for `edgectl`.
+
+## 16. Open questions
+
+- The display name and IDs of the Edge, its HiDPI modes, and the effect of iCUE. **[verify
+  with hardware]**
+- All of §11.2.
+- The product name. "EdgeDashboard" is a placeholder in paths and in the bundle identifier.
+
+## 17. Decision log
+
+- 2026-12-10: Version 1 is for one user. Plugins, edit mode, calendar and notarization are deferred.
+- 2026-12-10: Approach A (native widgets plus one web widget type), picked by the owner.
+- 2026-12-10: The hardware is not available. Touch moves to milestone 4, with a spike on arrival.
+- 2026-12-10: The socket accepts only the `page` and `media` actions (origin rule).
+- 2026-12-10: One StateStore topic for each Claude Code session, in place of one shared topic.
+- 2026-12-10: The widget registry is type-erased from the start.
+- 2026-12-10: The `applescript` and `open-file` action kinds are removed.
+- 2026-12-10: After the builder check: the panel never becomes key; the canvas is always
+  32:9; `SizeRule` replaces the size list; hook events carry a time and `needs-you` has a
+  clear rule.
