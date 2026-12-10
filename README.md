@@ -49,7 +49,7 @@ Each widget type supports only some sizes:
 | `core.progress` | 2×1 or larger | `topic` (necessary), `placeholder` |
 | `core.status-list` | 3×2 or larger | `topic` (necessary), `placeholder` |
 | `claude.sessions` | 4×2, 4×4, 6×4 | none |
-| `core.now-playing` | 4×2, 5×2, 6×4 | none |
+| `core.now-playing` | 4×2, 5×2, 6×2, 6×4 | none |
 | `core.web` | 2×1 or larger | `url` (necessary), `refreshSeconds`, `zoom` |
 
 The button actions are in [Actions](#actions). The topic widgets are in [Topic widgets](#topic-widgets).
@@ -302,6 +302,8 @@ The app reads the tab title each 5 s. It skips incognito windows.
 ```
 
 The widget shows a text and three controls: previous, play/pause and next.
+The widget has the sizes 4×2, 5×2, 6×2 and 6×4. A wider tile gives the text and the controls more width.
+A title that is too long ends in "…". It has one line when a second line is under it, else two lines.
 For a YouTube video, the text is the video title.
 For YouTube Music, the text is the song name. In some states that site gives no song name in its tab title, and the text is then `YouTube Music`.
 Chrome does not tell if the tab plays, so the widget shows no play state, no artwork and no progress bar.
