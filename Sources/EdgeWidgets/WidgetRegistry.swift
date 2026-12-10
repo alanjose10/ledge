@@ -85,21 +85,9 @@ public protocol BuiltInWidget: Sendable {
         do {
             return .success(try descriptor.make(context))
         } catch let error as DecodingError {
-            return .failure(.badConfig(Self.describe(error)))
+            return .failure(.badConfig(error.summary))
         } catch {
             return .failure(.badConfig(String(describing: error)))
         }
-    }
-
-    private static func describe(_ error: DecodingError) -> String {
-        let context: DecodingError.Context
-        switch error {
-        case .typeMismatch(_, let c), .valueNotFound(_, let c), .keyNotFound(_, let c), .dataCorrupted(let c):
-            context = c
-        @unknown default:
-            return "The config has the wrong shape."
-        }
-        let path = context.codingPath.map(\.stringValue).joined(separator: ".")
-        return path.isEmpty ? context.debugDescription : "\(path): \(context.debugDescription)"
     }
 }

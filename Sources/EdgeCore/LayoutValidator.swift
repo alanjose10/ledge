@@ -123,9 +123,15 @@ public enum LayoutLoader {
     }
 
     private static func describe(_ error: any Error) -> String {
-        guard let decoding = error as? DecodingError else { return "The JSON is not valid." }
-        let context: DecodingError.Context
-        switch decoding {
+        (error as? DecodingError)?.summary ?? "The JSON is not valid."
+    }
+}
+
+extension DecodingError {
+    /// The coding path and the debug description, as `path: description`.
+    public var summary: String {
+        let context: Context
+        switch self {
         case .typeMismatch(_, let c), .valueNotFound(_, let c), .keyNotFound(_, let c), .dataCorrupted(let c):
             context = c
         @unknown default:

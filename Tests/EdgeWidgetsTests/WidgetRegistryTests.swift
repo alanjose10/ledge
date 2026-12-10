@@ -89,7 +89,7 @@ private func isAny(_ rule: SizeRule?) -> Bool {
             Issue.record("Expected badConfig, got \(String(describing: problem(result)))")
             return
         }
-        #expect(!text.isEmpty)
+        #expect(text.hasPrefix("count: "))
     }
 
     // A non-decoding error from make becomes a badConfig problem with the error description.

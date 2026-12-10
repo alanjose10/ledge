@@ -103,6 +103,16 @@ private func throwsFailed(_ body: () throws -> Void) -> Bool {
         #expect(model.pageNames == ["A", "B"])
     }
 
+    // A nil layout with no error clears the layout and selects page 0.
+    @Test func clearLayoutResetsPage() throws {
+        let model = DashboardModel()
+        model.apply(layout: layout(pages: ["A", "B", "C"]), error: nil)
+        try model.switchPage(.index(2))
+        model.apply(layout: nil, error: nil)
+        #expect(model.pageIndex == 0)
+        #expect(model.layout == nil)
+    }
+
     // With no layout, a page switch throws failed.
     @Test func noLayoutThrowsOnSwitch() {
         let model = DashboardModel()
