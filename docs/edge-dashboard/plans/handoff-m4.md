@@ -11,7 +11,7 @@ Milestones 1 to 3 are one Swift package, `EdgeDashboard`, with no third-party pa
 | `EdgeCore` | `ClaudeHookEvent`, `ClaudeSession`, `ClaudeSessionMapper`; `ClaudeHookCLI`; `StateStore.update` and `StateUpdate`; `Request.claudeHook`; `NowPlayingInfo`, `MediaCommand`, `MusicSource`; `Action.media`; `BoundedText` |
 | `EdgeServices` | `InstanceLock`; `ClaudeSessionService` with `TombstoneTable`; `NowPlayingService`; `ChromeBackend`, `SystemScriptRunner`, `SystemAutomation`, `SystemMediaKeys`; `LoginItem` types; the inbound bound in `SocketServer` |
 | `EdgeWidgets` | `ClaudeSessionsWidget` (`claude.sessions`), `NowPlayingWidget` (`core.now-playing`), `WebWidget` (`core.web`); `AppActivating` and `WidgetContext.apps` |
-| `edgectl` | `claude-hook`, `claude-hook --print-settings`, `media toggle|next|previous` |
+| `edgectl` | `claude-hook`, `media toggle|next|previous` |
 | `EdgeShell` | The instance lock; the session service; the now-playing poll at start and quit; `Start at Login` in the menu; `RunningAppActivator` |
 
 Read each public declaration in the source before you use it. This table is a map, not a contract.
@@ -35,7 +35,7 @@ Read each public declaration in the source before you use it. This table is a ma
 
 - `~/Library/Application Support/EdgeDashboard/layout.json` has one page, `Main`: system graph and pet at the left, sessions 4×4, usage 3×4, music 3×2 with six square app buttons beside it, clock and weather below. The folder `icons` there holds two avatar files for the Chrome buttons.
 - The launchd agent `io.github.alanjose10.edge-claude-usage` runs the account usage feed each 300 s. The owner approved on 2026-12-10 that it reads the Claude Code sign-in token from the keychain. Never print the token and never renew it.
-- `~/.claude/settings.json` has the 13 hooks of `edgectl claude-hook`. `~/.local/bin/edgectl` is a link into `build/EdgeDashboard.app`.
+- The plugin `edge-dashboard` (`claude-plugin/`) has the 13 hooks of `edgectl claude-hook`. `~/.local/bin/edgectl` is a link into `build/EdgeDashboard.app`.
 - The app in operation is the owner's. Do not stop it, and do not run `make app` while it runs. The owner makes each build with `CODESIGN_IDENTITY="Edge Dashboard Signing" make app`.
 
 ### Open after this work

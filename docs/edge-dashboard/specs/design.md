@@ -443,7 +443,6 @@ edgectl page Meetings
 edgectl media toggle
 edgectl reload
 edgectl claude-hook            # reads the hook JSON from stdin
-edgectl claude-hook --print-settings
 ```
 
 - Exit codes: `0` success, `1` request error, `2` the app does not run.
@@ -619,9 +618,10 @@ Each event sets the TTL of the topic again to 6 h, so a session that ended witho
 sets to the bundle identifier of the app that started the process tree **[verify]**. A
 tap on a row activates that app. Focus on the exact tab or window is deferred.
 
-**Setup.** `edgectl claude-hook --print-settings` prints the `hooks` JSON block for
-`~/.claude/settings.json`. The user adds it. The app never edits Claude Code settings
-**[call]**.
+**Setup.** The repository holds a Claude Code plugin, `edge-dashboard`, in `claude-plugin/`. Its
+`hooks/hooks.json` runs `"$HOME/.local/bin/edgectl" claude-hook` on the 13 events. The repository root
+is a local marketplace for it. The user enables the plugin once. The app and `edgectl` never edit
+Claude Code settings **[call]**.
 
 ### 10.6 `core.web`
 
@@ -757,6 +757,7 @@ A handoff document for each milestone goes in `../plans/handoff-m<N>.md`.
 
 ## 17. Decision log
 
+- 2026-12-10: The Claude Code hooks move into a plugin in the repository (§10.5). `edgectl claude-hook --print-settings` is removed. The owner's `~/.claude/settings.json` is a symlink, and it became a file. `edgectl` never wrote it, so the likely cause is the tool that did the hand merge. With the plugin, nobody merges hooks into a settings file.
 - 2026-12-10: New widgets `core.usage`, `claude.pet` and `core.system-graph` (§10.3, §10.7, §10.8). The usage tile gets its value from a feed script outside the app. The app itself reads no token and no session log. `examples/claude-account-usage.py` is the feed of the owner: it reads the Claude Code sign-in token from the keychain, calls the account usage endpoint, which has no documentation, and counts the tokens of the day in the session logs. The owner approved this on 2026-12-10. `examples/claude-usage.sh` is the feed with no token, from the status line data, which has the weekly window only.
 - 2026-12-10: `core.button` has `iconApp` and `iconFile`, and a 1×1 or 2×2 button is a square (§10.2). `core.now-playing` has the sizes 3×2 and 6×2 and a new look (§10.4). An empty grid cell shows a faint square (§10.9).
 - 2026-12-10: The snapshot test draws each page into a PNG file with sample state, with no panel and no web page. The README picture comes from it.
