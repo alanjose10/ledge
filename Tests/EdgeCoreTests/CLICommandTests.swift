@@ -173,60 +173,54 @@ private func entry(_ name: String, _ value: JSONValue) -> StateEntry {
         }
     }
 
-    // Checks the forms of claude-hook: two forms run, and every other form is ignored with no usage error.
+    // Checks the forms of claude-hook: one form runs, and every other form is ignored with no usage error.
     @Test func parsesClaudeHook() {
         #expect(parsed(["claude-hook"]) == .claudeHook)
-        #expect(parsed(["claude-hook", "--print-settings"]) == .claudeHookPrintSettings)
-        for arguments in [["claude-hook", "x"], ["claude-hook", "--print-settings", "y"], ["claude-hook", "--help"]] {
+        for arguments in [["claude-hook", "x"], ["claude-hook", "--print-settings"], ["claude-hook", "--help"]] {
             #expect(parsed(arguments) == .claudeHookIgnored, "\(arguments)")
         }
         #expect(CLICommand.usage.contains("edgectl claude-hook\n"))
-        #expect(CLICommand.usage.contains("edgectl claude-hook --print-settings"))
+        #expect(!CLICommand.usage.contains("--print-settings"))
     }
 
-    // Checks the settings block: sorted pretty JSON, one key for each of the 13 events, and a quoted path.
-    @Test func settingsBlockShape() throws {
+    // Checks the plugin hooks file: one group for each of the 13 events, and each group runs the plugin command.
+    @Test func pluginHooksShape() throws {
         #expect(ClaudeHookCLI.events == [
             "SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest", "PermissionDenied", "PostToolUse",
             "PostToolUseFailure", "Notification", "Elicitation", "ElicitationResult", "Stop", "StopFailure", "SessionEnd",
         ])
-        let text = ClaudeHookCLI.settingsBlock(executablePath: "/opt/edge ctl/it's/edgectl")
-        let json = try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8))
+        let json = try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: repositoryFile("claude-plugin/hooks/hooks.json")))
         guard case .object(let root) = json, case .object(let hooks)? = root["hooks"] else {
-            Issue.record("the block has no hooks object")
+            Issue.record("the file has no hooks object")
             return
         }
         #expect(Array(root.keys) == ["hooks"])
-        #expect(hooks.count == 13)
         #expect(Set(hooks.keys) == Set(ClaudeHookCLI.events))
         // A hook whose binary is absent (during `make app`) must still exit with 0 and print nothing.
-        let command = #"'/opt/edge ctl/it'\''s/edgectl' claude-hook 2>/dev/null || true"#
+        #expect(ClaudeHookCLI.pluginCommand == #""$HOME/.local/bin/edgectl" claude-hook 2>/dev/null || true"#)
         let group: JSONValue = .array([.object(["hooks": .array([.object([
-            "type": .string("command"), "command": .string(command), "async": .bool(true), "timeout": .number(5),
+            "type": .string("command"), "command": .string(ClaudeHookCLI.pluginCommand),
+            "async": .bool(true), "timeout": .number(5),
         ])])])])
         for (name, value) in hooks {
             #expect(value == group, "\(name)")
         }
-        // Pretty printed, with the event names in sorted order.
-        #expect(text.contains("\n  "))
-        let positions = ClaudeHookCLI.events.sorted().compactMap { text.range(of: "\"\($0)\"")?.lowerBound }
-        #expect(positions.count == 13)
-        #expect(positions == positions.sorted())
     }
 
-    // Checks the shell quotes: each path is in single quotes, and a quote in it becomes '\''.
-    @Test func shellQuoting() {
-        #expect(ClaudeHookCLI.shellQuoted("/usr/local/bin/edgectl") == "'/usr/local/bin/edgectl'")
-        #expect(ClaudeHookCLI.shellQuoted("it's") == #"'it'\''s'"#)
-        #expect(ClaudeHookCLI.shellQuoted("$(x) `y` \"z\"") == #"'$(x) `y` "z"'"#)
-        #expect(ClaudeHookCLI.shellQuoted("") == "''")
-    }
-
-    // Checks that the executable path becomes absolute and loses . and .. with no symlink resolution.
-    @Test func executablePathIsAbsolute() {
-        #expect(ClaudeHookCLI.absolutePath("/usr/local/bin/edgectl", currentDirectory: "/tmp") == "/usr/local/bin/edgectl")
-        #expect(ClaudeHookCLI.absolutePath("./bin/../edgectl", currentDirectory: "/opt/x") == "/opt/x/edgectl")
-        #expect(ClaudeHookCLI.absolutePath("/var/./tmp/edgectl", currentDirectory: "/") == "/var/tmp/edgectl")
+    // Checks that the marketplace in the repository root lists the plugin under its own name.
+    @Test func pluginMarketplace() throws {
+        let decode = { (path: String) in try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: repositoryFile(path))) }
+        let marketplace = try decode(".claude-plugin/marketplace.json")
+        let plugin = try decode("claude-plugin/.claude-plugin/plugin.json")
+        #expect(marketplace["name"] == .string("edge-dashboard"))
+        #expect(plugin["name"] == .string("edge-dashboard"))
+        guard case .array(let entries)? = marketplace["plugins"] else {
+            Issue.record("the marketplace has no plugins list")
+            return
+        }
+        #expect(entries.count == 1)
+        #expect(entries.first?["name"] == .string("edge-dashboard"))
+        #expect(entries.first?["source"] == .string("./claude-plugin"))
     }
 
     // Checks that a large and deep payload gives a small request: only the known fields reach the request.
@@ -322,4 +316,10 @@ private func entry(_ name: String, _ value: JSONValue) -> StateEntry {
         #expect(output.stdout.isEmpty)
         #expect(output.stderr == ["edgectl: EDGE_DASHBOARD_HOME is not an absolute path"])
     }
+}
+
+/// A file of the repository, found from the path of this source file.
+private func repositoryFile(_ path: String, from source: String = #filePath) -> URL {
+    URL(filePath: source).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .appending(path: path)
 }

@@ -1,0 +1,14 @@
+{
+  "name": "edge-dashboard",
+  "description": "The Claude Code plugin of the Edge Dashboard app.",
+  "owner": {
+    "name": "Edge Dashboard"
+  },
+  "plugins": [
+    {
+      "name": "edge-dashboard",
+      "source": "./claude-plugin",
+      "description": "Sends Claude Code hook events to the Edge Dashboard app through edgectl."
+    }
+  ]
+}

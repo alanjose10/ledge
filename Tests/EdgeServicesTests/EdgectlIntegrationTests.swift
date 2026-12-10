@@ -433,7 +433,7 @@ private final class Fixture {
 
         // Every other argument form exits with 0 and prints nothing, also with a valid payload.
         let payload = #"{"session_id":"s","hook_event_name":"Stop"}"#
-        for arguments in [["claude-hook", "x"], ["claude-hook", "--print-settings", "y"], ["claude-hook", "--help"]] {
+        for arguments in [["claude-hook", "x"], ["claude-hook", "--print-settings"], ["claude-hook", "--help"]] {
             let result = try fixture.run(arguments, stdin: payload)
             #expect(result.status == 0, "\(arguments)")
             #expect(result.stdout.isEmpty, "\(arguments)")
@@ -459,29 +459,29 @@ private final class Fixture {
         try pipe.fileHandleForWriting.close()
     }
 
-    // Checks the settings block.
-    @Test func printSettings() throws {
+    // Checks the plugin command through sh: $HOME finds the linked edgectl, and the hook reaches the server.
+    @Test func pluginCommandPublishes() async throws {
         let fixture = try Fixture()
         defer { fixture.stop() }
-
-        // Stdout is JSON with the key hooks, and each command runs this binary.
-        let result = try fixture.run(["claude-hook", "--print-settings"])
-        #expect(result.status == 0)
-        #expect(result.stderr.isEmpty)
-        let json = try JSONDecoder().decode(JSONValue.self, from: Data(result.stdout.utf8))
-        guard case .object(let hooks)? = json["hooks"] else {
-            Issue.record("the output has no hooks object")
-            return
-        }
-        #expect(hooks.count == ClaudeHookCLI.events.count)
+        let home = fixture.folder + "/home"
+        try FileManager.default.createDirectory(atPath: home + "/.local/bin", withIntermediateDirectories: true)
         let binary = Bundle(for: Token.self).bundleURL.deletingLastPathComponent().appendingPathComponent("edgectl")
-        let command = ClaudeHookCLI.shellQuoted(binary.standardized.path(percentEncoded: false))
-            + " claude-hook 2>/dev/null || true"
-        guard case .array(let groups)? = hooks["Stop"], case .array(let entries)? = groups.first?["hooks"] else {
-            Issue.record("the Stop key has no hook entry")
-            return
-        }
-        #expect(entries.first?["command"] == .string(command))
+        try FileManager.default.createSymbolicLink(atPath: home + "/.local/bin/edgectl", withDestinationPath: binary.path(percentEncoded: false))
+
+        // The command exits with 0, prints nothing and makes the session row.
+        let payload = #"{"session_id":"Plugin-1","hook_event_name":"UserPromptSubmit"}"#
+        let result = try shell(ClaudeHookCLI.pluginCommand, stdin: payload, environment: ["HOME": home, "EDGE_SOCKET": fixture.socket], folder: fixture.folder)
+        #expect(result.status == 0)
+        #expect(result.stdout.isEmpty)
+        #expect(result.stderr.isEmpty)
+        #expect(await fixture.store.get(Topic("claude.session.plugin-1")!) != nil)
+
+        // With no edgectl in the home, the command still exits with 0 and prints nothing.
+        try FileManager.default.removeItem(atPath: home + "/.local/bin/edgectl")
+        let absent = try shell(ClaudeHookCLI.pluginCommand, stdin: payload, environment: ["HOME": home, "EDGE_SOCKET": fixture.socket], folder: fixture.folder)
+        #expect(absent.status == 0)
+        #expect(absent.stdout.isEmpty)
+        #expect(absent.stderr.isEmpty)
     }
 
     // Checks that edgectl finds the socket of a private home with no EDGE_SOCKET.
@@ -561,4 +561,28 @@ private final class Fixture {
         #expect(some.stdout == "clock\t0\tunsupported-size\nb\t1\toverlap\n")
         #expect(some.stderr.isEmpty)
     }
+}
+
+/// Runs `command` with `/bin/sh -c`, as Claude Code runs a hook command.
+private func shell(_ command: String, stdin: String, environment: [String: String], folder: String) throws -> Finished {
+    let name = URL(filePath: folder).appending(path: UUID().uuidString)
+    let stdinURL = name.appendingPathExtension("in")
+    let stdoutURL = name.appendingPathExtension("out")
+    let stderrURL = name.appendingPathExtension("err")
+    try Data(stdin.utf8).write(to: stdinURL)
+    FileManager.default.createFile(atPath: stdoutURL.path(percentEncoded: false), contents: nil)
+    FileManager.default.createFile(atPath: stderrURL.path(percentEncoded: false), contents: nil)
+    let process = Process()
+    process.executableURL = URL(filePath: "/bin/sh")
+    process.arguments = ["-c", command]
+    process.environment = environment
+    process.standardInput = try FileHandle(forReadingFrom: stdinURL)
+    process.standardOutput = try FileHandle(forWritingTo: stdoutURL)
+    process.standardError = try FileHandle(forWritingTo: stderrURL)
+    try process.run()
+    process.waitUntilExit()
+    return Finished(
+        status: process.terminationStatus,
+        stdout: (try? String(contentsOf: stdoutURL, encoding: .utf8)) ?? "",
+        stderr: (try? String(contentsOf: stderrURL, encoding: .utf8)) ?? "")
 }

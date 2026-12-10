@@ -18,8 +18,8 @@ public enum CLICommand: Sendable, Equatable {
     case reload
     case layoutProblems
     case help
-    /// `edgectl` handles these three in `main.swift` before the parse, so that every form ends silently.
-    case claudeHook, claudeHookPrintSettings, claudeHookIgnored
+    /// `edgectl` handles these two in `main.swift` before the parse, so that every form ends silently.
+    case claudeHook, claudeHookIgnored
 
     public enum ValueSource: Sendable, Equatable { case literal(String), stdin }
 
@@ -36,12 +36,11 @@ public enum CLICommand: Sendable, Equatable {
           edgectl reload
           edgectl layout problems
           edgectl claude-hook
-          edgectl claude-hook --print-settings
           edgectl help | --help | -h
 
         claude-hook reads one Claude Code hook payload on stdin and sends it to the app.
         It prints nothing and always exits with 0, also when the app does not run.
-        claude-hook --print-settings prints the hooks block to add to the Claude Code settings.
+        The Claude Code plugin in claude-plugin/ runs claude-hook for each hook event.
         layout problems prints one line for each problem: widget id, page index and code.
         It exits with 0 when the layout has no problems, and with 1 when it has problems.
         """
@@ -60,7 +59,6 @@ public enum CLICommand: Sendable, Equatable {
         case "claude-hook":
             switch rest {
             case []: return .success(.claudeHook)
-            case ["--print-settings"]: return .success(.claudeHookPrintSettings)
             // A hook must never fail, so a bad form is not a usage error.
             default: return .success(.claudeHookIgnored)
             }
@@ -243,7 +241,7 @@ extension CLICommand {
             return .send(.reload)
         case .layoutProblems:
             return .send(.layoutProblems)
-        case .claudeHook, .claudeHookPrintSettings, .claudeHookIgnored:
+        case .claudeHook, .claudeHookIgnored:
             // `main.swift` runs these forms itself and never gets here.
             return .finish(.success)
         }
@@ -290,7 +288,7 @@ extension CLICommand {
 
 /// The parts of `edgectl claude-hook` that need no process state.
 public enum ClaudeHookCLI {
-    /// The hook events that the settings block subscribes to.
+    /// The hook events that the plugin in `claude-plugin/hooks/hooks.json` subscribes to.
     public static let events = [
         "SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest", "PermissionDenied", "PostToolUse",
         "PostToolUseFailure", "Notification", "Elicitation", "ElicitationResult", "Stop", "StopFailure", "SessionEnd",
@@ -303,35 +301,9 @@ public enum ClaudeHookCLI {
     /// The process ends at this time, whatever it waits for.
     public static let deadline: DispatchTimeInterval = .milliseconds(400)
 
-    /// The `hooks` object for the Claude Code settings, as pretty JSON with sorted keys.
-    public static func settingsBlock(executablePath: String) -> String {
-        let entry: JSONValue = .object([
-            "type": .string("command"),
-            // With no binary (during `make app`) the shell would print an error and exit with 127.
-            "command": .string(shellQuoted(executablePath) + " claude-hook 2>/dev/null || true"),
-            // Claude Code does not wait for an async hook.
-            "async": .bool(true),
-            "timeout": .number(5),
-        ])
-        let group: JSONValue = .array([.object(["hooks": .array([entry])])])
-        let hooks = Dictionary(uniqueKeysWithValues: events.map { ($0, group) })
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        // The value holds strings, booleans and an integer only, so the encode cannot fail.
-        guard let data = try? encoder.encode(JSONValue.object(["hooks": .object(hooks)])) else { return "{}" }
-        return String(decoding: data, as: UTF8.self)
-    }
-
-    /// The text in single quotes for `sh -c`; each `'` becomes `'\''`.
-    public static func shellQuoted(_ text: String) -> String {
-        "'" + text.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
-    }
-
-    /// An absolute path with no `.` or `..` components. Symlinks stay, so the path is the one the user ran.
-    public static func absolutePath(_ path: String, currentDirectory: String) -> String {
-        let absolute = path.hasPrefix("/") ? path : currentDirectory + "/" + path
-        return URL(filePath: absolute).standardized.path(percentEncoded: false)
-    }
+    /// The command of each hook in the plugin. It runs the `edgectl` that `make install` links with the default
+    /// `BINDIR`. With no binary (during `make app`) the shell would print an error and exit with 127.
+    public static let pluginCommand = #""$HOME/.local/bin/edgectl" claude-hook 2>/dev/null || true"#
 
     /// The request for one hook payload, or nil to send nothing.
     /// No `JSONValue` of the payload is made, so a large or deep `tool_input` never reaches a recursive decode.

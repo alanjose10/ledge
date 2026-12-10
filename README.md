@@ -164,7 +164,6 @@ edgectl page next                                    # shows the next page (or "
 edgectl reload                                       # loads layout.json again
 edgectl media toggle                                 # play or pause (also next or previous)
 edgectl layout problems                              # prints each problem of the layout
-edgectl claude-hook --print-settings                 # prints the hooks block for Claude Code
 edgectl help                                         # prints the usage
 ```
 
@@ -483,17 +482,37 @@ macOS can refuse the activation.
 
 ### Add the hooks
 
-The app never edits the Claude Code settings. You add the hooks yourself:
+The hooks come in a Claude Code plugin, `edge-dashboard`, in `claude-plugin/`.
+The repository root is a local plugin marketplace with the same name.
+Neither the app nor `edgectl` writes the Claude Code settings.
 
-1. Run `make app` and `make install`.
-2. Run `edgectl claude-hook --print-settings`. It prints a JSON object with one `hooks` object.
-3. Open `~/.claude/settings.json`.
-4. If the file has no `hooks` object, copy the `hooks` object into it.
-5. If the file has a `hooks` object, merge the new entries into it. Keep your own hooks.
-   If an event name is already there, add the new group to the list of that event. Do not replace the list.
-6. Start a new Claude Code session.
+1. Run `make app` and `make install`. The plugin runs `$HOME/.local/bin/edgectl`, so keep the default `BINDIR`.
+2. Add the marketplace and install the plugin:
 
-Each hook entry runs `'<path>' claude-hook 2>/dev/null || true`, where `<path>` is the full path of `edgectl`.
+   ```sh
+   claude plugin marketplace add /path/to/this/repository
+   claude plugin install edge-dashboard@edge-dashboard
+   ```
+
+   These commands add `extraKnownMarketplaces` and `enabledPlugins` to `~/.claude/settings.json`.
+   If that file is a symlink, they write the target file, and the symlink stays.
+   You can also add the two keys yourself. Claude Code installs the plugin at the next session start:
+
+   ```json
+   "extraKnownMarketplaces": {
+     "edge-dashboard": {"source": {"source": "directory", "path": "/path/to/this/repository"}}
+   },
+   "enabledPlugins": {"edge-dashboard@edge-dashboard": true}
+   ```
+
+3. If your settings have the `edgectl claude-hook` entries of an older version, remove them.
+   Claude Code does not merge a plugin hook with the same hook in the settings, so each event would run twice.
+4. Start a new Claude Code session. `/plugin` shows `edge-dashboard` with 13 hooks.
+
+Claude Code reads the plugin from the repository and does not copy it.
+A change to `claude-plugin/` applies at the next session start.
+
+Each hook entry runs `"$HOME/.local/bin/edgectl" claude-hook 2>/dev/null || true`.
 The entry has `"async": true`, so Claude Code does not wait for it.
 While the binary is absent, for example during `make app`, the hook prints nothing and exits with `0`.
 `edgectl claude-hook` never prints, always exits with `0`, and stops after 400 ms. When the app does not run,

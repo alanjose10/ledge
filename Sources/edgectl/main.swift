@@ -75,16 +75,6 @@ func runClaudeHook() -> Never {
     watchdog.resume()
 
     let arguments = Array(CommandLine.arguments.dropFirst())
-    if arguments == ["claude-hook", "--print-settings"] {
-        // A person runs this form, not a hook, so a slow terminal must not cut the output.
-        watchdog.cancel()
-        if let path = executablePath() {
-            write([ClaudeHookCLI.settingsBlock(executablePath: path)], to: stdout)
-        } else {
-            write(["edgectl: cannot find the path of edgectl"], to: stderr)
-        }
-        exit(0)
-    }
     guard arguments == ["claude-hook"], let payload = readStdin(limit: ClaudeHookCLI.maxStdinBytes) else { _exit(0) }
     let environment = ProcessInfo.processInfo.environment
     // A home that is not usable sends nothing: the hook must not reach the default folder by mistake.
@@ -110,16 +100,6 @@ func readStdin(limit: Int) -> Data? {
         data.append(contentsOf: chunk[0..<count])
         if data.count > limit { return nil }
     }
-}
-
-/// The path of this binary. Argument 0 is a bare name when the shell found the tool through `PATH`.
-func executablePath() -> String? {
-    var size: UInt32 = 0
-    _ = _NSGetExecutablePath(nil, &size)
-    var buffer = [CChar](repeating: 0, count: Int(size) + 1)
-    guard _NSGetExecutablePath(&buffer, &size) == 0 else { return nil }
-    let raw = buffer.withUnsafeBufferPointer { String(cString: $0.baseAddress!) }
-    return ClaudeHookCLI.absolutePath(raw, currentDirectory: FileManager.default.currentDirectoryPath)
 }
 
 func finish(_ output: CLIOutput) -> Never {
