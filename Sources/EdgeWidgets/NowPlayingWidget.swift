@@ -20,9 +20,9 @@ public enum NowPlayingWidget: BuiltInWidget {
         track.secondLine == nil ? 2 : 1
     }
 
-    /// A 3-column tile has no room for the artwork next to the title.
-    static func hasArtworkRoom(_ size: GridSize) -> Bool {
-        size.columns >= 4
+    /// The side of the artwork square in units. It sits at the left of the title, as in the player of iOS.
+    static func artworkSide(for size: GridSize) -> CGFloat {
+        size.rows >= 4 ? 220 : 88
     }
 
     /// No fields. Unknown fields are ignored.
@@ -164,24 +164,23 @@ private struct NowPlayingTile: View {
 
     var body: some View {
         let content = NowPlayingWidget.content(from: observer.entry?.value)
-        GeometryReader { proxy in
-            let inset = 2 * WidgetTheme.padding * unit
-            let side = min(proxy.size.height - inset, (proxy.size.width - inset) * 0.35)
-            HStack(spacing: 24 * unit) {
-                if content.showsArtwork, NowPlayingWidget.hasArtworkRoom(context.size) {
-                    artwork(content, side: max(side, 0))
-                }
-                VStack(alignment: .leading, spacing: 8 * unit) {
+        let big = context.size.rows >= 4
+        VStack(alignment: .leading, spacing: (big ? 22 : 12) * unit) {
+            HStack(spacing: (big ? 24 : 16) * unit) {
+                // The square always shows, with a note when there is no artwork, so the tile keeps its shape.
+                artwork(content, side: NowPlayingWidget.artworkSide(for: context.size) * unit)
+                VStack(alignment: .leading, spacing: 4 * unit) {
                     text(content)
-                    if case .track(let track) = content, NowPlayingWidget.progress(track.info, at: .now) != nil {
-                        progressBar(track.info)
-                    }
-                    controls(content)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(WidgetTheme.padding * unit)
+            if case .track(let track) = content, NowPlayingWidget.progress(track.info, at: .now) != nil {
+                progressBar(track.info)
+            }
+            controls(content)
         }
+        .padding(WidgetTheme.padding * unit)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .tileBackground(failed ? WidgetTheme.red : WidgetTheme.tileColor, unit: unit)
         .task { await observer.run() }
     }
@@ -212,10 +211,15 @@ private struct NowPlayingTile: View {
         let titleSize = NowPlayingWidget.titleSize(for: context.size) * unit
         switch content {
         case .empty:
+            Text(verbatim: "Not playing")
+                .font(.system(size: titleSize, weight: .semibold))
+                .foregroundStyle(WidgetTheme.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
             Text(verbatim: NowPlayingWidget.emptyText)
-                .font(.system(size: titleSize, weight: .medium))
+                .font(.system(size: titleSize * 0.62, weight: .medium))
                 .foregroundStyle(WidgetTheme.tertiary)
-                .lineLimit(3)
+                .lineLimit(2)
                 .minimumScaleFactor(0.7)
                 .truncationMode(.tail)
         case .permissionNeeded(let denied):
@@ -292,19 +296,16 @@ private struct NowPlayingTile: View {
                 }
             }
         } label: {
-            // The center control is a filled circle, as in the player of iOS. The whole cell takes the touch.
+            // Plain glyphs, as in the player of iOS: the center one is larger. The whole cell takes the touch.
+            // A control that is off is dim by color, so it does not look like a grey button.
             let isMain = command == .toggle
             Image(systemName: icon)
-                .font(.system(size: (isMain ? 30 : 34) * unit))
-                .foregroundStyle(isMain ? .black : WidgetTheme.primary)
-                .frame(maxWidth: 76 * unit, maxHeight: 76 * unit)
-                .aspectRatio(1, contentMode: .fit)
-                .background { if isMain { Circle().fill(WidgetTheme.primary) } }
+                .font(.system(size: (isMain ? 54 : 36) * unit, weight: .medium))
+                .foregroundStyle(enabled ? WidgetTheme.primary : WidgetTheme.tertiary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
         .disabled(!enabled)
-        .opacity(enabled ? 1 : 0.35)
     }
 }

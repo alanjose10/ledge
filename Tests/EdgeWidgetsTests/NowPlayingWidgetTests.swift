@@ -170,13 +170,13 @@ private final class RecordingActions: ActionDispatching {
         #expect(url(nil) == nil)
     }
 
-    // The widget is registered with the five fixed sizes. Only the 3-column size has no room for the artwork.
+    // The widget is registered with the five fixed sizes. The artwork square is larger only in the 4-row size.
     @Test func isRegisteredWithFixedSizes() {
         #expect(NowPlayingWidget.type == "core.now-playing")
         let rule = NowPlayingWidget.sizeRule
         #expect(rule.allows(GridSize(columns: 3, rows: 2)))
-        #expect(!NowPlayingWidget.hasArtworkRoom(GridSize(columns: 3, rows: 2)))
-        #expect(NowPlayingWidget.hasArtworkRoom(GridSize(columns: 4, rows: 2)))
+        #expect(NowPlayingWidget.artworkSide(for: GridSize(columns: 3, rows: 2)) == 88)
+        #expect(NowPlayingWidget.artworkSide(for: GridSize(columns: 6, rows: 4)) == 220)
         #expect(rule.allows(GridSize(columns: 4, rows: 2)))
         #expect(rule.allows(GridSize(columns: 5, rows: 2)))
         #expect(rule.allows(GridSize(columns: 6, rows: 2)))

@@ -77,7 +77,6 @@ Each widget type supports only some sizes:
 
 A grid cell is higher than it is wide. A 1×1 or 2×2 button is drawn as a square in the middle of its cells.
 A grid cell with no widget shows a faint square of the same shape.
-The 3×2 size of `core.now-playing` shows no artwork.
 
 The icon `app` shows the icon of the app that an `open-app` action opens.
 For another action, set `iconApp` to a bundle identifier to show the icon of that app.
