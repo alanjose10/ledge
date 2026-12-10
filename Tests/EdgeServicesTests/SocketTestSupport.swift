@@ -1,0 +1,149 @@
+import Darwin
+import Foundation
+import Synchronization
+import EdgeCore
+@testable import EdgeServices
+
+final class Counter: Sendable {
+    private let count = Mutex(0)
+
+    var value: Int { count.withLock { $0 } }
+
+    func increment() { count.withLock { $0 += 1 } }
+}
+
+final class RecordingWorkspace: WorkspaceOpening {
+    private let calls = Counter()
+
+    var callCount: Int { calls.value }
+
+    func openApp(bundleID: String?, path: String?) async throws { calls.increment() }
+
+    func openURL(_ url: URL) async throws { calls.increment() }
+}
+
+@MainActor final class RecordingPages: PageSwitching {
+    var targets: [PageTarget] = []
+
+    nonisolated init() {}
+
+    func switchPage(_ target: PageTarget) throws {
+        targets.append(target)
+    }
+}
+
+func makeTemporaryDirectory() throws -> String {
+    var template = Array("/tmp/edge-XXXXXX".utf8CString)
+    guard mkdtemp(&template) != nil else { throw SocketClientError.system(errno) }
+    return String(decoding: template.dropLast().map { UInt8(bitPattern: $0) }, as: UTF8.self)
+}
+
+func failureCode(_ reply: Reply) -> ErrorCode? {
+    if case .failure(let error) = reply { return error.code }
+    return nil
+}
+
+/// A plain POSIX client socket, for bytes that `SocketClient` cannot send.
+final class RawSocket {
+    enum ReadResult: Equatable {
+        case line(Data)
+        case closed
+        case timedOut
+    }
+
+    private(set) var descriptor: Int32
+    private var pending = Data()
+
+    init(path: String, timeout: Int = 2) throws {
+        descriptor = socket(AF_UNIX, SOCK_STREAM, 0)
+        guard descriptor >= 0 else { throw SocketClientError.system(errno) }
+        var enabled: Int32 = 1
+        setsockopt(descriptor, SOL_SOCKET, SO_NOSIGPIPE, &enabled, socklen_t(MemoryLayout<Int32>.size))
+        var limit = timeval(tv_sec: timeout, tv_usec: 0)
+        setsockopt(descriptor, SOL_SOCKET, SO_RCVTIMEO, &limit, socklen_t(MemoryLayout<timeval>.size))
+        setsockopt(descriptor, SOL_SOCKET, SO_SNDTIMEO, &limit, socklen_t(MemoryLayout<timeval>.size))
+        guard RawSocket.connect(descriptor, path: path) == 0 else {
+            let code = errno
+            close()
+            throw SocketClientError.system(code)
+        }
+    }
+
+    deinit { close() }
+
+    func close() {
+        guard descriptor >= 0 else { return }
+        Darwin.close(descriptor)
+        descriptor = -1
+    }
+
+    static func connect(_ descriptor: Int32, path: String) -> Int32 {
+        var address = RawSocket.address(path)
+        return withUnsafePointer(to: &address) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Darwin.connect(descriptor, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
+            }
+        }
+    }
+
+    static func address(_ path: String) -> sockaddr_un {
+        var address = sockaddr_un()
+        address.sun_family = sa_family_t(AF_UNIX)
+        withUnsafeMutableBytes(of: &address.sun_path) { buffer in
+            for (index, byte) in path.utf8.enumerated() { buffer[index] = byte }
+        }
+        return address
+    }
+
+    /// Returns false if a write fails, for example because the server closed the connection.
+    @discardableResult
+    func send(_ data: Data) -> Bool {
+        data.withUnsafeBytes { buffer in
+            var offset = 0
+            while offset < buffer.count {
+                let count = write(descriptor, buffer.baseAddress! + offset, buffer.count - offset)
+                if count < 0, errno == EINTR { continue }
+                if count <= 0 { return false }
+                offset += count
+            }
+            return true
+        }
+    }
+
+    func readLine() -> ReadResult {
+        var chunk = [UInt8](repeating: 0, count: 4096)
+        while true {
+            if let newline = pending.firstIndex(of: 0x0A) {
+                let line = pending[pending.startIndex..<newline]
+                pending = Data(pending[(newline + 1)...])
+                return .line(Data(line))
+            }
+            let count = read(descriptor, &chunk, chunk.count)
+            if count == 0 { return .closed }
+            if count < 0 {
+                if errno == EINTR { continue }
+                return errno == EAGAIN ? .timedOut : .closed
+            }
+            pending.append(contentsOf: chunk[0..<count])
+        }
+    }
+
+    func readMessage() -> ServerMessage? {
+        guard case .line(let line) = readLine() else { return nil }
+        return try? WireCodec.decodeServerMessage(line)
+    }
+}
+
+/// Makes a socket file that nothing listens on, as a crash leaves it.
+func makeStaleSocketFile(_ path: String) throws {
+    let descriptor = socket(AF_UNIX, SOCK_STREAM, 0)
+    guard descriptor >= 0 else { throw SocketClientError.system(errno) }
+    defer { close(descriptor) }
+    var address = RawSocket.address(path)
+    let bound = withUnsafePointer(to: &address) { pointer in
+        pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+            bind(descriptor, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
+        }
+    }
+    guard bound == 0 else { throw SocketClientError.system(errno) }
+}
