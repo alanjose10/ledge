@@ -40,6 +40,7 @@ private func decode(_ json: String) throws -> Action {
             #"{"kind":"open-url","url":"no scheme here"}"#,
             #"{"kind":"open-url","url":""}"#,
             #"{"kind":"page"}"#,
+            #"{"kind":"page","to":"sideways"}"#,
             #"{"url":"https://example.com"}"#,
         ]
         for json in bad {

@@ -97,6 +97,15 @@ private let example = URL(string: "https://example.com")!
         #expect(isFailed(await runner.run(.page(.name("Work")), origin: .layout)))
     }
 
+    // Checks that an ActionError thrown by the page switcher passes through unchanged.
+    @Test func switcherActionErrorPassesThrough() async {
+        let pages = await MainActor.run { FakePages() }
+        await MainActor.run { pages.error = .failed("unknown page") }
+        let runner = ActionRunner(workspace: FakeWorkspace(), pages: { pages })
+        let result = await runner.run(.page(.name("Nope")), origin: .layout)
+        #expect(failure(result) == .failed("unknown page"))
+    }
+
     // Checks that the dispatcher runs actions with the fixed layout origin.
     @Test func dispatcherUsesFixedOrigin() async {
         let workspace = FakeWorkspace()

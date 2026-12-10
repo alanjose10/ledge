@@ -20,7 +20,7 @@ public final class ActionRunner: Sendable {
         case .success:
             EdgeLog.action.info("ran action kind=\(kind, privacy: .public)")
         case .failure(let error):
-            EdgeLog.action.error("action failed kind=\(kind, privacy: .public) cause=\(String(describing: error), privacy: .public)")
+            EdgeLog.action.error("action failed kind=\(kind, privacy: .public) cause=\(error.label, privacy: .public)")
         }
         return result
     }
@@ -64,6 +64,17 @@ public final class ActionRunner: Sendable {
             return .failure(error)
         } catch {
             return .failure(.failed(String(describing: error)))
+        }
+    }
+}
+
+private extension ActionError {
+    // A fixed label: the associated text can hold a path or a URL.
+    var label: String {
+        switch self {
+        case .forbidden: "forbidden"
+        case .unsupported: "unsupported"
+        case .failed: "failed"
         }
     }
 }
