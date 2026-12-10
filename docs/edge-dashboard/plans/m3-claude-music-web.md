@@ -488,7 +488,14 @@ Rules (§10.4, §9.3).
 
 ---
 
-### Task 6: The AppleScript backends
+### Task 6 — REVISED on 2026-12-10: the Chrome browser backend
+
+> The owner uses YouTube Music and YouTube in Google Chrome tabs, and neither Spotify nor Apple Music. This task builds ONE backend, `ChromeBackend`: a fixed AppleScript reads the host and the title of the first `music.youtube.com` tab (else the first YouTube video tab), and the commands go out as system media keys. It gives no play state, no artwork, no artist and no position. The script runner, the automation check and the rule "the poll never shows the permission prompt" stay as below. The text below this note is the original Spotify and Music task; it is kept for reference and is NOT built. The brief that the implementer used is recorded in `m3-deviations.md` at the end of the milestone.
+> Tasks 7 and 9 change with it: the widget shows the title and three controls, with a neutral play/pause icon when `playing` is absent; the README names Chrome.
+
+#### Original text (not built)
+
+##### Task 6 (original): The AppleScript backends
 
 **Files:**
 - Create: `Sources/EdgeServices/AppleScriptBackends.swift`

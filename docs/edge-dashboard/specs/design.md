@@ -697,6 +697,7 @@ A handoff document for each milestone goes in `../plans/handoff-m<N>.md`.
 
 ## 17. Decision log
 
+- 2026-12-10: Milestone 3 builds one music backend, for YouTube Music and YouTube tabs in Google Chrome (tab title through a fixed AppleScript, control through system media keys). The Spotify and Apple Music backends of §10.4 are not built: the owner uses neither. No play state, artwork, artist or position for this source.
 - 2026-12-10: Version 1 is for one user. Plugins, edit mode, calendar and notarization are deferred.
 - 2026-12-10: Approach A (native widgets plus one web widget type), picked by the owner.
 - 2026-12-10: The hardware is not available. Touch moves to milestone 4, with a spike on arrival.
