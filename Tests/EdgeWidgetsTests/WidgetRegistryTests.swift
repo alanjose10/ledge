@@ -148,4 +148,17 @@ private func isAny(_ rule: SizeRule?) -> Bool {
         #expect(registry.problem(for: placed("test.count")) == nil)
         #expect(counter.count == 0)
     }
+
+    // Checks that the empty cells are the cells that no frame covers, also with a frame outside the grid.
+    @Test func emptyCellsAreTheCellsWithNoWidget() {
+        let grid = GridSize(columns: 3, rows: 2)
+        let frames = [GridFrame(x: 0, y: 0, w: 2, h: 1), GridFrame(x: 2, y: 1, w: 5, h: 9)]
+        #expect(GridView.emptyCells(grid: grid, frames: frames) == [
+            GridFrame(x: 2, y: 0, w: 1, h: 1), GridFrame(x: 0, y: 1, w: 1, h: 1), GridFrame(x: 1, y: 1, w: 1, h: 1),
+        ])
+        #expect(GridView.emptyCells(grid: grid, frames: [GridFrame(x: 0, y: 0, w: 3, h: 2)]).isEmpty)
+        let far = [GridFrame(x: .max, y: .min, w: .max, h: .max), GridFrame(x: -4, y: -4, w: -1, h: 2)]
+        #expect(GridView.emptyCells(grid: grid, frames: far).count == 6)
+        #expect(GridView.emptyCells(grid: GridSize(columns: 0, rows: 2), frames: []).isEmpty)
+    }
 }

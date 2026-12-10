@@ -35,7 +35,12 @@ public struct GridView: View {
         // A font size of 0 means the system default size, so draw nothing on an empty canvas.
         if metrics.unit > 0 {
             if let layout = model.layout, layout.pages.indices.contains(model.pageIndex) {
-                ForEach(layout.pages[model.pageIndex].widgets, id: \.identity) { widget in
+                let widgets = layout.pages[model.pageIndex].widgets
+                ForEach(GridView.emptyCells(grid: grid, frames: widgets.map(\.spec.frame)), id: \.self) { cell in
+                    EmptyCell(unit: metrics.unit)
+                        .placed(in: metrics.rect(for: cell))
+                }
+                ForEach(widgets, id: \.identity) { widget in
                     widgetView(widget, metrics: metrics)
                         .placed(in: metrics.rect(for: widget.spec.frame))
                 }
@@ -46,6 +51,24 @@ public struct GridView: View {
                     .multilineTextAlignment(.center)
                     .placed(in: metrics.canvas.insetBy(dx: 80 * metrics.unit, dy: 80 * metrics.unit))
             }
+        }
+    }
+
+    /// The 1×1 frames of the grid that no widget frame covers, row by row.
+    static func emptyCells(grid: GridSize, frames: [GridFrame]) -> [GridFrame] {
+        guard grid.columns > 0, grid.rows > 0, grid.columns <= 64, grid.rows <= 64 else { return [] }
+        var taken = Set<Int>()
+        for frame in frames {
+            // A frame with a problem can be outside the grid or very large, so each value gets a bound first.
+            let x0 = min(max(frame.x, 0), grid.columns), y0 = min(max(frame.y, 0), grid.rows)
+            let x1 = min(x0 + min(max(frame.w, 0), grid.columns), grid.columns)
+            let y1 = min(y0 + min(max(frame.h, 0), grid.rows), grid.rows)
+            for y in y0..<y1 {
+                for x in x0..<x1 { taken.insert(y * grid.columns + x) }
+            }
+        }
+        return (0..<grid.rows * grid.columns).filter { !taken.contains($0) }.map {
+            GridFrame(x: $0 % grid.columns, y: $0 / grid.columns, w: 1, h: 1)
         }
     }
 
@@ -77,6 +100,19 @@ extension View {
     fileprivate func placed(in rect: CGRect) -> some View {
         frame(width: max(0, rect.width), height: max(0, rect.height))
             .position(x: rect.midX, y: rect.midY)
+    }
+}
+
+/// The faint square of a grid cell with no widget. It has the shape of a 1×1 button and takes no touch.
+struct EmptyCell: View {
+    let unit: CGFloat
+
+    var body: some View {
+        WidgetTheme.tileShape(unit: unit)
+            .fill(.white.opacity(0.035))
+            .overlay { WidgetTheme.tileShape(unit: unit).strokeBorder(.white.opacity(0.04), lineWidth: max(1, unit)) }
+            .aspectRatio(1, contentMode: .fit)
+            .allowsHitTesting(false)
     }
 }
 
