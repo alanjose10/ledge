@@ -69,7 +69,7 @@ The dashboard is a single borderless `NSPanel` covering the Edge's screen.
 | Same on every desktop | `collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]` |
 | Not in Mission Control / Exposé | `.stationary` plus a panel that is not a normal document window |
 | Never steals focus | `.nonactivatingPanel` style mask and `canBecomeKey = false` by default. Tapping a shortcut must not deactivate the app you are working in, otherwise a "send ⌘⇧P" button would send it to the dashboard. The panel becomes key only while a widget needs text input. |
-| Not covered by stray windows | Window level just above normal windows on that display. |
+| Owns the whole screen | Window level just above the menu bar (`.mainMenu + 1`), with the panel sized to the full `screen.frame`. With "Displays have separate Spaces" on, macOS draws a menu bar on every display; at a lower level it would cover the top strip of the dashboard, a large loss on a screen this short. This level also keeps stray windows and the Dock from covering the dashboard. Menus and popovers from other apps still appear above it. The simulator window uses an ordinary floating level instead. |
 | Survives unplug / replug / sleep | `DisplayManager` listens to `NSApplication.didChangeScreenParametersNotification`, re-identifies the Edge and re-attaches the panel. |
 
 **Display identification.** The Edge is matched by display vendor/product ID and name,
