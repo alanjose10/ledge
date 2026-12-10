@@ -172,32 +172,49 @@ public struct ChromeBackend: NowPlayingBackend, MediaControlling {
 
     // The only script. It reads URLs and titles and changes nothing in Chrome. Only the host word and the title
     // of the one chosen tab leave it. It skips incognito windows.
-    // `(get windows)` gives id references, so a focus change does not move `w` to another window. One Apple Event
-    // reads all URLs of a window. A tab can move or close before the next event, so the title comes from one
-    // `properties` record whose own URL is checked again.
+    // `(get windows)` gives id references, and a match is pinned by `tab id`, so no reference can move to another
+    // window or tab. One Apple Event reads all URLs of a window. The URL is checked again after the title is
+    // read, so a navigation in the same tab gives a missed tab, never a wrong title. A tab that closes between
+    // two events skips to the next tab; a timeout still ends the script.
     static let script = """
         if application id "com.google.Chrome" is running then
             set sep to character id 31
             with timeout of 2 seconds
                 tell application id "com.google.Chrome"
-                    repeat with w in (get windows)
+                    repeat with wItem in (get windows)
+                        set w to contents of wItem
                         if mode of w is "normal" then
                             set urls to URL of tabs of w
                             repeat with i from 1 to count of urls
                                 if item i of urls starts with "https://music.youtube.com/" then
-                                    set p to properties of tab i of w
-                                    if URL of p starts with "https://music.youtube.com/" then return "music.youtube.com" & sep & (title of p)
+                                    try
+                                        set t to id of tab i of w
+                                        if URL of tab id t of w starts with "https://music.youtube.com/" then
+                                            set n to title of tab id t of w
+                                            if URL of tab id t of w starts with "https://music.youtube.com/" then return "music.youtube.com" & sep & n
+                                        end if
+                                    on error number e
+                                        if e is -1712 then error number e
+                                    end try
                                 end if
                             end repeat
                         end if
                     end repeat
-                    repeat with w in (get windows)
+                    repeat with wItem in (get windows)
+                        set w to contents of wItem
                         if mode of w is "normal" then
                             set urls to URL of tabs of w
                             repeat with i from 1 to count of urls
                                 if item i of urls starts with "https://www.youtube.com/watch" then
-                                    set p to properties of tab i of w
-                                    if URL of p starts with "https://www.youtube.com/watch" then return "www.youtube.com" & sep & (title of p)
+                                    try
+                                        set t to id of tab i of w
+                                        if URL of tab id t of w starts with "https://www.youtube.com/watch" then
+                                            set n to title of tab id t of w
+                                            if URL of tab id t of w starts with "https://www.youtube.com/watch" then return "www.youtube.com" & sep & n
+                                        end if
+                                    on error number e
+                                        if e is -1712 then error number e
+                                    end try
                                 end if
                             end repeat
                         end if

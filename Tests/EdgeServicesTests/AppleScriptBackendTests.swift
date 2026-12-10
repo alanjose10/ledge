@@ -48,7 +48,7 @@ private final class FakeAutomation: AutomationChecking {
 }
 
 /// A clock that a test sets.
-private final class FakeClock: Sendable {
+final class FakeClock: Sendable {
     private let date = Mutex(Date(timeIntervalSince1970: 1_000_000))
 
     var now: Date {
@@ -87,6 +87,15 @@ private func chrome(
     ChromeBackend(scripts: scripts, automation: automation, apps: FakeApps(running: running), keys: keys)
 }
 
+/// Starts the poll and waits until the first refresh published the topic.
+private func startAndWaitForTopic(_ service: NowPlayingService, _ store: StateStore) async throws {
+    await service.start()
+    let start = ContinuousClock.now
+    while await store.get(NowPlayingService.topic) == nil, ContinuousClock.now - start < .seconds(2) {
+        try await Task.sleep(for: .milliseconds(5))
+    }
+}
+
 private func cause(_ body: () async throws -> Void) async -> String? {
     do {
         try await body()
@@ -104,15 +113,32 @@ private func cause(_ body: () async throws -> Void) async -> String? {
         #expect(script.hasPrefix("if application id \"com.google.Chrome\" is running then"))
         for text in [
             "is running", "application id \"com.google.Chrome\"", "with timeout of 2 seconds", "music.youtube.com",
-            "(get windows)", "properties of", "mode of", "\"normal\"",
+            "(get windows)", "tab id", "mode of", "\"normal\"",
         ] {
             #expect(script.contains(text), "\(text)")
         }
-        // The title comes only from the properties record, after a second check of the URL in that record.
-        #expect(!script.contains("title of tab"))
-        #expect(script.contains("if URL of p starts with \"https://music.youtube.com/\" then return \"music.youtube.com\" & sep & (title of p)"))
-        #expect(script.contains("if URL of p starts with \"https://www.youtube.com/watch\" then return \"www.youtube.com\" & sep & (title of p)"))
+        // Chrome's tab class has no properties record, so the script must not use one.
+        #expect(!script.contains("properties of"))
         #expect(!script.contains("\\("))
+        // Each match is pinned by id, and the URL is checked again after the title is read.
+        for (prefix, host) in [("https://music.youtube.com/", "music.youtube.com"), ("https://www.youtube.com/watch", "www.youtube.com")] {
+            let pinned = """
+                set t to id of tab i of w
+                if URL of tab id t of w starts with "\(prefix)" then
+                    set n to title of tab id t of w
+                    if URL of tab id t of w starts with "\(prefix)" then return "\(host)" & sep & n
+                """
+            let lines = pinned.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+            let scriptLines = script.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+            let found = scriptLines.indices.contains { index in
+                Array(scriptLines[index...].prefix(lines.count)) == lines
+            }
+            #expect(found, "\(host)")
+        }
+        // A tab that closes skips to the next tab, and only a timeout ends the script.
+        #expect(script.components(separatedBy: "try").count - 1 == 4)
+        #expect(script.contains("if e is -1712 then error number e"))
+        #expect(!script.contains("title of tab i of"))
         for text in ["activate", "execute", "javascript", "open", "close", "make new"] {
             #expect(!script.lowercased().contains(text), "\(text)")
         }
@@ -240,31 +266,37 @@ private func cause(_ body: () async throws -> Void) async -> String? {
         let tab = ScriptResult.text("music.youtube.com\(sep)Song - YouTube Music")
         let scripts = FakeScripts(tab)
         let keys = FakeMediaKeys()
-        // The answers: the poll, the request, then the refresh after the user allowed it.
+        // The answers: the first poll, the request, then each query after the user allowed it.
         let backend = chrome(scripts, automation: FakeAutomation(.notDetermined, .notDetermined, .granted), keys: keys)
-        let service = NowPlayingService(store: StateStore(), backends: [backend])
-        await service.refresh()
+        let store = StateStore()
+        let service = NowPlayingService(store: store, backends: [backend], interval: .seconds(3600))
+        try await startAndWaitForTopic(service, store)
         #expect(scripts.sources.isEmpty)
         // Next and previous never ask, and post nothing while the query is denied.
         #expect(await cause { try await service.send(.next) } == "nothing plays")
         #expect(scripts.sources.isEmpty)
+        // The request, the refresh before the key, and the refresh after it each run the script.
         try await service.send(.toggle)
-        #expect(scripts.sources == [ChromeBackend.script, ChromeBackend.script])
+        #expect(scripts.sources.count == 3)
         #expect(keys.keys == [.playPause])
-        // The query is no longer denied, so the next toggle does not ask.
+        // The query is no longer denied, so the next toggle does not ask: only the refresh after the key runs.
         try await service.send(.toggle)
-        #expect(scripts.sources.count == 2)
+        #expect(scripts.sources.count == 4)
         #expect(keys.keys == [.playPause, .playPause])
+        await service.stop()
 
         // The user does not answer the prompt in time: the refresh is still denied, so no key goes out.
         let waiting = FakeScripts(tab)
         let waitingKeys = FakeMediaKeys()
+        let waitingStore = StateStore()
         let waitingService = NowPlayingService(
-            store: StateStore(), backends: [chrome(waiting, automation: FakeAutomation(.notDetermined), keys: waitingKeys)])
-        await waitingService.refresh()
+            store: waitingStore, backends: [chrome(waiting, automation: FakeAutomation(.notDetermined), keys: waitingKeys)],
+            interval: .seconds(3600))
+        try await startAndWaitForTopic(waitingService, waitingStore)
         #expect(await cause { try await waitingService.send(.toggle) } == "nothing plays")
         #expect(waiting.sources == [ChromeBackend.script])
         #expect(waitingKeys.keys.isEmpty)
+        await waitingService.stop()
     }
 
     // Checks that a key goes out only while the last query gave a tab that is at most 15 s old (Important 1).

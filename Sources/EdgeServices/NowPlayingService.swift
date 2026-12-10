@@ -70,6 +70,8 @@ public actor NowPlayingService: MediaControlling {
     private var lastChanged: MusicSource?
     private var lastPublished: NowPlayingInfo?
     private var refreshing = false
+    /// Callers that wait for the refresh in flight to end.
+    private var refreshWaiters: [CheckedContinuation<Void, Never>] = []
     private var sending = false
     private var pollTask: Task<Void, Never>?
 
@@ -125,10 +127,18 @@ public actor NowPlayingService: MediaControlling {
     }
 
     /// One query round and one publish or delete. Returns at once while another refresh runs.
+    ///
+    /// A failed or timed-out query keeps the earlier info of its source while that info is at most `freshness`
+    /// old, so one bad poll does not turn the controls off. Every other result replaces it at once.
     public func refresh() async {
         guard !refreshing else { return }
         refreshing = true
-        defer { refreshing = false }
+        defer {
+            refreshing = false
+            let waiters = refreshWaiters
+            refreshWaiters = []
+            waiters.forEach { $0.resume() }
+        }
 
         var results: [(MusicSource, BackendResult)] = []
         for backend in backends {
@@ -144,8 +154,13 @@ public actor NowPlayingService: MediaControlling {
         var nextInfoAt: [MusicSource: Date] = [:]
         for (source, result) in results {
             switch result {
-            case .notRunning, .nothingPlays, .failed:
+            case .notRunning, .nothingPlays:
                 continue
+            case .failed:
+                if let info = previous[source], let at = infoAt[source], Self.isFresh(at, now: time) {
+                    next[source] = info
+                    nextInfoAt[source] = at
+                }
             case .permissionDenied:
                 nextDenied.insert(source)
                 next[source] = NowPlayingInfo(source: source, permission: "denied")
@@ -201,7 +216,10 @@ public actor NowPlayingService: MediaControlling {
         if command == .toggle, denied.contains(source) {
             // The prompt waits for the user; the limit lets the command go on without that answer.
             _ = await Self.withLimit(limit, sleep: sleep) { await backend.requestPermission() }
-            await refresh()
+            // After stop, nothing publishes.
+            if pollTask != nil {
+                _ = await Self.withLimit(limit, sleep: sleep) { await self.refreshAfterCurrent() }
+            }
         }
         guard hasFreshInfo(source) else { throw NothingPlays() }
         let outcome = await Self.withLimit(limit, sleep: sleep) { () -> Result<Void, any Error> in
@@ -222,17 +240,29 @@ public actor NowPlayingService: MediaControlling {
         case .success:
             break
         }
-        // After stop, nothing publishes.
+        // After stop, nothing publishes. A stop can come during the settle wait, so check again after it.
         guard pollTask != nil else { return }
         // The app needs a moment before a query shows the new state.
         try? await Task.sleep(for: Self.settle)
+        guard pollTask != nil else { return }
+        await refresh()
+    }
+
+    /// Waits for the refresh in flight to end, then runs one refresh of its own.
+    private func refreshAfterCurrent() async {
+        while refreshing {
+            await withCheckedContinuation { refreshWaiters.append($0) }
+        }
         await refresh()
     }
 
     private func hasFreshInfo(_ source: MusicSource) -> Bool {
-        guard let at = infoAt[source] else { return false }
-        let age = now().timeIntervalSince(at)
-        return age >= 0 && age <= Self.freshness
+        infoAt[source].map { Self.isFresh($0, now: now()) } ?? false
+    }
+
+    private static func isFresh(_ at: Date, now: Date) -> Bool {
+        let age = now.timeIntervalSince(at)
+        return age >= 0 && age <= freshness
     }
 
     /// Forwards to each backend, each with the time limit.

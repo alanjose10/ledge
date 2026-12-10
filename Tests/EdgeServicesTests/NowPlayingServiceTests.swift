@@ -13,6 +13,7 @@ private final class FakeBackend: NowPlayingBackend {
         var queries = 0
         var requests = 0
         var resultAfterRequest: BackendResult?
+        var queryHangs = false
         var hung: [CheckedContinuation<Void, Never>] = []
     }
 
@@ -20,17 +21,17 @@ private final class FakeBackend: NowPlayingBackend {
     private let state: Mutex<State>
     private let sendError: (any Error)?
     private let queryDelay: Duration?
-    private let queryHangs: Bool
     private let sendHangs: Bool
 
     init(
         _ result: BackendResult = .notRunning, sendError: (any Error)? = nil, queryDelay: Duration? = nil,
         queryHangs: Bool = false, sendHangs: Bool = false
     ) {
-        state = Mutex(State(result: result))
+        var initial = State(result: result)
+        initial.queryHangs = queryHangs
+        state = Mutex(initial)
         self.sendError = sendError
         self.queryDelay = queryDelay
-        self.queryHangs = queryHangs
         self.sendHangs = sendHangs
     }
 
@@ -42,12 +43,17 @@ private final class FakeBackend: NowPlayingBackend {
     var commands: [MediaCommand] { state.withLock { $0.commands } }
     var queries: Int { state.withLock { $0.queries } }
     var requests: Int { state.withLock { $0.requests } }
+
+    var queryHangs: Bool {
+        get { state.withLock { $0.queryHangs } }
+        set { state.withLock { $0.queryHangs = newValue } }
+    }
     /// The calls that hang now.
     var hanging: Int { state.withLock { $0.hung.count } }
 
     func query() async -> BackendResult {
         state.withLock { $0.queries += 1 }
-        if queryHangs { await hang() }
+        if state.withLock({ $0.queryHangs }) { await hang() }
         if let queryDelay { try? await Task.sleep(for: queryDelay) }
         return result
     }
@@ -103,6 +109,15 @@ private func current(_ store: StateStore) async throws -> NowPlayingInfo? {
     return try entry.value.decode(NowPlayingInfo.self)
 }
 
+/// Starts the poll and waits until the first refresh published the topic.
+private func startAndWaitForTopic(_ service: NowPlayingService, _ store: StateStore) async throws {
+    await service.start()
+    let start = ContinuousClock.now
+    while await store.get(NowPlayingService.topic) == nil, ContinuousClock.now - start < .seconds(2) {
+        try await Task.sleep(for: .milliseconds(5))
+    }
+}
+
 private func cause(_ body: () async throws -> Void) async -> String? {
     do {
         try await body()
@@ -143,7 +158,9 @@ private func cause(_ body: () async throws -> Void) async -> String? {
         #expect(await store.get(NowPlayingService.topic) == nil)
 
         // A failed query and a source that plays nothing also remove the topic.
-        for result in [BackendResult.failed, .nothingPlays] {
+        // A source that plays nothing or that is denied replaces the info at once. A failed query does not (see
+        // failedPollKeepsTheInfo).
+        for result in [BackendResult.nothingPlays] {
             backend.result = track("Song")
             await service.refresh()
             backend.result = result
@@ -279,8 +296,9 @@ private func cause(_ body: () async throws -> Void) async -> String? {
     // Checks that a toggle after a denied query asks the backend for the permission first, and other commands do not.
     @Test func toggleAfterDenialRequestsPermission() async throws {
         let backend = FakeBackend(.permissionDenied)
-        let service = NowPlayingService(store: StateStore(), backends: [backend])
-        await service.refresh()
+        let store = StateStore()
+        let service = NowPlayingService(store: store, backends: [backend], interval: .seconds(3600))
+        try await startAndWaitForTopic(service, store)
         #expect(await cause { try await service.send(.next) } == "nothing plays")
         #expect(backend.requests == 0)
         // The user does not allow it: the refresh is still denied, so the command does not go out.
@@ -293,11 +311,117 @@ private func cause(_ body: () async throws -> Void) async -> String? {
         let queries = backend.queries
         try await service.send(.toggle)
         #expect(backend.requests == 2)
-        #expect(backend.queries == queries + 1)
+        // The refresh before the command, and the refresh after it.
+        #expect(backend.queries == queries + 2)
         #expect(backend.commands == [.toggle])
         // The service forwards a direct request to each backend.
         await service.requestPermission()
         #expect(backend.requests == 3)
+        await service.stop()
+    }
+
+    // Checks that a stopped service does not refresh in the denied path, so the command does not go out.
+    @Test func deniedToggleOnStoppedServiceDoesNotRefresh() async throws {
+        let backend = FakeBackend(.permissionDenied)
+        backend.resultAfterRequest = track("Song")
+        let service = NowPlayingService(store: StateStore(), backends: [backend])
+        await service.refresh()
+        #expect(await cause { try await service.send(.toggle) } == "nothing plays")
+        #expect(backend.requests == 1)
+        #expect(backend.queries == 1)
+        #expect(backend.commands.isEmpty)
+    }
+
+    // Checks that the denied path waits for a refresh in flight, then runs one refresh of its own (M1).
+    @Test func deniedToggleWaitsForRefreshInFlight() async throws {
+        let backend = FakeBackend(.permissionDenied, queryDelay: .milliseconds(150))
+        let store = StateStore()
+        let service = NowPlayingService(store: store, backends: [backend], interval: .seconds(3600))
+        try await startAndWaitForTopic(service, store)
+        let before = backend.queries
+        let inFlight = Task { await service.refresh() }
+        while backend.queries == before { try await Task.sleep(for: .milliseconds(2)) }
+        // The query in flight reads the result after its delay; only a refresh after the request is sure to see the tab.
+        backend.resultAfterRequest = track("Song")
+        try await service.send(.toggle)
+        await inFlight.value
+        #expect(backend.commands == [.toggle])
+        // The query in flight, the own refresh, and the refresh after the command.
+        #expect(backend.queries == before + 3)
+        await service.stop()
+    }
+
+    // Checks that a stop during the settle wait ends the send with no refresh after it (M2).
+    @Test func stopDuringSettleSkipsTheRefresh() async throws {
+        let store = StateStore()
+        let backend = FakeBackend(track("Song"))
+        let service = NowPlayingService(store: store, backends: [backend], interval: .seconds(3600))
+        try await startAndWaitForTopic(service, store)
+        let queries = backend.queries
+        let send = Task { try await service.send(.next) }
+        while backend.commands.isEmpty { try await Task.sleep(for: .milliseconds(2)) }
+        await service.stop()
+        try await send.value
+        #expect(backend.queries == queries)
+        #expect(await store.get(NowPlayingService.topic) == nil)
+    }
+
+    // Checks that a failed poll keeps the earlier info while it is at most 15 s old (I1).
+    @Test func failedPollKeepsTheInfo() async throws {
+        let store = StateStore()
+        let clock = FakeClock()
+        let t0 = clock.now
+        let backend = FakeBackend(track("Song"))
+        let service = NowPlayingService(store: store, backends: [backend], now: { clock.now })
+        await service.refresh()
+
+        // A failed poll at t5, and a toggle at t6: the key goes out and the topic keeps the title.
+        backend.result = .failed
+        clock.now = t0 + 5
+        await service.refresh()
+        clock.now = t0 + 6
+        try await service.send(.toggle)
+        #expect(backend.commands == [.toggle])
+        #expect(try await current(store)?.title == "Song")
+
+        // Failed polls at t10 and t15 keep it too; at t16 the info is too old for a key.
+        for time in [10.0, 15] {
+            clock.now = t0 + time
+            await service.refresh()
+            #expect(try await current(store)?.title == "Song")
+        }
+        clock.now = t0 + 16
+        #expect(await cause { try await service.send(.toggle) } == "nothing plays")
+        #expect(backend.commands == [.toggle])
+        // The first refresh after the info is older than 15 s removes the topic.
+        await service.refresh()
+        #expect(await store.get(NowPlayingService.topic) == nil)
+    }
+
+    // Checks that a timed-out poll also keeps the earlier info, and that a denied query replaces it at once.
+    @Test func timeoutKeepsTheInfoAndDenialDoesNot() async throws {
+        let store = StateStore()
+        let backend = FakeBackend(track("Song"))
+        let service = NowPlayingService(store: store, backends: [backend], sleep: shortSleep)
+        await service.refresh()
+
+        // The next query hangs past the limit: the info and the controls stay.
+        backend.queryHangs = true
+        await service.refresh()
+        #expect(try await current(store)?.title == "Song")
+        backend.queryHangs = false
+        try await service.send(.toggle)
+        #expect(backend.commands == [.toggle])
+        while backend.hanging == 0 { try await Task.sleep(for: .milliseconds(5)) }
+        backend.release()
+
+        // A denied query replaces the info at once.
+        backend.result = .permissionDenied
+        await service.refresh()
+        let denied = try #require(try await current(store))
+        #expect(denied.permission == "denied")
+        #expect(denied.title == nil)
+        #expect(await cause { try await service.send(.next) } == "nothing plays")
     }
 
     // Checks that a second send while one runs throws "busy" and does not reach the backend.
