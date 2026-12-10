@@ -61,9 +61,21 @@ import EdgeWidgets
         }
     }
 
-    func windowWillClose(_ notification: Notification) {
-        guard (notification.object as? NSWindow) === simulator else { return }
-        defaults.set(false, forKey: StatusItemController.showSimulatorKey)
+    // A second `open` of the running app ends here. Without a target display, the simulator is the only surface.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if displayManager?.target == nil {
+            defaults.set(true, forKey: StatusItemController.showSimulatorKey)
+            setSimulatorShown(true)
+        }
+        return true
+    }
+
+    // Only the close button sends this, never `close()` or the app quit, so a quit keeps the setting.
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        if sender === simulator {
+            defaults.set(false, forKey: StatusItemController.showSimulatorKey)
+        }
+        return true
     }
 
     private func setSimulatorShown(_ shown: Bool) {

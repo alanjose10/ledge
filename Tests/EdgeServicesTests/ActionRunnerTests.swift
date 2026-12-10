@@ -91,6 +91,25 @@ private let example = URL(string: "https://example.com")!
         #expect(isFailed(await runner.run(.openApp(bundleID: "x", path: nil), origin: .layout)))
     }
 
+    // Checks that a missing app gives the fixed cause in the result and in the log cause.
+    @Test func appNotFoundHasFixedCause() async {
+        let runner = ActionRunner(workspace: FakeWorkspace(error: AppNotFound()), pages: { nil })
+        let result = await runner.run(.openApp(bundleID: "com.example.Missing", path: nil), origin: .layout)
+        #expect(failure(result) == .failed("app not found"))
+        #expect(RunFailure(thrown: AppNotFound()).cause == "app not found")
+    }
+
+    // Checks that the log cause of an executor error never holds a field value.
+    @Test func logCauseHoldsNoFieldValue() {
+        let path = "/Users/someone/Secret.app"
+        let nsError = NSError(
+            domain: NSCocoaErrorDomain, code: 4,
+            userInfo: [NSFilePathErrorKey: path, NSLocalizedDescriptionKey: "Cannot open \(path)"])
+        #expect(RunFailure(thrown: nsError).cause == "NSCocoaErrorDomain 4")
+        #expect(RunFailure(thrown: Boom()).cause == "Boom")
+        #expect(RunFailure(thrown: ActionError.failed(path)).cause == "failed")
+    }
+
     // Checks that a page action fails when no page switcher exists.
     @Test func pageWithoutSwitcherFails() async {
         let runner = ActionRunner(workspace: FakeWorkspace(), pages: { nil })

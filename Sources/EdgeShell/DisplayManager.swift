@@ -11,7 +11,6 @@ import EdgeServices
     private var observer: (any NSObjectProtocol)?
 
     private(set) var target: DisplayInfo?
-    var onChange: (() -> Void)?
 
     init(panel: DashboardPanel, defaults: UserDefaults = .standard) {
         self.panel = panel
@@ -61,7 +60,6 @@ import EdgeServices
             EdgeLog.display.info("no target")
             panel.detach()
         }
-        onChange?()
     }
 
     private static func info(for screen: NSScreen) -> DisplayInfo? {

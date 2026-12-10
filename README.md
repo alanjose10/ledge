@@ -11,9 +11,13 @@ You need macOS 15 or later and a Swift 6 toolchain.
 ```sh
 make test   # run the unit tests
 make app    # build and sign build/EdgeDashboard.app
-make run    # build the app, then open it
+make run    # stop the app, build it, then open it
+make stop   # stop the app
 make clean  # remove the build output
 ```
+
+`make run` stops a running instance first. Otherwise `open` only brings the old instance to the front.
+Use `make stop` to stop the app.
 
 The app has no Dock icon. Use the menu bar item to control it.
 

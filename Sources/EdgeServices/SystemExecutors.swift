@@ -18,7 +18,7 @@ public struct SystemWorkspace: WorkspaceOpening {
         } else {
             appURL = nil
         }
-        guard let appURL else { throw ActionError.failed("app not found") }
+        guard let appURL else { throw AppNotFound() }
         _ = try await NSWorkspace.shared.openApplication(at: appURL, configuration: NSWorkspace.OpenConfiguration())
     }
 
@@ -26,4 +26,13 @@ public struct SystemWorkspace: WorkspaceOpening {
         let opened = await MainActor.run { NSWorkspace.shared.open(url) }
         guard opened else { throw ActionError.failed("no app opened the URL") }
     }
+}
+
+/// An executor error with a fixed cause. The runner logs the cause, so it never holds a field value.
+protocol FixedCauseError: Error {
+    var cause: String { get }
+}
+
+struct AppNotFound: FixedCauseError {
+    var cause: String { "app not found" }
 }
