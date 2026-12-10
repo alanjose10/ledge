@@ -6,8 +6,29 @@ import EdgeCore
 
 private func makeServer(_ path: String) -> SocketServer {
     let pages = RecordingPages()
-    let runner = ActionRunner(workspace: RecordingWorkspace(), keys: FakeKeys(), commands: FakeCommands(), pages: { pages })
-    return SocketServer(path: path, handler: EdgeRequestHandler(store: StateStore(), runner: runner, reload: {}))
+    let runner = ActionRunner(workspace: RecordingWorkspace(), keys: FakeKeys(), commands: FakeCommands(), media: FakeMedia(), pages: { pages })
+    let store = StateStore()
+    return SocketServer(
+        path: path, handler: EdgeRequestHandler(store: store, runner: runner, reload: {}, claude: ClaudeSessionService(store: store)))
+}
+
+/// Takes 10 ms for each request, so a client can send requests much faster than the server serves them.
+private struct SlowHandler: RequestHandling {
+    func handle(_ request: Request) async -> Reply {
+        try? await Task.sleep(for: .milliseconds(10))
+        return .version(1)
+    }
+
+    func subscribe(pattern: String) async -> Result<AsyncStream<StateChange>, ProtocolError> {
+        .failure(ProtocolError(code: .badRequest, message: "no subscriptions"))
+    }
+}
+
+/// Ping lines with the ids 0 to count - 1, as one block of bytes.
+private func pingLines(_ count: Int) -> Data {
+    var data = Data()
+    for index in 0..<count { data.append(WireCodec.encode(.ping, id: .number(Double(index)))) }
+    return data
 }
 
 private func removeFolder(_ folder: String) {
@@ -360,5 +381,53 @@ private func json(_ text: String) throws -> JSONValue {
         server.stop()
         #expect(!fileExists(path))
         #expect(throws: SocketClientError.notRunning) { _ = try SocketClient(path: path, timeout: 2) }
+    }
+
+    // Checks the inbound bound: a client that pipelines far more requests than the handler serves still gets every reply.
+    @Test func pipelinedRequestsAllGetReplies() throws {
+        let folder = try makeTemporaryDirectory()
+        defer { removeFolder(folder) }
+        let path = folder + "/edge.sock"
+        let server = SocketServer(path: path, handler: SlowHandler())
+        defer { server.stop() }
+        try server.start()
+
+        // The client writes 500 ping lines in one write, far above the bound of 64 waiting requests.
+        let raw = try RawSocket(path: path, timeout: 10)
+        #expect(raw.send(pingLines(500)))
+
+        // The client reads 500 replies, in the order of the requests.
+        for index in 0..<500 {
+            let message = raw.readMessage()
+            guard message == .reply(id: .number(Double(index)), .version(1)) else {
+                Issue.record("reply \(index) is wrong: \(String(describing: message))")
+                return
+            }
+        }
+    }
+
+    // Checks a close while the read source is suspended.
+    @Test func closeWhileSuspendedFreesConnection() throws {
+        let folder = try makeTemporaryDirectory()
+        defer { removeFolder(folder) }
+        let path = folder + "/edge.sock"
+        let server = SocketServer(path: path, handler: SlowHandler())
+        defer { server.stop() }
+        try server.start()
+
+        // Client A writes 500 ping lines, which suspends its read source, and closes at once.
+        let raw = try RawSocket(path: path)
+        #expect(raw.send(pingLines(500)))
+        raw.close()
+
+        // Client B gets a ping reply in less than 2 s.
+        let start = Date()
+        #expect(try SocketClient(path: path, timeout: 2).request(.ping) == .version(1))
+        #expect(Date().timeIntervalSince(start) < 2)
+
+        // Stop returns in less than 2 s, so the connection of client A closed.
+        let stopStart = Date()
+        server.stop()
+        #expect(Date().timeIntervalSince(stopStart) < 2)
     }
 }

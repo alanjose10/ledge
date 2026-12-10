@@ -1,0 +1,13 @@
+{
+  "session_id": "0b7c2e4a-5d1f-4c3e-9a8b-1f2e3d4c5b6a",
+  "transcript_path": "/Users/example/.claude/projects/-Users-example-code-proj/0b7c2e4a-5d1f-4c3e-9a8b-1f2e3d4c5b6a.jsonl",
+  "cwd": "/Users/example/code/proj",
+  "permission_mode": "default",
+  "hook_event_name": "PostToolUseFailure",
+  "agent_id": "agent-example-1",
+  "agent_type": "general-purpose",
+  "tool_name": "Read",
+  "tool_input": { "file_path": "/Users/example/code/proj/missing.swift" },
+  "tool_use_id": "toolu_01ExampleRead",
+  "error": "File does not exist."
+}

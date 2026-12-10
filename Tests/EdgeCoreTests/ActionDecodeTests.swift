@@ -18,7 +18,7 @@ private func decode(_ json: String) throws -> Action {
         #expect(try decode(#"{"kind":"page","index":1}"#) == .page(.index(1)))
         #expect(try decode(#"{"kind":"page","to":"next"}"#) == .page(.next))
         #expect(try decode(#"{"kind":"page","to":"previous"}"#) == .page(.previous))
-        #expect(try decode(#"{"kind":"media"}"#) == .unsupported(kind: "media"))
+        #expect(try decode(#"{"kind":"calendar"}"#) == .unsupported(kind: "calendar"))
         #expect(try decode(#"{"kind":"warp"}"#) == .unsupported(kind: "warp"))
     }
 
@@ -32,6 +32,7 @@ private func decode(_ json: String) throws -> Action {
         #expect(Action.shortcut(name: "x").kind == "shortcut")
         #expect(Action.shell(command: "x", cwd: nil).kind == "shell")
         #expect(Action.multi(actions: [], delayMs: 0).kind == "multi")
+        #expect(Action.media(.toggle).kind == "media")
     }
 
     // Checks that the four new kinds decode to the right cases.
@@ -43,7 +44,7 @@ private func decode(_ json: String) throws -> Action {
         let multi = #"{"kind":"multi","delayMs":100,"actions":[{"kind":"page","to":"next"},{"kind":"shortcut","name":"A"}]}"#
         #expect(try decode(multi) == .multi(actions: [.page(.next), .shortcut(name: "A")], delayMs: 100))
         #expect(try decode(#"{"kind":"multi","actions":[{"kind":"page","to":"next"}]}"#) == .multi(actions: [.page(.next)], delayMs: 0))
-        #expect(try decode(#"{"kind":"multi","actions":[{"kind":"media"}]}"#) == .multi(actions: [.unsupported(kind: "media")], delayMs: 0))
+        #expect(try decode(#"{"kind":"multi","actions":[{"kind":"calendar"}]}"#) == .multi(actions: [.unsupported(kind: "calendar")], delayMs: 0))
     }
 
     // Checks that bad fields in the new kinds throw a DecodingError.
@@ -60,6 +61,16 @@ private func decode(_ json: String) throws -> Action {
             #"{"kind":"multi","delayMs":10001,"actions":[{"kind":"page","to":"next"}]}"#,
         ]
         for json in bad {
+            #expect(throws: DecodingError.self) { try decode(json) }
+        }
+    }
+
+    // Checks that media decodes for each command, and that an absent or unknown command is a decode error.
+    @Test func decodesMedia() throws {
+        #expect(try decode(#"{"kind":"media","command":"toggle"}"#) == .media(.toggle))
+        #expect(try decode(#"{"kind":"media","command":"next"}"#) == .media(.next))
+        #expect(try decode(#"{"kind":"media","command":"previous"}"#) == .media(.previous))
+        for json in [#"{"kind":"media"}"#, #"{"kind":"media","command":"stop"}"#, #"{"kind":"media","command":1}"#] {
             #expect(throws: DecodingError.self) { try decode(json) }
         }
     }

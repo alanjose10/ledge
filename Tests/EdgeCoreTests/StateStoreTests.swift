@@ -287,6 +287,86 @@ private func topic(_ name: String) -> Topic { Topic(name)! }
         #expect(Set(topics).count == 600)
     }
 
+    // Checks the atomic update: set, keep and remove, the limits of publish, and the events and revisions.
+    @Test func updateIsAtomicAndSendsEvents() async throws {
+        let clock = TestClock(t0)
+        let store = makeStore(clock)
+        let stream = await store.subscribe(.all)
+
+        // Set: the body sees no entry, and the store writes the value with its TTL.
+        let set = try await store.update(topic("a")) { entry in entry == nil ? .set(.number(1), ttl: 10) : .keep }
+        #expect(set == .set(.number(1), ttl: 10))
+        let written = StateEntry(topic: topic("a"), value: .number(1), updatedAt: t0, expiresAt: t0.addingTimeInterval(10))
+        #expect(await store.get(topic("a")) == written)
+        #expect(await store.revision == 1)
+
+        // Keep: the body sees the entry, and nothing changes.
+        let kept = try await store.update(topic("a")) { entry in entry?.value == .number(1) ? .keep : .remove }
+        #expect(kept == .keep)
+        #expect(await store.get(topic("a")) == written)
+        #expect(await store.revision == 1)
+
+        // Remove deletes the entry; a remove of an absent topic does nothing.
+        #expect(try await store.update(topic("a")) { _ in .remove } == .remove)
+        #expect(await store.get(topic("a")) == nil)
+        #expect(await store.revision == 2)
+        try await store.update(topic("a")) { _ in .remove }
+        #expect(await store.revision == 2)
+
+        // A subscriber gets one set and one removed; the keep and the second remove send nothing.
+        #expect(await collect(stream, count: 2) == [.set(written), .removed(topic("a"))])
+
+        // The update removes due entries before the body runs.
+        try await store.publish(topic("due"), .null, ttl: 5)
+        clock.now = t0.addingTimeInterval(5)
+        try await store.update(topic("due")) { entry in
+            #expect(entry == nil)
+            return .keep
+        }
+
+        // The limits of publish apply, with the same errors.
+        await #expect(throws: StateError.tooLarge) {
+            try await store.update(topic("big")) { _ in .set(.string(String(repeating: "x", count: 262_200)), ttl: nil) }
+        }
+        var deep = JSONValue.null
+        for _ in 0..<33 { deep = .array([deep]) }
+        await #expect(throws: StateError.tooLarge) {
+            try await store.update(topic("deep")) { [deep] _ in .set(deep, ttl: nil) }
+        }
+        for ttl in [0, -1, TimeInterval.nan, StateStore.maxTTL + 1] {
+            await #expect(throws: StateError.invalidTTL, "\(ttl)") {
+                try await store.update(topic("ttl")) { _ in .set(.null, ttl: ttl) }
+            }
+        }
+        for index in 0..<1000 {
+            try await store.publish(topic("t\(index)"), .null)
+        }
+        await #expect(throws: StateError.tooManyTopics) {
+            try await store.update(topic("extra")) { _ in .set(.null, ttl: nil) }
+        }
+        try await store.update(topic("t5")) { _ in .set(.string("again"), ttl: nil) }
+        #expect(await store.get(topic("t5"))?.value == .string("again"))
+        #expect(await store.get(topic("big")) == nil)
+        #expect(await store.get(topic("deep")) == nil)
+        #expect(await store.get(topic("ttl")) == nil)
+    }
+
+    // Checks that concurrent updates never lose a write: each body reads the value of the update before it.
+    @Test func concurrentUpdatesDoNotLoseWrites() async throws {
+        let store = makeStore(TestClock(t0))
+        await withTaskGroup(of: Void.self) { group in
+            for _ in 0..<200 {
+                group.addTask {
+                    _ = try? await store.update(topic("n")) { entry in
+                        guard case .number(let count)? = entry?.value else { return .set(.number(1), ttl: nil) }
+                        return .set(.number(count + 1), ttl: nil)
+                    }
+                }
+            }
+        }
+        #expect(await store.get(topic("n"))?.value == .number(200))
+    }
+
     // Checks that entry dates encode as seconds and survive JSONValue.decode.
     @Test func entryJSONUsesSeconds() throws {
         let entry = StateEntry(topic: topic("a.b"), value: .object(["k": .number(1)]),

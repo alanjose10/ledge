@@ -198,10 +198,19 @@ private final class Connection: @unchecked Sendable {
         var closing = false
         var pendingBytes = 0
         var consumer: Task<Void, Never>?
+        /// Requests that the reader handed over and the consumer has not finished.
+        var waitingRequests = 0
+        /// A second resume crashes libdispatch, and a cancel of a suspended source never runs its cancel handler,
+        /// so each suspend and resume decision changes this flag under the lock.
+        var readSuspended = false
     }
 
     /// With SO_SNDTIMEO, this limit bounds the memory that a subscriber that does not read can hold.
     private static let maxPendingBytes = 8 * 1_048_576
+    /// The reader stops at this count of waiting requests, so a client that does not read its replies
+    /// cannot make the server decode its requests without end.
+    private static let suspendAtWaitingRequests = 64
+    private static let resumeAtWaitingRequests = 32
 
     private let descriptor: Int32
     private let handler: any RequestHandling
@@ -249,12 +258,17 @@ private final class Connection: @unchecked Sendable {
 
     /// Safe from any thread; only the first call acts. A shutdown wakes a reader or a writer that waits in the kernel.
     func shutDown() {
-        let (isFirst, consumer) = state.withLock { state in
-            defer { state.closing = true }
-            return (!state.closing, state.consumer)
+        let (isFirst, consumer, resumeRead) = state.withLock { state in
+            defer {
+                state.closing = true
+                state.readSuspended = false
+            }
+            return (!state.closing, state.consumer, state.readSuspended)
         }
         guard isFirst else { return }
         shutdown(descriptor, SHUT_RDWR)
+        // With `closing` set, no other call suspends or resumes the source, so this resume needs no lock.
+        if resumeRead { readSource.resume() }
         readSource.cancel()
         writeQueue.async { self.users.leave() }
         inboundContinuation.finish()
@@ -271,9 +285,16 @@ private final class Connection: @unchecked Sendable {
         let count = chunk.withUnsafeMutableBytes { recv(descriptor, $0.baseAddress, $0.count, MSG_DONTWAIT) }
         if count > 0 {
             do {
-                for line in try lineBuffer.append(Data(chunk[0..<count])) {
-                    inboundContinuation.yield(.line(line))
+                let lines = try lineBuffer.append(Data(chunk[0..<count]))
+                // The count goes up before the yield, so the consumer never counts below zero.
+                state.withLock { state in
+                    state.waitingRequests += lines.count
+                    guard !state.closing, !state.readSuspended,
+                          state.waitingRequests >= Self.suspendAtWaitingRequests else { return }
+                    state.readSuspended = true
+                    readSource.suspend()
                 }
+                for line in lines { inboundContinuation.yield(.line(line)) }
             } catch {
                 inboundContinuation.yield(.overflow)
                 endReading()
@@ -305,6 +326,7 @@ private final class Connection: @unchecked Sendable {
                 case .overflow:
                     sendReply(.failure(ProtocolError(code: .tooLarge, message: "line too long")), id: nil)
                 case .line(let line):
+                    defer { requestFinished() }
                     switch WireCodec.decodeRequest(line) {
                     case .failure(let error):
                         sendReply(.failure(error), id: nil)
@@ -329,6 +351,16 @@ private final class Connection: @unchecked Sendable {
             // The reader ended: close after the queued replies, which also ends the subscriptions.
             writeQueue.async { self.shutDown() }
             group.cancelAll()
+        }
+    }
+
+    private func requestFinished() {
+        state.withLock { state in
+            state.waitingRequests -= 1
+            guard !state.closing, state.readSuspended,
+                  state.waitingRequests <= Self.resumeAtWaitingRequests else { return }
+            state.readSuspended = false
+            readSource.resume()
         }
     }
 

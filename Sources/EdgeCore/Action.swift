@@ -14,6 +14,7 @@ public enum Action: Sendable, Hashable, Decodable {
     case keystroke(KeyChord)
     case shortcut(name: String)
     case shell(command: String, cwd: String?)
+    case media(MediaCommand)
     indirect case multi(actions: [Action], delayMs: Int)
     /// A kind that this build has no executor for. It keeps a layout from a later version loadable.
     case unsupported(kind: String)
@@ -26,6 +27,7 @@ public enum Action: Sendable, Hashable, Decodable {
         case .keystroke: "keystroke"
         case .shortcut: "shortcut"
         case .shell: "shell"
+        case .media: "media"
         case .multi: "multi"
         case .unsupported(let kind): kind
         }
@@ -92,6 +94,13 @@ public enum Action: Sendable, Hashable, Decodable {
                 throw DecodingError.dataCorruptedError(forKey: .command, in: c, debugDescription: "shell needs a command")
             }
             self = .shell(command: command, cwd: try c.decodeIfPresent(String.self, forKey: .cwd))
+        case "media":
+            let text = try c.decode(String.self, forKey: .command)
+            guard let command = MediaCommand(rawValue: text) else {
+                throw DecodingError.dataCorruptedError(
+                    forKey: .command, in: c, debugDescription: "media command must be toggle, next or previous")
+            }
+            self = .media(command)
         case "multi":
             let actions = try c.decode([Action].self, forKey: .actions)
             guard !actions.isEmpty else {

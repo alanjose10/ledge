@@ -53,6 +53,29 @@ final class FakeKeys: KeystrokePosting {
     }
 }
 
+/// A settable Accessibility permission that counts each read. It never calls the system.
+final class FakeAccessibility: AccessibilityChecking {
+    private let state: Mutex<(granted: Bool, reads: Int)>
+
+    init(granted: Bool = true) {
+        state = Mutex((granted, 0))
+    }
+
+    var granted: Bool {
+        get { state.withLock { $0.granted } }
+        set { state.withLock { $0.granted = newValue } }
+    }
+
+    var reads: Int { state.withLock { $0.reads } }
+
+    func isGranted() -> Bool {
+        state.withLock { state in
+            state.reads += 1
+            return state.granted
+        }
+    }
+}
+
 final class FakeCommands: CommandRunning {
     struct Call: Equatable {
         var executable: String
@@ -80,6 +103,23 @@ final class FakeCommands: CommandRunning {
         if let error { throw error }
         return CommandResult(exitCode: exitCode)
     }
+}
+
+/// Records each media command. Throws `error` after the record when it is set.
+final class FakeMedia: MediaControlling {
+    private let recorded = Mutex<[MediaCommand]>([])
+    let error: (any Error)?
+
+    init(error: (any Error)? = nil) { self.error = error }
+
+    var commands: [MediaCommand] { recorded.withLock { $0 } }
+
+    func send(_ command: MediaCommand) async throws {
+        recorded.withLock { $0.append(command) }
+        if let error { throw error }
+    }
+
+    func requestPermission() async {}
 }
 
 @MainActor final class RecordingPages: PageSwitching {

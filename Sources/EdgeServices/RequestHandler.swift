@@ -8,17 +8,19 @@ public protocol RequestHandling: Sendable {
     func subscribe(pattern: String) async -> Result<AsyncStream<StateChange>, ProtocolError>
 }
 
-/// Maps requests to the state store, the action runner and the reload closure.
+/// Maps requests to the state store, the action runner, the reload closure and the Claude Code session service.
 /// Failure messages are fixed texts: they never hold a topic, a value or a field of an action.
 public struct EdgeRequestHandler: RequestHandling {
     private let store: StateStore
     private let runner: ActionRunner
     private let reload: @Sendable () -> Void
+    private let claude: ClaudeSessionService
 
-    public init(store: StateStore, runner: ActionRunner, reload: @escaping @Sendable () -> Void) {
+    public init(store: StateStore, runner: ActionRunner, reload: @escaping @Sendable () -> Void, claude: ClaudeSessionService) {
         self.store = store
         self.runner = runner
         self.reload = reload
+        self.claude = claude
     }
 
     public func handle(_ request: Request) async -> Reply {
@@ -26,7 +28,7 @@ public struct EdgeRequestHandler: RequestHandling {
         case .ping:
             return .version(EdgeProtocol.version)
         case .publish(let name, let value, let ttl):
-            switch writableTopic(name) {
+            switch writableTopic(name, deleting: false) {
             case .failure(let error): return .failure(error)
             case .success(let topic):
                 do {
@@ -40,7 +42,7 @@ public struct EdgeRequestHandler: RequestHandling {
                 }
             }
         case .delete(let name):
-            switch writableTopic(name) {
+            switch writableTopic(name, deleting: true) {
             case .failure(let error): return .failure(error)
             case .success(let topic):
                 return await store.delete(topic) ? .ok : Self.failure(.notFound, "topic not found")
@@ -63,6 +65,10 @@ public struct EdgeRequestHandler: RequestHandling {
         case .reload:
             reload()
             return .ok
+        case .claudeHook(let event, let at, let terminal):
+            // A hook has no use for an error, so every outcome is ok.
+            await claude.handle(event, at: at, terminal: terminal)
+            return .ok
         }
     }
 
@@ -73,12 +79,19 @@ public struct EdgeRequestHandler: RequestHandling {
         return .success(await store.subscribe(pattern))
     }
 
-    private func writableTopic(_ name: String) -> Result<Topic, ProtocolError> {
+    private func writableTopic(_ name: String, deleting: Bool) -> Result<Topic, ProtocolError> {
         guard let topic = Topic(name) else {
             return .failure(ProtocolError(code: .invalidTopic, message: "invalid topic"))
         }
         if name == "core" || name.hasPrefix("core.") {
             return .failure(ProtocolError(code: .reservedTopic, message: "core topics are read-only"))
+        }
+        // Only `claude-hook` writes these topics, so a forged row cannot hide a real session. A delete of a session
+        // row is allowed: a crash of Claude Code sends no SessionEnd, and the person must be able to remove the row.
+        // `Topic` refuses an empty segment, so the prefix means at least one more segment.
+        if deleting, name.hasPrefix("claude.session.") { return .success(topic) }
+        if name == "claude" || name.hasPrefix("claude.") {
+            return .failure(ProtocolError(code: .reservedTopic, message: "claude topics are read-only"))
         }
         return .success(topic)
     }

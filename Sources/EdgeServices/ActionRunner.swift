@@ -5,17 +5,20 @@ public final class ActionRunner: Sendable {
     private let workspace: any WorkspaceOpening
     private let keys: any KeystrokePosting
     private let commands: any CommandRunning
+    private let media: any MediaControlling
     private let pages: @MainActor @Sendable () -> (any PageSwitching)?
 
     public init(
         workspace: any WorkspaceOpening,
         keys: any KeystrokePosting,
         commands: any CommandRunning,
+        media: any MediaControlling,
         pages: @escaping @MainActor @Sendable () -> (any PageSwitching)?
     ) {
         self.workspace = workspace
         self.keys = keys
         self.commands = commands
+        self.media = media
         self.pages = pages
     }
 
@@ -44,8 +47,12 @@ public final class ActionRunner: Sendable {
 
     private func execute(_ action: Action, origin: ActionOrigin) async -> Result<Void, RunFailure> {
         if origin == .socket {
-            // §9.3: the socket may switch pages only. This also bars `multi`, even with page actions only.
-            guard case .page = action else { return .failure(RunFailure(.forbidden(kind: action.kind))) }
+            // §9.3: the socket may switch pages and control media only. This also bars `multi`, even with
+            // page and media actions only.
+            switch action {
+            case .page, .media: break
+            default: return .failure(RunFailure(.forbidden(kind: action.kind)))
+            }
         }
         switch action {
         case .unsupported(let kind):
@@ -61,6 +68,8 @@ public final class ActionRunner: Sendable {
         case .shell(let command, let cwd):
             let directory = cwd.flatMap { $0.isEmpty ? nil : NSString(string: $0).expandingTildeInPath }
             return await runCommand("/bin/zsh", ["-lc", command], cwd: directory)
+        case .media(let command):
+            return await attempt { try await media.send(command) }
         case .multi(let actions, let delayMs):
             for (index, step) in actions.enumerated() {
                 if index > 0, delayMs > 0 {

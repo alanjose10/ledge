@@ -13,9 +13,14 @@ import EdgeWidgets
     private var layoutStore: LayoutStore?
     private var stateService: StateService?
     private var socketServer: SocketServer?
+    /// Nil when the poll did not start: in a second instance and with no usable config folder.
+    private var nowPlaying: NowPlayingService?
+    /// The task that starts the poll. The quit path waits for it, so that `stop` cannot run before `start`.
+    private var nowPlayingStart: Task<Void, Never>?
+    private var instanceLock: InstanceLock?
     private var signalSources: [any DispatchSourceSignal] = []
 
-    /// Set when another instance owns the socket. This instance then quits and touches no shared file.
+    /// Set when another instance holds the instance lock or owns the socket. This instance then quits and touches no shared file.
     private var isSecondInstance = false
     private var isTerminating = false
     private var hasRepliedToTerminate = false
@@ -41,11 +46,32 @@ import EdgeWidgets
             folderReady = false
         }
 
+        // The lock comes before the state service, which loads and later writes the state file.
+        // Without a lock the socket probe below is the only check, as before.
+        if folderReady {
+            do {
+                instanceLock = try InstanceLock.acquire(directory: directory)
+            } catch InstanceLock.Failure.held {
+                EdgeLog.state.info("Another instance holds the instance lock. This instance quits.")
+                isSecondInstance = true
+                NSApp.terminate(nil)
+                return
+            } catch {
+                EdgeLog.state.error("The app runs with no instance lock: \(String(describing: error), privacy: .public)")
+            }
+        }
+
         let stateService = folderReady ? StateService(directory: directory) : nil
         let store = stateService?.store ?? StateStore()
+        let accessibility = SystemAccessibility()
+        let nowPlaying = NowPlayingService(
+            store: store, backends: [ChromeBackend(accessibility: accessibility)], accessibility: accessibility)
         let runner = ActionRunner(
-            workspace: SystemWorkspace(), keys: SystemKeystrokes(), commands: SystemCommands(), pages: { model })
-        let handler = EdgeRequestHandler(store: store, runner: runner) { layoutStore.reloadNow() }
+            workspace: SystemWorkspace(), keys: SystemKeystrokes(), commands: SystemCommands(), media: nowPlaying,
+            pages: { model })
+        let claude = ClaudeSessionService(store: store)
+        let handler = EdgeRequestHandler(
+            store: store, runner: runner, reload: { layoutStore.reloadNow() }, claude: claude)
 
         var socketAvailable = false
         if folderReady {
@@ -68,6 +94,12 @@ import EdgeWidgets
         self.stateService = stateService
         self.layoutStore = layoutStore
 
+        // After the socket. A second instance returned above; the mode with no config folder starts no poll.
+        if folderReady {
+            self.nowPlaying = nowPlaying
+            nowPlayingStart = Task { await nowPlaying.start() }
+        }
+
         if let stateService { Task { await stateService.start() } }
         var layoutStarted = false
         do {
@@ -83,8 +115,9 @@ import EdgeWidgets
         }
 
         let actions = runner.dispatcher(origin: .layout)
-        let panelGrid = GridView(model: model, registry: registry, actions: actions, state: store)
-        let simulatorGrid = GridView(model: model, registry: registry, actions: actions, state: store)
+        let apps = RunningAppActivator()
+        let panelGrid = GridView(model: model, registry: registry, actions: actions, state: store, apps: apps)
+        let simulatorGrid = GridView(model: model, registry: registry, actions: actions, state: store, apps: apps)
 
         let panel = DashboardPanel(content: panelGrid)
         let displayManager = DisplayManager(panel: panel, defaults: defaults)
@@ -110,9 +143,13 @@ import EdgeWidgets
         }
     }
 
-    /// Stops the socket server, then saves the state. A second instance quits at once.
+    /// Stops the socket server and the now-playing poll, saves the state, then releases the instance lock.
+    /// A second instance quits at once.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard !isSecondInstance, let stateService else { return .terminateNow }
+        guard !isSecondInstance, let stateService else {
+            releaseInstanceLock()
+            return .terminateNow
+        }
         // The first request already waits for its reply, and that reply ends the app.
         guard !isTerminating else { return .terminateLater }
         isTerminating = true
@@ -120,7 +157,15 @@ import EdgeWidgets
         // `stop` blocks until the connections close, so it runs here and not in a task.
         socketServer?.stop()
         socketServer = nil
+        let nowPlaying = self.nowPlaying
+        let startTask = nowPlayingStart
+        self.nowPlaying = nil
+        nowPlayingStart = nil
         Task {
+            // A stop before the start would find no poll task, and the start would then begin a poll after the quit.
+            await startTask?.value
+            // Before the state service stops, so that the save includes the deleted now-playing topic.
+            await nowPlaying?.stop()
             await stateService.stop()
             replyToTerminate()
         }
@@ -151,7 +196,13 @@ import EdgeWidgets
     private func replyToTerminate() {
         guard !hasRepliedToTerminate else { return }
         hasRepliedToTerminate = true
+        releaseInstanceLock()
         NSApp.reply(toApplicationShouldTerminate: true)
+    }
+
+    private func releaseInstanceLock() {
+        instanceLock?.release()
+        instanceLock = nil
     }
 
     /// `make stop` and Ctrl-C send a signal. The normal quit path then saves the state and removes the socket file.
@@ -163,12 +214,15 @@ import EdgeWidgets
             source.setEventHandler { [weak self] in
                 // `terminate` waits in a nested run loop for the reply. Called from this handler, it would
                 // hold the main queue, and the reply, which comes through the main queue, would never run.
-                RunLoop.main.perform {
+                // The common modes include the menu tracking mode, so an open menu does not delay the quit.
+                let mainLoop = CFRunLoopGetMain()
+                CFRunLoopPerformBlock(mainLoop, CFRunLoopMode.commonModes.rawValue) {
                     MainActor.assumeIsolated {
                         guard self?.isTerminating == false else { return }
                         NSApp.terminate(nil)
                     }
                 }
+                CFRunLoopWakeUp(mainLoop)
             }
             source.resume()
             signalSources.append(source)

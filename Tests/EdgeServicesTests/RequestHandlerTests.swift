@@ -4,12 +4,13 @@ import EdgeCore
 @testable import EdgeServices
 
 private func makeHandler(
+    store: StateStore = StateStore(),
     workspace: RecordingWorkspace = RecordingWorkspace(),
     pages: RecordingPages? = nil,
     reload: @escaping @Sendable () -> Void = {}
 ) -> EdgeRequestHandler {
-    let runner = ActionRunner(workspace: workspace, keys: FakeKeys(), commands: FakeCommands(), pages: { pages })
-    return EdgeRequestHandler(store: StateStore(), runner: runner, reload: reload)
+    let runner = ActionRunner(workspace: workspace, keys: FakeKeys(), commands: FakeCommands(), media: FakeMedia(), pages: { pages })
+    return EdgeRequestHandler(store: store, runner: runner, reload: reload, claude: ClaudeSessionService(store: store))
 }
 
 private func action(_ text: String) throws -> JSONValue {
@@ -43,6 +44,56 @@ private func action(_ text: String) throws -> JSONValue {
         #expect(failureCode(await handler.handle(.publish(topic: "core", value: .null, ttl: nil))) == .reservedTopic)
         #expect(failureCode(await handler.handle(.delete(topic: "core.x"))) == .reservedTopic)
         #expect(failureCode(await handler.handle(.get(topic: "core.x"))) == .notFound)
+    }
+
+    // Checks that the socket cannot publish to a claude topic or delete one outside the session rows, and can read one.
+    @Test func claudeTopicsAreReadOnly() async {
+        let store = StateStore()
+        let handler = makeHandler(store: store)
+        let readOnly = ProtocolError(code: .reservedTopic, message: "claude topics are read-only")
+        for name in ["claude", "claude.session", "claude.session.s1", "claude.other", "claude.sessions.x"] {
+            #expect(await handler.handle(.publish(topic: name, value: .null, ttl: nil)) == .failure(readOnly), "\(name)")
+        }
+        for name in ["claude", "claude.session", "claude.other", "claude.sessions.x"] {
+            #expect(await handler.handle(.delete(topic: name)) == .failure(readOnly), "\(name)")
+        }
+        // A topic whose first segment only starts with claude is not reserved.
+        #expect(await handler.handle(.publish(topic: "claudes.x", value: .null, ttl: nil)) == .ok)
+
+        // A row from claude-hook can be read, listed and watched.
+        let event = ClaudeHookEvent(sessionID: "S1", eventName: "UserPromptSubmit")
+        #expect(await handler.handle(.claudeHook(event: event, at: Date(), terminal: nil)) == .ok)
+        guard case .entry(let entry) = await handler.handle(.get(topic: "claude.session.s1")) else {
+            Issue.record("get of a claude topic did not give an entry")
+            return
+        }
+        #expect(entry.topic.name == "claude.session.s1")
+        guard case .entries(let entries) = await handler.handle(.list(prefix: "claude.")) else {
+            Issue.record("list of claude topics did not give entries")
+            return
+        }
+        #expect(entries.map(\.topic.name) == ["claude.session.s1"])
+        guard case .success = await handler.subscribe(pattern: "claude.*") else {
+            Issue.record("a subscription to claude topics gave an error")
+            return
+        }
+        // The refused publish left the row as claude-hook wrote it.
+        #expect(await store.get(Topic("claude.session.s1")!)?.value != .null)
+    }
+
+    // Checks that the socket can delete a session row, for a row that stays after a crash of Claude Code.
+    @Test func sessionRowCanBeDeleted() async {
+        let store = StateStore()
+        let handler = makeHandler(store: store)
+        let event = ClaudeHookEvent(sessionID: "S1", eventName: "UserPromptSubmit")
+        #expect(await handler.handle(.claudeHook(event: event, at: Date(), terminal: nil)) == .ok)
+        #expect(await handler.handle(.delete(topic: "claude.session.s1")) == .ok)
+        #expect(await store.get(Topic("claude.session.s1")!) == nil)
+        // A row that does not exist gives not_found, and a deeper name under claude.session. is a row name too.
+        #expect(failureCode(await handler.handle(.delete(topic: "claude.session.s1"))) == .notFound)
+        #expect(failureCode(await handler.handle(.delete(topic: "claude.session.a.b"))) == .notFound)
+        // The core namespace stays read-only.
+        #expect(failureCode(await handler.handle(.delete(topic: "core.now-playing"))) == .reservedTopic)
     }
 
     // Checks that store limits map to protocol errors.
@@ -98,6 +149,21 @@ private func action(_ text: String) throws -> JSONValue {
         let handler = makeHandler(reload: { calls.increment() })
         #expect(await handler.handle(.reload) == .ok)
         #expect(calls.value == 1)
+    }
+
+    // Checks that a claude-hook request replies ok and writes the session topic.
+    @Test func claudeHookPublishesSession() async throws {
+        let store = StateStore()
+        let handler = makeHandler(store: store)
+        let event = ClaudeHookEvent(sessionID: "S1", cwd: "/Users/example/code/proj", eventName: "UserPromptSubmit")
+        #expect(await handler.handle(.claudeHook(event: event, at: Date(), terminal: "com.example.term")) == .ok)
+        let session = try #require(await store.get(Topic("claude.session.s1")!)).value.decode(ClaudeSession.self)
+        #expect(session.state == .working)
+        #expect(session.terminal == "com.example.term")
+
+        // An event with no valid topic also replies ok: a hook has no use for an error.
+        let bad = ClaudeHookEvent(sessionID: "", eventName: "Stop")
+        #expect(await handler.handle(.claudeHook(event: bad, at: Date(), terminal: nil)) == .ok)
     }
 
     // Checks that a bad pattern is rejected and a good one gives a stream.

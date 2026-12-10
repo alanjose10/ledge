@@ -1,6 +1,12 @@
 import EdgeCore
 import SwiftUI
 
+/// Brings an app that already runs to the front. An implementation never launches an app and never opens a URL or a path.
+@MainActor public protocol AppActivating: AnyObject {
+    /// Does nothing when no app with this bundle identifier runs.
+    func activateRunningApp(bundleID: String)
+}
+
 @MainActor public struct WidgetContext {
     public let instanceID: String
     public let config: JSONValue
@@ -8,10 +14,12 @@ import SwiftUI
     public let metrics: GridMetrics
     public let actions: any ActionDispatching
     public let state: StateStore
+    /// nil means that a widget cannot bring an app to the front.
+    public let apps: (any AppActivating)?
 
     public init(
         instanceID: String, config: JSONValue, size: GridSize, metrics: GridMetrics,
-        actions: any ActionDispatching, state: StateStore
+        actions: any ActionDispatching, state: StateStore, apps: (any AppActivating)? = nil
     ) {
         self.instanceID = instanceID
         self.config = config
@@ -19,6 +27,7 @@ import SwiftUI
         self.metrics = metrics
         self.actions = actions
         self.state = state
+        self.apps = apps
     }
 }
 
@@ -74,7 +83,8 @@ public protocol BuiltInWidget: Sendable {
     }
 
     public func makeView(
-        for widget: PlacedWidget, metrics: GridMetrics, actions: any ActionDispatching, state: StateStore
+        for widget: PlacedWidget, metrics: GridMetrics, actions: any ActionDispatching, state: StateStore,
+        apps: (any AppActivating)? = nil
     ) -> Result<AnyView, WidgetProblem> {
         if let problem = widget.problem { return .failure(problem) }
         // The registry can change after validation, so a type can be missing here too.
@@ -87,7 +97,8 @@ public protocol BuiltInWidget: Sendable {
             size: widget.spec.frame.size,
             metrics: metrics,
             actions: actions,
-            state: state)
+            state: state,
+            apps: apps)
         do {
             return .success(try descriptor.make(context))
         } catch let error as DecodingError {

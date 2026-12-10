@@ -142,4 +142,28 @@ private func problems(_ widgets: String) throws -> [WidgetProblem?] {
         let text = try load([button("a", #"{"kind":"page","name":"keystroke"}"#)])
         #expect(!text.usesActionKind("keystroke"))
     }
+
+    // Checks that the layout needs the Accessibility permission for a keystroke action, a media action (also in a
+    // multi) or a now-playing widget, and for nothing else.
+    @Test func needsAccessibility() throws {
+        let load = { (widgets: [String]) throws -> ValidatedLayout in
+            let text = #"{"version":1,"grid":{"columns":16,"rows":4},"pages":[{"name":"p","widgets":[\#(widgets.joined(separator: ","))]}]}"#
+            return try LayoutLoader.load(Data(text.utf8), sizeRule: rules).get()
+        }
+        let button = { (id: String, action: String) in
+            #"{"id":"\#(id)","type":"t.any","frame":[0,0,1,1],"config":{"label":"x","action":\#(action)}}"#
+        }
+
+        // A keystroke action needs it.
+        #expect(try load([button("a", #"{"kind":"keystroke","keys":"cmd+l"}"#)]).needsAccessibility)
+        // A media action needs it, also inside a multi.
+        #expect(try load([button("a", #"{"kind":"media","command":"toggle"}"#)]).needsAccessibility)
+        let multi = #"{"kind":"multi","actions":[{"kind":"page","to":"next"},{"kind":"media","command":"next"}]}"#
+        #expect(try load([button("a", multi)]).needsAccessibility)
+        // A now-playing widget needs it, with no action.
+        #expect(try load([#"{"id":"m","type":"core.now-playing","frame":[0,0,4,2]}"#]).needsAccessibility)
+        // Other actions and widgets do not need it.
+        #expect(try !load([button("a", #"{"kind":"page","to":"next"}"#), #"{"id":"t","type":"core.clock","frame":[2,0,1,1]}"#]).needsAccessibility)
+        #expect(try !load([button("a", #"{"kind":"page","name":"media"}"#)]).needsAccessibility)
+    }
 }
