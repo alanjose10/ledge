@@ -510,8 +510,9 @@ that the permission is not decided yet (the widget says to tap play/pause), and
   title of the first `music.youtube.com` tab, else the first YouTube video tab, in windows
   of the mode `normal`. It reads a tab by its id and checks the address before and after it
   reads the title. Only the site word and that one title leave the script. For a YouTube
-  video the text is the video title. For YouTube Music the text is `YouTube Music`, because
-  that site puts no song name in its tab title.
+  video the text is the video title. For YouTube Music the text is the song name: the site
+  gives the title `<song> | YouTube Music` while a song plays. In some states the title is
+  only the site name, and the text is then `YouTube Music`.
 - **Control.** The three commands go out as system media keys. A key goes out only when the
   last query, at most 15 s old, gave a title. Without this rule, a play key with no player
   makes macOS start the Music app.
@@ -690,8 +691,8 @@ Each milestone ends with a usable app.
 | 4 | Touch | The spike of §11.2, then direct HID input. Separate design. | Needs the hardware. |
 
 After milestone 4, in an order to decide then: the web widget bridge and plugins, edit
-mode, calendar, context profiles, portrait orientation, a backend that gives the song name
-(MediaRemote or a different source), notarization.
+mode, calendar, context profiles, portrait orientation, a backend that gives the artist, the artwork
+and the play state (MediaRemote or a different source), notarization.
 
 A handoff document for each milestone goes in `../plans/handoff-m<N>.md`.
 
@@ -716,6 +717,7 @@ A handoff document for each milestone goes in `../plans/handoff-m<N>.md`.
 
 - 2026-12-10: The media keys need the Accessibility permission. A test on the real system showed that macOS drops the keys without it. The app checks the permission before a key and reports the failure. A stable signature identity keeps the permission over a build.
 - 2026-12-10: Milestone 3 as built. `at` in `claude-hook` is seconds since 1970, the wire field is `event`, and `edgectl` sends eight fields of a hook payload and one environment value (`terminal`). `edgectl claude-hook` has a deadline of 400 ms. The socket refuses `publish` under `claude.`, and `delete` there except for a `claude.session.<id>` topic. An instance lock (`flock`) comes before the socket probe. A `SessionStart` with the source `compact` changes no state. A tap on a session row activates its terminal only if that app is in operation. `core.web` keeps no site data, has no context menu, and goes back to the configured page after 120 s on a different host. Details: `plans/m3-deviations.md`.
+- 2026-12-10: Correction of the line below. YouTube Music does give the song in its tab title, as `<song> | YouTube Music`, while a song plays. The widget shows the song name. The first test met a state in which the title was only the site name.
 - 2026-12-10: For a YouTube Music tab the now-playing widget shows the text `YouTube Music`. A test on the real Chrome showed that this site puts no song name in its tab title. The other methods (JavaScript in the tab, the private system Now Playing data) are not used in version 1.
 - 2026-12-10: Milestone 3 builds one music backend, for YouTube Music and YouTube tabs in Google Chrome (tab title through a fixed AppleScript, control through system media keys). The Spotify and Apple Music backends of §10.4 are not built: the owner uses neither. No play state, artwork, artist or position for this source.
 - 2026-12-10: Version 1 is for one user. Plugins, edit mode, calendar and notarization are deferred.

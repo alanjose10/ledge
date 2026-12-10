@@ -43,7 +43,7 @@ All facts of `handoff-m3.md` still hold. These are new.
 Do the first two early. The others do not block.
 
 - **A private config folder for checks.** Read `EDGE_CONFIG_DIR` in the app, through the same `ConfigFolder` checks, and `EDGE_NO_MEDIA=1` to skip the poll. An agent can then start the app in the simulator mode with no access to the real folder.
-- **A source that gives the song name for YouTube Music.** The tab title has none. Candidates: the system Now Playing data (a private framework; test it on the current macOS first), or JavaScript in the tab (needs a Chrome setting that weakens its security; not recommended).
+- **The artist, the artwork and the play state.** The tab title gives only the song name (`<song> | YouTube Music`) or the video title. Candidates: the system Now Playing data (a private framework; test it on the current macOS first), or JavaScript in the tab (needs a Chrome setting that weakens its security; not recommended).
 - The play state for the Chrome source, so that an idle tab does not permit a play key.
 - The active tab: with several YouTube tabs, show the tab that plays.
 - A processor limit or a pause for a `core.web` page when the panel is hidden.
