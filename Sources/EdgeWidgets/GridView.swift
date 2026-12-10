@@ -7,12 +7,17 @@ public struct GridView: View {
     private let registry: WidgetRegistry
     private let actions: any ActionDispatching
     private let state: StateStore
+    private let apps: (any AppActivating)?
 
-    public init(model: DashboardModel, registry: WidgetRegistry, actions: any ActionDispatching, state: StateStore) {
+    public init(
+        model: DashboardModel, registry: WidgetRegistry, actions: any ActionDispatching, state: StateStore,
+        apps: (any AppActivating)? = nil
+    ) {
         self.model = model
         self.registry = registry
         self.actions = actions
         self.state = state
+        self.apps = apps
     }
 
     public var body: some View {
@@ -45,7 +50,7 @@ public struct GridView: View {
     }
 
     @ViewBuilder private func widgetView(_ widget: PlacedWidget, metrics: GridMetrics) -> some View {
-        switch registry.makeView(for: widget, metrics: metrics, actions: actions, state: state) {
+        switch registry.makeView(for: widget, metrics: metrics, actions: actions, state: state, apps: apps) {
         case .success(let view):
             view
         case .failure(let problem):

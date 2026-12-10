@@ -101,8 +101,9 @@ import EdgeWidgets
         }
 
         let actions = runner.dispatcher(origin: .layout)
-        let panelGrid = GridView(model: model, registry: registry, actions: actions, state: store)
-        let simulatorGrid = GridView(model: model, registry: registry, actions: actions, state: store)
+        let apps = RunningAppActivator()
+        let panelGrid = GridView(model: model, registry: registry, actions: actions, state: store, apps: apps)
+        let simulatorGrid = GridView(model: model, registry: registry, actions: actions, state: store, apps: apps)
 
         let panel = DashboardPanel(content: panelGrid)
         let displayManager = DisplayManager(panel: panel, defaults: defaults)
