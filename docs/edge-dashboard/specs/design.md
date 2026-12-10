@@ -177,7 +177,8 @@ later becomes the main display is skipped.
 
 ### 6.3 Simulator
 
-The simulator is an ordinary titled window at the normal window level. Its content has an
+The simulator is a titled panel at the normal window level. It does not activate the app
+and never becomes key, so a button in it behaves as a button in the dashboard panel does. Its content has an
 aspect ratio of 32:9 and a default size of 1280×360 points. It shows the same `GridView`
 as the panel. The menu bar item opens and closes it. It is the development surface until
 the hardware arrives, and it stays as a preview after that.
@@ -374,9 +375,10 @@ tests use fakes.
   left to the builder.
 - **Result.** `run` returns success or a typed error. A button shows a short failure
   flash and the log gets the cause.
-- **Permission.** If Accessibility is not granted, the first `keystroke` action calls
-  `AXIsProcessTrustedWithOptions` with the prompt option. Until the user grants it, a
-  keystroke button shows a warning mark.
+- **Permission.** If Accessibility is not granted, the first `keystroke` action in a launch
+  calls `AXIsProcessTrustedWithOptions` with the prompt option, and the action fails. While
+  the permission is absent and the layout has a `keystroke` action, the menu bar item shows
+  `Grant Accessibility Permission…`.
 - Dropped from the draft: `applescript` and `open-file`. `shell` with `osascript` and
   `open-url` with `file://` do the same work **[call]**.
 
@@ -435,6 +437,10 @@ edgectl claude-hook --print-settings
 ```
 
 - Exit codes: `0` success, `1` request error, `2` the app does not run.
+- The socket path comes from the environment variable `EDGE_SOCKET` if it is set.
+- `edgectl page next` and `edgectl page previous` change to the adjacent page. Any other
+  word is a page name.
+- Dates in socket messages and in `state.json` are numbers: seconds since 1970.
 - `publish` reads the value from stdin if the value argument is `-`.
 - `claude-hook` always exits with `0`, prints nothing, and stops after 300 ms. A hook must
   never slow or break a Claude Code session.
@@ -697,3 +703,7 @@ A handoff document for each milestone goes in `../plans/handoff-m<N>.md`.
 - 2026-12-10: During milestone 1: the panel never goes on the main display, also not for a
   saved selection; `EdgeCore` can import CoreGraphics; the file watch also reacts to
   attribute changes, so a save that truncates the file is seen.
+- 2026-12-10: For milestone 2: the `media` action waits for milestone 3; the simulator is a
+  panel that does not activate the app; a menu item replaces the warning mark on a
+  keystroke button; `EDGE_SOCKET` sets the socket path; dates on the wire are seconds
+  since 1970.
