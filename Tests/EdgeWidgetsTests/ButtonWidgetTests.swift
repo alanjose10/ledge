@@ -24,8 +24,8 @@ private func config(_ json: String) throws -> ButtonWidget.Config {
 
     // An action kind with no executor still decodes.
     @Test func unsupportedActionStillDecodes() throws {
-        let c = try config(#"{"action":{"kind":"keystroke","keys":"cmd+c"}}"#)
-        #expect(c.action == .unsupported(kind: "keystroke"))
+        let c = try config(#"{"action":{"kind":"media"}}"#)
+        #expect(c.action == .unsupported(kind: "media"))
     }
 
     // Only real system symbols pass the icon check.

@@ -52,7 +52,7 @@ private let example = URL(string: "https://example.com")!
     // Checks that the layout origin runs open-url and the workspace gets the URL.
     @Test func layoutOriginRunsOpenURL() async {
         let workspace = FakeWorkspace()
-        let runner = ActionRunner(workspace: workspace, pages: { nil })
+        let runner = ActionRunner(workspace: workspace, keys: FakeKeys(), commands: FakeCommands(), pages: { nil })
         let result = await runner.run(.openURL(example), origin: .layout)
         #expect(failure(result) == nil)
         #expect(workspace.urls == [example])
@@ -62,7 +62,7 @@ private let example = URL(string: "https://example.com")!
     @Test func socketOriginIsLimitedToPage() async {
         let workspace = FakeWorkspace()
         let pages = await MainActor.run { FakePages() }
-        let runner = ActionRunner(workspace: workspace, pages: { pages })
+        let runner = ActionRunner(workspace: workspace, keys: FakeKeys(), commands: FakeCommands(), pages: { pages })
 
         let denied = await runner.run(.openURL(example), origin: .socket)
         #expect(failure(denied) == .forbidden(kind: "open-url"))
@@ -79,21 +79,21 @@ private let example = URL(string: "https://example.com")!
 
     // Checks that an unsupported kind fails with the unsupported error.
     @Test func unsupportedKindFails() async {
-        let runner = ActionRunner(workspace: FakeWorkspace(), pages: { nil })
-        let result = await runner.run(.unsupported(kind: "keystroke"), origin: .layout)
-        #expect(failure(result) == .unsupported(kind: "keystroke"))
+        let runner = ActionRunner(workspace: FakeWorkspace(), keys: FakeKeys(), commands: FakeCommands(), pages: { nil })
+        let result = await runner.run(.unsupported(kind: "media"), origin: .layout)
+        #expect(failure(result) == .unsupported(kind: "media"))
     }
 
     // Checks that an error from the workspace becomes a failed result.
     @Test func executorErrorBecomesFailed() async {
-        let runner = ActionRunner(workspace: FakeWorkspace(error: Boom()), pages: { nil })
+        let runner = ActionRunner(workspace: FakeWorkspace(error: Boom()), keys: FakeKeys(), commands: FakeCommands(), pages: { nil })
         #expect(isFailed(await runner.run(.openURL(example), origin: .layout)))
         #expect(isFailed(await runner.run(.openApp(bundleID: "x", path: nil), origin: .layout)))
     }
 
     // Checks that a missing app gives the fixed cause in the result and in the log cause.
     @Test func appNotFoundHasFixedCause() async {
-        let runner = ActionRunner(workspace: FakeWorkspace(error: AppNotFound()), pages: { nil })
+        let runner = ActionRunner(workspace: FakeWorkspace(error: AppNotFound()), keys: FakeKeys(), commands: FakeCommands(), pages: { nil })
         let result = await runner.run(.openApp(bundleID: "com.example.Missing", path: nil), origin: .layout)
         #expect(failure(result) == .failed("app not found"))
         #expect(RunFailure(thrown: AppNotFound()).cause == "app not found")
@@ -112,7 +112,7 @@ private let example = URL(string: "https://example.com")!
 
     // Checks that a page action fails when no page switcher exists.
     @Test func pageWithoutSwitcherFails() async {
-        let runner = ActionRunner(workspace: FakeWorkspace(), pages: { nil })
+        let runner = ActionRunner(workspace: FakeWorkspace(), keys: FakeKeys(), commands: FakeCommands(), pages: { nil })
         #expect(isFailed(await runner.run(.page(.name("Work")), origin: .layout)))
     }
 
@@ -120,7 +120,7 @@ private let example = URL(string: "https://example.com")!
     @Test func switcherActionErrorPassesThrough() async {
         let pages = await MainActor.run { FakePages() }
         await MainActor.run { pages.error = .failed("unknown page") }
-        let runner = ActionRunner(workspace: FakeWorkspace(), pages: { pages })
+        let runner = ActionRunner(workspace: FakeWorkspace(), keys: FakeKeys(), commands: FakeCommands(), pages: { pages })
         let result = await runner.run(.page(.name("Nope")), origin: .layout)
         #expect(failure(result) == .failed("unknown page"))
     }
@@ -128,11 +128,124 @@ private let example = URL(string: "https://example.com")!
     // Checks that the dispatcher runs actions with the fixed layout origin.
     @Test func dispatcherUsesFixedOrigin() async {
         let workspace = FakeWorkspace()
-        let runner = ActionRunner(workspace: workspace, pages: { nil })
+        let runner = ActionRunner(workspace: workspace, keys: FakeKeys(), commands: FakeCommands(), pages: { nil })
         let layout = await runner.dispatcher(origin: .layout).run(.openURL(example))
         #expect(failure(layout) == nil)
         let socket = await runner.dispatcher(origin: .socket).run(.openURL(example))
         #expect(failure(socket) == .forbidden(kind: "open-url"))
         #expect(workspace.urls == [example])
+    }
+
+    private func makeRunner(keys: FakeKeys = FakeKeys(), commands: FakeCommands = FakeCommands()) -> ActionRunner {
+        ActionRunner(workspace: FakeWorkspace(), keys: keys, commands: commands, pages: { nil })
+    }
+
+    // Checks that a keystroke action posts the chord.
+    @Test func keystrokeGoesToPoster() async throws {
+        let keys = FakeKeys()
+        let chord = try KeyChord(parsing: "cmd+shift+p")
+        let result = await makeRunner(keys: keys).run(.keystroke(chord), origin: .layout)
+        #expect(failure(result) == nil)
+        #expect(keys.posted == [chord])
+    }
+
+    // Checks that a shortcut action runs the shortcuts tool with the name.
+    @Test func shortcutBuildsCommand() async {
+        let commands = FakeCommands()
+        _ = await makeRunner(commands: commands).run(.shortcut(name: "Toggle Focus"), origin: .layout)
+        #expect(commands.calls == [.init(executable: "/usr/bin/shortcuts", arguments: ["run", "Toggle Focus"], cwd: nil, timeout: .seconds(30))])
+    }
+
+    // Checks that a shell action runs zsh with the command and the cwd.
+    @Test func shellBuildsCommand() async {
+        let commands = FakeCommands()
+        _ = await makeRunner(commands: commands).run(.shell(command: "echo hi", cwd: "/tmp"), origin: .layout)
+        #expect(commands.calls == [.init(executable: "/bin/zsh", arguments: ["-lc", "echo hi"], cwd: "/tmp", timeout: .seconds(30))])
+    }
+
+    // Checks that an empty cwd counts as absent and a leading tilde expands.
+    @Test func shellNormalizesCwd() async {
+        let commands = FakeCommands()
+        let runner = makeRunner(commands: commands)
+        _ = await runner.run(.shell(command: "x", cwd: ""), origin: .layout)
+        _ = await runner.run(.shell(command: "x", cwd: "~/work"), origin: .layout)
+        #expect(commands.calls.map(\.cwd) == [nil, NSString(string: "~/work").expandingTildeInPath])
+    }
+
+    // Checks that a non-zero exit code fails with the code in the message.
+    @Test func nonZeroExitFails() async {
+        let result = await makeRunner(commands: FakeCommands(exitCode: 3)).run(.shell(command: "false", cwd: nil), origin: .layout)
+        #expect(failure(result) == .failed("exit 3"))
+    }
+
+    // Checks that an error thrown by an executor becomes a failed result.
+    @Test func newExecutorErrorBecomesFailed() async throws {
+        let keys = FakeKeys(error: FakeFailure())
+        let result = await makeRunner(keys: keys).run(.keystroke(try KeyChord(parsing: "a")), origin: .layout)
+        #expect(failure(result) == .failed("FakeFailure()"))
+        let commands = FakeCommands(error: FakeFailure())
+        #expect(isFailed(await makeRunner(commands: commands).run(.shortcut(name: "x"), origin: .layout)))
+    }
+
+    // Checks that multi runs its actions in order.
+    @Test func multiRunsInOrder() async throws {
+        let log = CallLog()
+        let runner = makeRunner(keys: FakeKeys(log: log), commands: FakeCommands(log: log))
+        let chord = try KeyChord(parsing: "a")
+        let action = Action.multi(actions: [
+            .keystroke(chord), .shell(command: "x", cwd: nil),
+            .multi(actions: [.keystroke(chord), .shortcut(name: "s")], delayMs: 0),
+        ], delayMs: 0)
+        #expect(failure(await runner.run(action, origin: .layout)) == nil)
+        #expect(log.labels == ["keys", "command", "keys", "command"])
+    }
+
+    // Checks that multi stops at the first failure and returns it.
+    @Test func multiStopsAtFirstFailure() async throws {
+        let log = CallLog()
+        let runner = makeRunner(keys: FakeKeys(log: log), commands: FakeCommands(exitCode: 2, log: log))
+        let chord = try KeyChord(parsing: "a")
+        let action = Action.multi(actions: [.keystroke(chord), .shell(command: "x", cwd: nil), .keystroke(chord)], delayMs: 0)
+        #expect(failure(await runner.run(action, origin: .layout)) == .failed("exit 2"))
+        #expect(log.labels == ["keys", "command"])
+    }
+
+    // Checks that multi waits the delay between two actions.
+    @Test func multiWaitsBetweenActions() async throws {
+        let log = CallLog()
+        let runner = makeRunner(keys: FakeKeys(log: log))
+        let chord = try KeyChord(parsing: "a")
+        _ = await runner.run(.multi(actions: [.keystroke(chord), .keystroke(chord)], delayMs: 150), origin: .layout)
+        let times = log.times
+        #expect(times.count == 2)
+        #expect(times[0].duration(to: times[1]) >= .milliseconds(140))
+    }
+
+    // Checks that a cancelled task stops multi during the delay.
+    @Test func multiStopsWhenCancelled() async throws {
+        let log = CallLog()
+        let runner = makeRunner(keys: FakeKeys(log: log))
+        let chord = try KeyChord(parsing: "a")
+        let task = Task { await runner.run(.multi(actions: [.keystroke(chord), .keystroke(chord)], delayMs: 5000), origin: .layout) }
+        try await Task.sleep(for: .milliseconds(100))
+        task.cancel()
+        #expect(failure(await task.value) == .failed("cancelled"))
+        #expect(log.labels == ["keys"])
+    }
+
+    // Checks that the socket origin cannot run the new kinds, also inside multi.
+    @Test func socketCannotRunNewKinds() async throws {
+        let keys = FakeKeys()
+        let commands = FakeCommands()
+        let runner = makeRunner(keys: keys, commands: commands)
+        let denied: [Action] = [
+            .keystroke(try KeyChord(parsing: "a")), .shell(command: "x", cwd: nil), .shortcut(name: "s"),
+            .multi(actions: [.page(.next)], delayMs: 0),
+        ]
+        for action in denied {
+            #expect(failure(await runner.run(action, origin: .socket)) == .forbidden(kind: action.kind))
+        }
+        #expect(keys.posted.isEmpty)
+        #expect(commands.calls.isEmpty)
     }
 }

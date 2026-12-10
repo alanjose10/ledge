@@ -18,10 +18,7 @@ private func decode(_ json: String) throws -> Action {
         #expect(try decode(#"{"kind":"page","index":1}"#) == .page(.index(1)))
         #expect(try decode(#"{"kind":"page","to":"next"}"#) == .page(.next))
         #expect(try decode(#"{"kind":"page","to":"previous"}"#) == .page(.previous))
-        #expect(try decode(#"{"kind":"keystroke","keys":"cmd+b"}"#) == .unsupported(kind: "keystroke"))
-        for kind in ["shortcut", "shell", "media", "multi"] {
-            #expect(try decode(#"{"kind":"\#(kind)"}"#) == .unsupported(kind: kind))
-        }
+        #expect(try decode(#"{"kind":"media"}"#) == .unsupported(kind: "media"))
         #expect(try decode(#"{"kind":"warp"}"#) == .unsupported(kind: "warp"))
     }
 
@@ -31,6 +28,40 @@ private func decode(_ json: String) throws -> Action {
         #expect(Action.openURL(URL(string: "https://example.com")!).kind == "open-url")
         #expect(Action.page(.next).kind == "page")
         #expect(Action.unsupported(kind: "warp").kind == "warp")
+        #expect(Action.keystroke(try! KeyChord(parsing: "cmd+b")).kind == "keystroke")
+        #expect(Action.shortcut(name: "x").kind == "shortcut")
+        #expect(Action.shell(command: "x", cwd: nil).kind == "shell")
+        #expect(Action.multi(actions: [], delayMs: 0).kind == "multi")
+    }
+
+    // Checks that the four new kinds decode to the right cases.
+    @Test func decodesNewKinds() throws {
+        #expect(try decode(#"{"kind":"keystroke","keys":"cmd+b"}"#) == .keystroke(try KeyChord(parsing: "cmd+b")))
+        #expect(try decode(#"{"kind":"shortcut","name":"Toggle Focus"}"#) == .shortcut(name: "Toggle Focus"))
+        #expect(try decode(#"{"kind":"shell","command":"echo hi"}"#) == .shell(command: "echo hi", cwd: nil))
+        #expect(try decode(#"{"kind":"shell","command":"echo hi","cwd":"/tmp"}"#) == .shell(command: "echo hi", cwd: "/tmp"))
+        let multi = #"{"kind":"multi","delayMs":100,"actions":[{"kind":"page","to":"next"},{"kind":"shortcut","name":"A"}]}"#
+        #expect(try decode(multi) == .multi(actions: [.page(.next), .shortcut(name: "A")], delayMs: 100))
+        #expect(try decode(#"{"kind":"multi","actions":[{"kind":"page","to":"next"}]}"#) == .multi(actions: [.page(.next)], delayMs: 0))
+        #expect(try decode(#"{"kind":"multi","actions":[{"kind":"media"}]}"#) == .multi(actions: [.unsupported(kind: "media")], delayMs: 0))
+    }
+
+    // Checks that bad fields in the new kinds throw a DecodingError.
+    @Test func rejectsBadNewKinds() {
+        let bad = [
+            #"{"kind":"keystroke","keys":"cmd+"}"#,
+            #"{"kind":"keystroke","keys":"cmd+cmd+a"}"#,
+            #"{"kind":"keystroke"}"#,
+            #"{"kind":"shortcut","name":""}"#,
+            #"{"kind":"shell","command":""}"#,
+            #"{"kind":"multi","actions":[]}"#,
+            #"{"kind":"multi","delayMs":0}"#,
+            #"{"kind":"multi","delayMs":-1,"actions":[{"kind":"page","to":"next"}]}"#,
+            #"{"kind":"multi","delayMs":10001,"actions":[{"kind":"page","to":"next"}]}"#,
+        ]
+        for json in bad {
+            #expect(throws: DecodingError.self) { try decode(json) }
+        }
     }
 
     // Checks that missing or invalid fields throw a DecodingError.

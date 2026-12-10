@@ -6,7 +6,7 @@ import EdgeCore
 
 private func makeServer(_ path: String) -> SocketServer {
     let pages = RecordingPages()
-    let runner = ActionRunner(workspace: RecordingWorkspace(), pages: { pages })
+    let runner = ActionRunner(workspace: RecordingWorkspace(), keys: FakeKeys(), commands: FakeCommands(), pages: { pages })
     return SocketServer(path: path, handler: EdgeRequestHandler(store: StateStore(), runner: runner, reload: {}))
 }
 

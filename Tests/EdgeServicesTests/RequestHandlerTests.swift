@@ -8,7 +8,7 @@ private func makeHandler(
     pages: RecordingPages? = nil,
     reload: @escaping @Sendable () -> Void = {}
 ) -> EdgeRequestHandler {
-    let runner = ActionRunner(workspace: workspace, pages: { pages })
+    let runner = ActionRunner(workspace: workspace, keys: FakeKeys(), commands: FakeCommands(), pages: { pages })
     return EdgeRequestHandler(store: StateStore(), runner: runner, reload: reload)
 }
 

@@ -3,13 +3,19 @@ import Foundation
 
 public final class ActionRunner: Sendable {
     private let workspace: any WorkspaceOpening
+    private let keys: any KeystrokePosting
+    private let commands: any CommandRunning
     private let pages: @MainActor @Sendable () -> (any PageSwitching)?
 
     public init(
         workspace: any WorkspaceOpening,
+        keys: any KeystrokePosting,
+        commands: any CommandRunning,
         pages: @escaping @MainActor @Sendable () -> (any PageSwitching)?
     ) {
         self.workspace = workspace
+        self.keys = keys
+        self.commands = commands
         self.pages = pages
     }
 
@@ -32,7 +38,7 @@ public final class ActionRunner: Sendable {
 
     private func execute(_ action: Action, origin: ActionOrigin) async -> Result<Void, RunFailure> {
         if origin == .socket {
-            // §9.3: the socket may switch pages only. `media` joins when it exists.
+            // §9.3: the socket may switch pages only. This also bars `multi`, even with page actions only.
             guard case .page = action else { return .failure(RunFailure(.forbidden(kind: action.kind))) }
         }
         switch action {
@@ -42,6 +48,25 @@ public final class ActionRunner: Sendable {
             return await attempt { try await workspace.openApp(bundleID: bundleID, path: path) }
         case .openURL(let url):
             return await attempt { try await workspace.openURL(url) }
+        case .keystroke(let chord):
+            return await attempt { try await keys.post(chord) }
+        case .shortcut(let name):
+            return await runCommand("/usr/bin/shortcuts", ["run", name], cwd: nil)
+        case .shell(let command, let cwd):
+            let directory = cwd.flatMap { $0.isEmpty ? nil : NSString(string: $0).expandingTildeInPath }
+            return await runCommand("/bin/zsh", ["-lc", command], cwd: directory)
+        case .multi(let actions, let delayMs):
+            for (index, step) in actions.enumerated() {
+                if index > 0, delayMs > 0 {
+                    do {
+                        try await Task.sleep(for: .milliseconds(delayMs))
+                    } catch {
+                        return .failure(RunFailure(.failed("cancelled")))
+                    }
+                }
+                if case .failure(let failure) = await execute(step, origin: origin) { return .failure(failure) }
+            }
+            return .success(())
         case .page(let target):
             return await MainActor.run {
                 guard let switcher = pages() else { return .failure(RunFailure(.failed("no page switcher"))) }
@@ -52,6 +77,16 @@ public final class ActionRunner: Sendable {
                     return .failure(RunFailure(thrown: error))
                 }
             }
+        }
+    }
+
+    private func runCommand(_ executable: String, _ arguments: [String], cwd: String?) async -> Result<Void, RunFailure> {
+        do {
+            let result = try await commands.run(executable: executable, arguments: arguments, cwd: cwd, timeout: .seconds(30))
+            guard result.exitCode == 0 else { throw CommandExitFailure(code: result.exitCode) }
+            return .success(())
+        } catch {
+            return .failure(RunFailure(thrown: error))
         }
     }
 

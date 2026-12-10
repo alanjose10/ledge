@@ -97,7 +97,7 @@ private final class Fixture {
         folder = try makeTemporaryDirectory()
         socket = folder + "/edge.sock"
         let pages = self.pages
-        let runner = ActionRunner(workspace: RecordingWorkspace(), pages: { pages })
+        let runner = ActionRunner(workspace: RecordingWorkspace(), keys: FakeKeys(), commands: FakeCommands(), pages: { pages })
         server = SocketServer(path: socket, handler: EdgeRequestHandler(store: store, runner: runner, reload: {}))
         try server.start()
     }

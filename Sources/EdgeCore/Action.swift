@@ -11,6 +11,10 @@ public enum Action: Sendable, Hashable, Decodable {
     case openApp(bundleID: String?, path: String?)
     case openURL(URL)
     case page(PageTarget)
+    case keystroke(KeyChord)
+    case shortcut(name: String)
+    case shell(command: String, cwd: String?)
+    indirect case multi(actions: [Action], delayMs: Int)
     /// A kind that this build has no executor for. It keeps a layout from a later version loadable.
     case unsupported(kind: String)
 
@@ -19,12 +23,16 @@ public enum Action: Sendable, Hashable, Decodable {
         case .openApp: "open-app"
         case .openURL: "open-url"
         case .page: "page"
+        case .keystroke: "keystroke"
+        case .shortcut: "shortcut"
+        case .shell: "shell"
+        case .multi: "multi"
         case .unsupported(let kind): kind
         }
     }
 
     private enum Key: String, CodingKey {
-        case kind, bundleId, path, url, name, index, to
+        case kind, bundleId, path, url, name, index, to, keys, command, cwd, actions, delayMs
     }
 
     public init(from decoder: any Decoder) throws {
@@ -64,6 +72,37 @@ public enum Action: Sendable, Hashable, Decodable {
                 throw DecodingError.dataCorruptedError(
                     forKey: .name, in: c, debugDescription: "page needs name, index or to")
             }
+        case "keystroke":
+            let text = try c.decode(String.self, forKey: .keys)
+            do {
+                self = .keystroke(try KeyChord(parsing: text))
+            } catch {
+                throw DecodingError.dataCorruptedError(
+                    forKey: .keys, in: c, debugDescription: "keystroke: \(error)")
+            }
+        case "shortcut":
+            let name = try c.decode(String.self, forKey: .name)
+            guard !name.isEmpty else {
+                throw DecodingError.dataCorruptedError(forKey: .name, in: c, debugDescription: "shortcut needs a name")
+            }
+            self = .shortcut(name: name)
+        case "shell":
+            let command = try c.decode(String.self, forKey: .command)
+            guard !command.isEmpty else {
+                throw DecodingError.dataCorruptedError(forKey: .command, in: c, debugDescription: "shell needs a command")
+            }
+            self = .shell(command: command, cwd: try c.decodeIfPresent(String.self, forKey: .cwd))
+        case "multi":
+            let actions = try c.decode([Action].self, forKey: .actions)
+            guard !actions.isEmpty else {
+                throw DecodingError.dataCorruptedError(forKey: .actions, in: c, debugDescription: "multi needs actions")
+            }
+            let delayMs = try c.decodeIfPresent(Int.self, forKey: .delayMs) ?? 0
+            guard (0...10_000).contains(delayMs) else {
+                throw DecodingError.dataCorruptedError(
+                    forKey: .delayMs, in: c, debugDescription: "multi delayMs must be 0 to 10000")
+            }
+            self = .multi(actions: actions, delayMs: delayMs)
         default:
             self = .unsupported(kind: kind)
         }

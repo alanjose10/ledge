@@ -22,6 +22,66 @@ final class RecordingWorkspace: WorkspaceOpening {
     func openURL(_ url: URL) async throws { calls.increment() }
 }
 
+/// A call order shared by fakes, so a test can check the order across fakes.
+final class CallLog: Sendable {
+    private let entries = Mutex<[(label: String, at: ContinuousClock.Instant)]>([])
+
+    var labels: [String] { entries.withLock { $0.map(\.label) } }
+    var times: [ContinuousClock.Instant] { entries.withLock { $0.map(\.at) } }
+
+    func record(_ label: String) { entries.withLock { $0.append((label, .now)) } }
+}
+
+struct FakeFailure: Error {}
+
+final class FakeKeys: KeystrokePosting {
+    private let chords = Mutex<[KeyChord]>([])
+    private let log: CallLog?
+    let error: (any Error)?
+
+    init(log: CallLog? = nil, error: (any Error)? = nil) {
+        self.log = log
+        self.error = error
+    }
+
+    var posted: [KeyChord] { chords.withLock { $0 } }
+
+    func post(_ chord: KeyChord) async throws {
+        chords.withLock { $0.append(chord) }
+        log?.record("keys")
+        if let error { throw error }
+    }
+}
+
+final class FakeCommands: CommandRunning {
+    struct Call: Equatable {
+        var executable: String
+        var arguments: [String]
+        var cwd: String?
+        var timeout: Duration
+    }
+
+    private let recorded = Mutex<[Call]>([])
+    private let log: CallLog?
+    let exitCode: Int32
+    let error: (any Error)?
+
+    init(exitCode: Int32 = 0, log: CallLog? = nil, error: (any Error)? = nil) {
+        self.exitCode = exitCode
+        self.log = log
+        self.error = error
+    }
+
+    var calls: [Call] { recorded.withLock { $0 } }
+
+    func run(executable: String, arguments: [String], cwd: String?, timeout: Duration) async throws -> CommandResult {
+        recorded.withLock { $0.append(Call(executable: executable, arguments: arguments, cwd: cwd, timeout: timeout)) }
+        log?.record("command")
+        if let error { throw error }
+        return CommandResult(exitCode: exitCode)
+    }
+}
+
 @MainActor final class RecordingPages: PageSwitching {
     var targets: [PageTarget] = []
 

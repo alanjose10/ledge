@@ -18,7 +18,7 @@ import EdgeWidgets
 
         let model = DashboardModel()
 
-        let runner = ActionRunner(workspace: SystemWorkspace(), pages: { model })
+        let runner = ActionRunner(workspace: SystemWorkspace(), keys: SystemKeystrokes(), commands: SystemCommands(), pages: { model })
         let actions = runner.dispatcher(origin: .layout)
 
         let panelGrid = GridView(model: model, registry: registry, actions: actions)
