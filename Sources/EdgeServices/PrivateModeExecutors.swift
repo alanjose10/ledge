@@ -1,4 +1,5 @@
 import EdgeCore
+import Foundation
 
 struct OffInPrivateMode: FixedCauseError {
     var cause: String { "off in private mode" }
@@ -22,4 +23,26 @@ public struct PrivateModeMedia: MediaControlling {
     }
 
     public func requestPermission() async {}
+}
+
+/// The workspace of private mode. It opens no app and no URL: they would act on the owner's session.
+public struct PrivateModeWorkspace: WorkspaceOpening {
+    public init() {}
+
+    public func openApp(bundleID: String?, path: String?) async throws {
+        throw OffInPrivateMode()
+    }
+
+    public func openURL(_ url: URL) async throws {
+        throw OffInPrivateMode()
+    }
+}
+
+/// The command runner of private mode. It starts no process, so no `shell` or `shortcut` action runs.
+public struct PrivateModeCommands: CommandRunning {
+    public init() {}
+
+    public func run(executable: String, arguments: [String], cwd: String?, timeout: Duration) async throws -> CommandResult {
+        throw OffInPrivateMode()
+    }
 }

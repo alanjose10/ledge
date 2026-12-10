@@ -44,7 +44,7 @@ private final class LayoutProblemBox: Sendable {
         installSignalHandlers()
 
         let registry = WidgetRegistry()
-        registerBuiltIns(registry)
+        registerBuiltIns(registry, loadsWebPages: mode.loadsWebPages)
         let model = DashboardModel()
 
         let sizeRules = registry.sizeRules
@@ -61,6 +61,11 @@ private final class LayoutProblemBox: Sendable {
             try ConfigFolder.prepare(directory)
         } catch {
             EdgeLog.state.error("Cannot make the config folder: \(Self.code(of: error), privacy: .public)")
+            // `main.swift` checked the folder already; this catches a change in the short time since then.
+            if mode.quitsWhenHomeUnusable {
+                EdgeLog.state.error("The private home is not usable. The app quits.")
+                exit(2)
+            }
             folderReady = false
         }
 
@@ -95,8 +100,10 @@ private final class LayoutProblemBox: Sendable {
             media = PrivateModeMedia()
         }
         let keys: any KeystrokePosting = mode.mayAskForPermission ? SystemKeystrokes() : PrivateModeKeystrokes()
-        let runner = ActionRunner(
-            workspace: SystemWorkspace(), keys: keys, commands: SystemCommands(), media: media, pages: { model })
+        // Private mode makes no system workspace and no command runner, so no action can open an app, a URL or a process.
+        let workspace: any WorkspaceOpening = mode.actsOnSession ? SystemWorkspace() : PrivateModeWorkspace()
+        let commands: any CommandRunning = mode.actsOnSession ? SystemCommands() : PrivateModeCommands()
+        let runner = ActionRunner(workspace: workspace, keys: keys, commands: commands, media: media, pages: { model })
         let claude = ClaudeSessionService(store: store)
         let problemBox = layoutProblems
         let handler = EdgeRequestHandler(
@@ -149,7 +156,8 @@ private final class LayoutProblemBox: Sendable {
         }
 
         let actions = runner.dispatcher(origin: .layout)
-        let apps = RunningAppActivator()
+        // Nil in private mode: a tap on a session row then brings no terminal of the owner to the front.
+        let apps: RunningAppActivator? = mode.actsOnSession ? RunningAppActivator() : nil
 
         // Private mode makes no panel, display manager or menu bar item, so none of them can show or save a setting.
         if mode.makesPanel, let defaults {

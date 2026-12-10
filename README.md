@@ -178,6 +178,8 @@ Exit codes:
 The codes are `unknown-type`, `out-of-bounds`, `unsupported-size`, `overlap` and `bad-config`.
 If the layout file does not load, the only line is `-`, `-` and a code that starts with `file-`.
 Before the first load, the line has the code `not-loaded`.
+The list stops after 500 problems, and a last line `-`, `-`, `more` then shows that it was cut.
+In the id, each character that is not printable ASCII shows as `?`. An id longer than 256 bytes is cut and ends with `...`.
 It exits with `0` and prints nothing when the layout has no problems, and with `1` when it has problems.
 
 Set `EDGE_SOCKET` to use a different socket path.
@@ -187,17 +189,23 @@ Set `EDGE_SOCKET` to use a different socket path.
 Set `EDGE_DASHBOARD_HOME` to an absolute path to run a second instance next to your own, for example for an automated check.
 The app and `edgectl` then use that folder for all files: `layout.json`, `state.json`, `edge.sock` and `instance.lock`.
 If the socket path in that folder is too long for a socket address, the socket goes to `edge-<hash>.sock` in the temporary folder of your user.
-`edgectl` finds the same path.
-An empty or relative value is an error. `edgectl` then exits with `2`, and the app quits at start. Neither uses the default folder.
+`edgectl` finds the same path. Two spellings of one folder give one path.
+These values are an error: an empty value, a relative path, and a path to the default folder, also with another case,
+a double slash or a symlink. `edgectl` then exits with `2`, and the app quits at start. Neither uses the default folder.
+The app also quits with `2` when the folder is a file or a symlink, or when it cannot make the folder.
 
 In this private mode the app:
 
 - makes no panel and no menu bar item, so nothing covers a display;
 - shows no simulator window, unless `EDGE_DASHBOARD_SIMULATOR=1`;
 - never changes the login item, and never reads or writes its saved settings;
-- never asks for a permission. `keystroke` and `media` actions fail, and the now-playing poll is off.
+- never asks for a permission, and has the now-playing poll off;
+- refuses the `keystroke`, `media`, `shell`, `shortcut`, `open-app` and `open-url` actions with `off in private mode`,
+  also inside a `multi`. The socket gets the same error for `media`, and `forbidden` for the other kinds, as always;
+- brings no app to the front when you tap a Claude Code session;
+- loads no web page. A web widget shows the text `Web pages are off in private mode.`
 
-The layout store, the state store, the socket server and the other actions run as usual.
+The `page` action, the layout store, the state store and the socket server run.
 Run `swift build` first. The app binary is `.build/debug/EdgeShell`.
 
 ```sh

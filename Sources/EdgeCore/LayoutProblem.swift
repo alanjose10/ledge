@@ -17,7 +17,14 @@ public struct LayoutProblem: Sendable, Equatable {
         case fileDuplicateID = "file-duplicate-id"
         /// The app did not load the layout yet.
         case notLoaded = "not-loaded"
+        /// The last entry of a list that was cut at `maxCount`.
+        case more
     }
+
+    /// The most problems in one reply. With `maxIDBytes`, the reply stays far below `EdgeProtocol.maxLineBytes`.
+    public static let maxCount = 500
+    /// A longer widget id is cut and ends with `...`.
+    public static let maxIDBytes = 256
 
     public var code: Code
     public var widgetID: String?
@@ -56,22 +63,45 @@ public struct LayoutProblem: Sendable, Equatable {
     public static func list(
         layout: ValidatedLayout?, error: LayoutFileError?, widgetProblem: (PlacedWidget) -> WidgetProblem?
     ) -> [LayoutProblem] {
-        if let error { return [problem(for: error)] }
+        if let error { return limited([problem(for: error)]) }
         guard let layout else { return [LayoutProblem(code: .notLoaded)] }
-        return layout.pages.enumerated().flatMap { index, page in
+        return limited(layout.pages.enumerated().flatMap { index, page in
             page.widgets.compactMap { widget in
                 widgetProblem(widget).map { LayoutProblem(code: code(of: $0), widgetID: widget.spec.id, page: index) }
             }
+        })
+    }
+
+    /// At most `maxCount` problems, then one `more`; each id at most `maxIDBytes` bytes.
+    static func limited(_ problems: [LayoutProblem]) -> [LayoutProblem] {
+        var result = problems.prefix(maxCount).map { problem in
+            var problem = problem
+            problem.widgetID = problem.widgetID.map(shortID)
+            return problem
         }
+        if problems.count > maxCount { result.append(LayoutProblem(code: .more)) }
+        return result
+    }
+
+    static func shortID(_ id: String) -> String {
+        guard id.utf8.count > maxIDBytes else { return id }
+        var kept = String.UnicodeScalarView()
+        var bytes = 0
+        for scalar in id.unicodeScalars {
+            let size = String(scalar).utf8.count
+            guard bytes + size <= maxIDBytes - 3 else { break }
+            kept.append(scalar)
+            bytes += size
+        }
+        return String(kept) + "..."
     }
 
     /// The `edgectl` line: widget id, page and code, with tabs between them, and `-` for a field that is absent.
-    /// A control character in the id becomes `?`, so an id cannot add a line or a field.
+    /// Each character of the id that is not printable ASCII becomes `?`, so an id cannot add a line, a field or a
+    /// terminal control sequence.
     public var line: String {
         let id = widgetID.map { id in
-            String(String.UnicodeScalarView(id.unicodeScalars.map {
-                $0.properties.generalCategory == .control ? "?" : $0
-            }))
+            String(String.UnicodeScalarView(id.unicodeScalars.map { (0x20...0x7E).contains($0.value) ? $0 : "?" }))
         } ?? "-"
         return "\(id)\t\(page.map(String.init) ?? "-")\t\(code.rawValue)"
     }

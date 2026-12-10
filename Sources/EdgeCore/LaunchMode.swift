@@ -29,6 +29,13 @@ public struct LaunchMode: Sendable, Equatable {
     /// The poll runs AppleScript against Chrome. Its check before the script cannot rule out a prompt in all
     /// cases, and a bare binary gets the permissions of the process that started it, so private mode skips it.
     public var pollsNowPlaying: Bool { !isPrivate }
+    /// The `shell`, `shortcut`, `open-app` and `open-url` actions, and a tap that brings a terminal to the front,
+    /// act on the owner's session, so private mode refuses them. `page` still runs.
+    public var actsOnSession: Bool { !isPrivate }
+    /// The web widget shows a tile with a fixed text in private mode, and loads no page.
+    public var loadsWebPages: Bool { !isPrivate }
+    /// A private home that is a file, a symlink or not usable stops the app. The normal mode runs on with no socket.
+    public var quitsWhenHomeUnusable: Bool { isPrivate }
 
     public init(home: URL, isPrivate: Bool, simulator: SimulatorStart) {
         self.home = home
@@ -36,8 +43,10 @@ public struct LaunchMode: Sendable, Equatable {
         self.simulator = simulator
     }
 
-    public static func resolve(environment: [String: String], defaultHome: URL) -> Result<LaunchMode, EdgePaths.HomeError> {
-        EdgePaths.home(environment: environment, defaultDirectory: defaultHome).map { home in
+    public static func resolve(
+        environment: [String: String], defaultHome: URL, lookup: EdgePaths.FileLookup = .system
+    ) -> Result<LaunchMode, EdgePaths.HomeError> {
+        EdgePaths.home(environment: environment, defaultDirectory: defaultHome, lookup: lookup).map { home in
             guard home.isPrivate else { return LaunchMode(home: home.directory, isPrivate: false, simulator: .savedSetting) }
             let simulator: SimulatorStart = environment[simulatorEnvironmentKey] == "1" ? .shown : .hidden
             return LaunchMode(home: home.directory, isPrivate: true, simulator: simulator)

@@ -116,6 +116,9 @@ private func path(_ url: URL) -> String {
         #expect(mode.usesSavedSettings)
         #expect(mode.mayAskForPermission)
         #expect(mode.pollsNowPlaying)
+        #expect(mode.actsOnSession)
+        #expect(mode.loadsWebPages)
+        #expect(!mode.quitsWhenHomeUnusable)
     }
 
     // Checks that private mode turns off the panel, the menu bar item, the login item, the settings, prompts and the poll.
@@ -130,6 +133,10 @@ private func path(_ url: URL) -> String {
         #expect(!mode.usesSavedSettings)
         #expect(!mode.mayAskForPermission)
         #expect(!mode.pollsNowPlaying)
+        // No action and no tap acts on the owner's session, no page loads, and a bad home stops the app.
+        #expect(!mode.actsOnSession)
+        #expect(!mode.loadsWebPages)
+        #expect(mode.quitsWhenHomeUnusable)
     }
 
     // Checks that only the value 1 shows the simulator in private mode, and the panel stays off.
@@ -208,10 +215,49 @@ private func path(_ url: URL) -> String {
         }
     }
 
-    // Checks the edgectl line, and that a control character in an id cannot add a field or a line.
+    // Checks the edgectl line, and that each character outside printable ASCII becomes a question mark.
     @Test func lines() {
         #expect(LayoutProblem(code: .overlap, widgetID: "w", page: 2).line == "w\t2\toverlap")
         #expect(LayoutProblem(code: .notLoaded).line == "-\t-\tnot-loaded")
+        #expect(LayoutProblem(code: .more).line == "-\t-\tmore")
         #expect(LayoutProblem(code: .badConfig, widgetID: "a\tb\nc\u{1B}", page: 0).line == "a?b?c?\t0\tbad-config")
+        #expect(LayoutProblem(code: .overlap, widgetID: "é\u{7F}\u{9B}\u{202E}x~ ", page: 0).line == "????x~ \t0\toverlap")
+    }
+
+    // Checks that a list above the limit is cut at 500 problems with one last more entry.
+    @Test func longListIsCut() {
+        let widgets = (0..<600).map { widget("w\($0)", problem: .unsupportedSize) }
+        let layout = ValidatedLayout(grid: GridSize(columns: 1, rows: 1), pages: [ValidatedPage(name: "A", widgets: widgets)])
+        let list = LayoutProblem.list(layout: layout, error: nil) { $0.problem }
+        #expect(list.count == LayoutProblem.maxCount + 1)
+        #expect(list[LayoutProblem.maxCount - 1] == LayoutProblem(code: .unsupportedSize, widgetID: "w499", page: 0))
+        #expect(list.last == LayoutProblem(code: .more))
+        // A list at the limit has no more entry.
+        let exact = ValidatedLayout(grid: GridSize(columns: 1, rows: 1), pages: [
+            ValidatedPage(name: "A", widgets: Array(widgets.prefix(LayoutProblem.maxCount))),
+        ])
+        #expect(LayoutProblem.list(layout: exact, error: nil) { $0.problem }.last?.code == .unsupportedSize)
+    }
+
+    // Checks that a long id is cut on a character boundary and ends with three dots.
+    @Test func longIDIsCut() {
+        let id = String(repeating: "é", count: 300)
+        let cut = LayoutProblem.shortID(id)
+        #expect(cut.utf8.count <= LayoutProblem.maxIDBytes)
+        #expect(cut == String(repeating: "é", count: 126) + "...")
+        #expect(LayoutProblem.shortID("short") == "short")
+        #expect(LayoutProblem.list(layout: nil, error: .duplicateID(id)) { $0.problem } == [
+            LayoutProblem(code: .fileDuplicateID, widgetID: cut),
+        ])
+    }
+
+    // Checks that the reply for the worst list stays below the line limit: 500 long ids that JSON must escape.
+    @Test func worstReplyFitsInOneLine() {
+        let id = String(repeating: "\u{1}", count: 5000)
+        let widgets = (0..<2000).map { _ in widget(id, problem: .overlaps(id)) }
+        let layout = ValidatedLayout(grid: GridSize(columns: 1, rows: 1), pages: [ValidatedPage(name: "A", widgets: widgets)])
+        let list = LayoutProblem.list(layout: layout, error: nil) { $0.problem }
+        let line = WireCodec.encode(.problems(list), id: .number(1))
+        #expect(line.count < EdgeProtocol.maxLineBytes)
     }
 }

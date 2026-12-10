@@ -145,6 +145,7 @@ import Testing
                 LayoutProblem(code: .unsupportedSize, widgetID: "clock", page: 0),
                 LayoutProblem(code: .fileNotValid),
                 LayoutProblem(code: .fileDuplicateID, widgetID: "d"),
+                LayoutProblem(code: .more),
             ]),
             .failure(ProtocolError(code: .notFound, message: "no such topic")),
         ]
