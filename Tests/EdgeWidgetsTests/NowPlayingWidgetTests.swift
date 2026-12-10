@@ -72,7 +72,7 @@ private final class RecordingActions: ActionDispatching {
             return
         }
         #expect(track.artist == "A")
-        #expect(track.artworkURL == URL(string: "https://example.com/a.jpg"))
+        #expect(track.artworkURL == nil)
         #expect(track.icon == "pause.fill")
         let progress = NowPlayingWidget.progress(track.info, at: at.addingTimeInterval(50))
         #expect(progress?.position == 100)
@@ -94,12 +94,30 @@ private final class RecordingActions: ActionDispatching {
         #expect(NowPlayingWidget.timeText(.infinity) == "0:00")
     }
 
+    // Only a track with an artwork URL shows the artwork area.
+    @Test func showsArtwork() {
+        let chrome = NowPlayingWidget.content(from: value(NowPlayingInfo(source: .chrome, title: "T")))
+        #expect(!chrome.showsArtwork)
+        let withURL = NowPlayingWidget.Track(
+            title: "T", artist: nil, artworkURL: URL(string: "https://example.com/a.jpg"),
+            info: NowPlayingInfo(source: .chrome, title: "T"), icon: "playpause.fill")
+        #expect(NowPlayingWidget.Content.track(withURL).showsArtwork)
+        #expect(!NowPlayingWidget.Content.permissionNeeded(denied: true).showsArtwork)
+        #expect(!NowPlayingWidget.Content.permissionNeeded(denied: false).showsArtwork)
+        #expect(!NowPlayingWidget.Content.empty.showsArtwork)
+    }
+
+    // The Chrome source never gives an artwork URL.
+    @Test func chromeHasNoArtworkURL() {
+        let info = NowPlayingInfo(source: .chrome, artworkUrl: "https://example.com/a.jpg")
+        #expect(NowPlayingWidget.artworkURL(info) == nil)
+    }
+
     // Only an https URL with a host gives an artwork URL.
     @Test func artworkURL() {
         func url(_ text: String?) -> URL? {
             NowPlayingWidget.artworkURL(NowPlayingInfo(source: .chrome, artworkUrl: text))
         }
-        #expect(url("https://i.scdn.co/image/x") == URL(string: "https://i.scdn.co/image/x"))
         #expect(url("http://x/y") == nil)
         #expect(url("file:///x") == nil)
         #expect(url("https://") == nil)

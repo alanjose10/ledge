@@ -29,6 +29,12 @@ public enum NowPlayingWidget: BuiltInWidget {
         /// `denied` is true when the system refused the permission, false when the user did not answer yet.
         case permissionNeeded(denied: Bool)
         case track(Track)
+
+        /// Only a track with an artwork URL has an artwork area; the other states give the text the full width.
+        var showsArtwork: Bool {
+            if case .track(let track) = self { return track.artworkURL != nil }
+            return false
+        }
     }
 
     static let emptyText = "Nothing plays in Chrome"
@@ -81,8 +87,9 @@ public enum NowPlayingWidget: BuiltInWidget {
         return await actions.run(.media(command))
     }
 
+    /// The Chrome source gives no artwork, whatever the value holds.
     static func artworkURL(_ info: NowPlayingInfo) -> URL? {
-        guard let text = info.artworkUrl, let url = URL(string: text), url.scheme?.lowercased() == "https",
+        guard info.source != .chrome, let text = info.artworkUrl, let url = URL(string: text), url.scheme?.lowercased() == "https",
               let host = url.host(), !host.isEmpty else { return nil }
         return url
     }
@@ -128,14 +135,14 @@ private struct NowPlayingTile: View {
     var body: some View {
         let content = NowPlayingWidget.content(from: observer.entry?.value)
         GeometryReader { proxy in
-            let side = large ? min(proxy.size.height - 32 * unit, proxy.size.width * 0.45) : proxy.size.height - 32 * unit
+            let side = min(proxy.size.height - 32 * unit, (proxy.size.width - 32 * unit) * 0.35)
             HStack(spacing: 20 * unit) {
-                if case .empty = content {} else {
+                if content.showsArtwork {
                     artwork(content, side: max(side, 0))
                 }
                 VStack(alignment: .leading, spacing: 8 * unit) {
                     text(content)
-                    if case .track(let track) = content, track.info.duration.map({ $0 > 0 }) == true {
+                    if case .track(let track) = content, NowPlayingWidget.progress(track.info, at: .now) != nil {
                         progressBar(track.info)
                     }
                     controls(content)
@@ -175,13 +182,15 @@ private struct NowPlayingTile: View {
             Text(verbatim: NowPlayingWidget.emptyText)
                 .font(.system(size: titleSize))
                 .foregroundStyle(.white.opacity(0.4))
-                .lineLimit(2)
+                .lineLimit(3)
+                .minimumScaleFactor(0.7)
                 .truncationMode(.tail)
         case .permissionNeeded(let denied):
             Text(verbatim: NowPlayingWidget.permissionText)
                 .font(.system(size: titleSize, weight: .semibold))
                 .foregroundStyle(.white)
-                .lineLimit(2)
+                .lineLimit(3)
+                .minimumScaleFactor(0.7)
                 .truncationMode(.tail)
             if denied {
                 Text(verbatim: NowPlayingWidget.deniedText)
