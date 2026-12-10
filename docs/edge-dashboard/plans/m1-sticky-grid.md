@@ -384,7 +384,7 @@ public enum DisplayPicker {
 }
 ```
 
-Rules. The canvas is the largest 32:9 rectangle that fits in the container, in the center (§6.4). The inset of 4 × unit on each side gives the gap of 8 × unit between two widgets (§7.1). Display choice, in order (§6.2): the display with `savedUUID`, also when it is the main display, because the user selected it; a display that is not main and whose name contains `XENEON EDGE`, without regard to case; a display that is not main and whose pixel size is 2560×720; else `nil`.
+Rules. The canvas is the largest 32:9 rectangle that fits in the container, in the center (§6.4). The inset of 4 × unit on each side gives the gap of 8 × unit between two widgets (§7.1). Display choice, in order (§6.2): the display with `savedUUID`, unless it is the main display (see `m1-deviations.md`, entry 1); a display that is not main and whose name contains `XENEON EDGE`, without regard to case; a display that is not main and whose pixel size is 2560×720; else `nil`.
 
 - [ ] **Step 1: Write the failing tests**
 
