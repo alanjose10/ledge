@@ -360,6 +360,18 @@ Then add the widget to the layout:
 The numbers change only while a Claude Code session is in operation, because only then does the status line run.
 Claude Code gives no separate number for one model.
 
+### Claude account usage, with the limit of one model
+
+`examples/claude-account-usage.sh` gets each limit of your account, also a limit for one model, and needs no session in operation.
+It publishes to the same topic, `usage.claude`, so use only one of the two scripts.
+
+This script reads the sign-in token of Claude Code from the macOS keychain and sends it to `api.anthropic.com`.
+That endpoint has no documentation and can change with no notice.
+The token goes to no other host, to no file and to no command line.
+The script never renews the token. When the token is expired, the script does nothing until Claude Code renews it.
+
+Run it on a timer, for example each 5 minutes from a launchd agent, with `EDGECTL` set to the path of `edgectl`.
+
 ## Actions
 
 A button runs its `action` when you tap it. An action is an object with a `kind`:
