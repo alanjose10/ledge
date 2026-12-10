@@ -39,6 +39,7 @@ import EdgeWidgets
                 model.apply(layout: snapshot.layout, error: snapshot.error)
                 statusItem.refresh()
             }
+            statusItem.canReload = true
         } catch {
             EdgeLog.layout.error("Cannot start the layout store: \(Self.code(of: error), privacy: .public)")
             model.apply(layout: nil, error: .unreadable(error.localizedDescription))

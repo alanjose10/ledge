@@ -16,6 +16,8 @@ import EdgeWidgets
 
     /// Nil until the app makes the store. The layout items are disabled until then.
     var layoutStore: LayoutStore?
+    /// False until the store starts. A reload of a store that did not start does nothing.
+    var canReload = false
 
     init(
         model: DashboardModel, displayManager: DisplayManager, defaults: UserDefaults = .standard,
@@ -54,7 +56,7 @@ import EdgeWidgets
         }
 
         let hasStore = layoutStore != nil
-        menu.addItem(item("Reload Layout", #selector(reloadLayout), enabled: hasStore))
+        menu.addItem(item("Reload Layout", #selector(reloadLayout), enabled: hasStore && canReload))
         menu.addItem(item("Open Layout File", #selector(openLayoutFile), enabled: hasStore))
         menu.addItem(item("Reveal Config Folder", #selector(revealConfigFolder), enabled: hasStore))
 

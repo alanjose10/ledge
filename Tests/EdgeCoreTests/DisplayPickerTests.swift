@@ -7,10 +7,21 @@ import Testing
     let edge = DisplayInfo(uuid: "E", name: "XENEON EDGE", pixelSize: CGSize(width: 2560, height: 720), isMain: false)
     let other = DisplayInfo(uuid: "O", name: "DELL", pixelSize: CGSize(width: 2560, height: 1440), isMain: false)
 
-    // Checks that the saved display wins, also when it is the main display.
+    // Checks that a saved display that is not the main display wins over the automatic rules.
     @Test func savedDisplayWins() {
         #expect(DisplayPicker.pick(from: [main, edge, other], savedUUID: "O") == other)
-        #expect(DisplayPicker.pick(from: [main, edge, other], savedUUID: "M") == main)
+    }
+
+    // Checks that a saved main display gives the automatic result.
+    @Test func savedMainDisplayFallsThrough() {
+        #expect(DisplayPicker.pick(from: [main, edge, other], savedUUID: "M") == edge)
+        #expect(DisplayPicker.pick(from: [main, other], savedUUID: "M") == nil)
+    }
+
+    // Checks that a saved display that is now the main display gives no target.
+    @Test func savedDisplayNowMainGivesNil() {
+        let edgeAsMain = DisplayInfo(uuid: "E", name: "XENEON EDGE", pixelSize: CGSize(width: 2560, height: 720), isMain: true)
+        #expect(DisplayPicker.pick(from: [edgeAsMain], savedUUID: "E") == nil)
     }
 
     // Checks that a name containing XENEON EDGE matches without regard to case.

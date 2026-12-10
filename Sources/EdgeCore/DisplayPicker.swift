@@ -16,13 +16,14 @@ public struct DisplayInfo: Sendable, Equatable {
 }
 
 public enum DisplayPicker {
-    /// The saved display wins even when it is the main display, because the user selected it.
-    /// The automatic rules never choose the main display.
+    /// Never returns the main display, also not a saved one. The panel sits above the menu bar,
+    /// so on the main display it covers the only way to move it. A saved display can become the
+    /// main display later, for example in clamshell mode.
     public static func pick(from displays: [DisplayInfo], savedUUID: String?) -> DisplayInfo? {
-        if let savedUUID, let saved = displays.first(where: { $0.uuid == savedUUID }) {
+        let candidates = displays.filter { !$0.isMain }
+        if let savedUUID, let saved = candidates.first(where: { $0.uuid == savedUUID }) {
             return saved
         }
-        let candidates = displays.filter { !$0.isMain }
         if let named = candidates.first(where: { $0.name.localizedCaseInsensitiveContains("XENEON EDGE") }) {
             return named
         }
