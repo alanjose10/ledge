@@ -36,7 +36,29 @@ To use a different identity, set `CODESIGN_IDENTITY`. See [Signature and Accessi
 
 The layout is in `~/Library/Application Support/EdgeDashboard/layout.json`.
 On the first start, the app makes the folder and writes a default layout.
+The app never replaces a `layout.json` that exists. To get the default layout again, delete the file and start the app.
 The app loads the file again each time you save it.
+
+The default layout has one page, `Main`, on a grid of 16 columns and 4 rows:
+
+```
+ 0         4               10                 15 16
++---------+---------------+------------------+--+
+|  clock  |               |   now playing    |b3|
+|         |  Claude Code  |                  |b4|
++----+----+  sessions     +------------------+--+
+| b1 | b2 |               |   text (note)       |
+|    |    |               |                     |
++----+----+---------------+---------------------+
+```
+
+- A clock, the [Claude Code sessions](#claude-code-sessions) and [Now playing](#now-playing).
+- Buttons that open apps of macOS: Safari (b1), Terminal (b2), Music (b3) and System Settings (b4).
+- A `core.text` tile on the topic `note`. Its placeholder is a command that sets the text:
+  `edgectl publish note '"Hello"'`.
+
+The default layout has no web widget and no `shell`, `keystroke` or `open-url` action.
+Thus a first start uses no network and runs no command.
 
 The grid has columns and rows. Each widget has a frame `[x, y, w, h]` in cells; the origin is the top left cell.
 Each widget type supports only some sizes:
