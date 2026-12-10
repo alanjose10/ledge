@@ -6,4 +6,5 @@
     registry.register(StatusListWidget.self)
     registry.register(ClaudeSessionsWidget.self)
     registry.register(WebWidget.self)
+    registry.register(NowPlayingWidget.self)
 }
