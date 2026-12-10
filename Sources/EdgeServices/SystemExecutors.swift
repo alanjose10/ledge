@@ -36,7 +36,3 @@ protocol FixedCauseError: Error {
 struct AppNotFound: FixedCauseError {
     var cause: String { "app not found" }
 }
-
-struct NotImplemented: FixedCauseError {
-    var cause: String { "not implemented" }
-}

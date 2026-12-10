@@ -127,7 +127,8 @@ struct RunFailure: Error {
         case let error as any FixedCauseError:
             self.init(error: .failed(error.cause), cause: error.cause)
         default:
-            self.init(error: .failed(String(describing: thrown)), cause: Self.cause(of: thrown))
+            // Fixed text: the description of the error can hold a path or a command, and it goes to the client.
+            self.init(error: .failed("failed"), cause: Self.cause(of: thrown))
         }
     }
 

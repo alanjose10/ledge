@@ -23,7 +23,7 @@ public struct KeyChord: Sendable, Hashable {
 
     public init(parsing text: String) throws {
         let parts = text.split(separator: "+", omittingEmptySubsequences: false)
-            .map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
         guard !parts.contains(where: \.isEmpty) else { throw KeyChordError.empty }
         var modifiers: Set<Modifier> = []
         for part in parts.dropLast() {

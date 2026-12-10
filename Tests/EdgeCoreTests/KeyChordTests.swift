@@ -35,5 +35,6 @@ private func error(_ text: String) -> KeyChordError? {
         #expect(error("hyper+a") == .unknownModifier("hyper"))
         #expect(error("cmd+ab") == .unknownKey("ab"))
         #expect(error("cmd+f21") == .unknownKey("f21"))
+        #expect(error("cmd+\n") == .empty)
     }
 }

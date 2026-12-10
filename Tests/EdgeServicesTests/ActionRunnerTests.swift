@@ -99,13 +99,14 @@ private let example = URL(string: "https://example.com")!
         #expect(RunFailure(thrown: AppNotFound()).cause == "app not found")
     }
 
-    // Checks that the log cause of an executor error never holds a field value.
+    // Checks that the log cause and the result of an executor error never hold a field value.
     @Test func logCauseHoldsNoFieldValue() {
         let path = "/Users/someone/Secret.app"
         let nsError = NSError(
             domain: NSCocoaErrorDomain, code: 4,
             userInfo: [NSFilePathErrorKey: path, NSLocalizedDescriptionKey: "Cannot open \(path)"])
         #expect(RunFailure(thrown: nsError).cause == "NSCocoaErrorDomain 4")
+        #expect(RunFailure(thrown: nsError).error == .failed("failed"))
         #expect(RunFailure(thrown: Boom()).cause == "Boom")
         #expect(RunFailure(thrown: ActionError.failed(path)).cause == "failed")
     }
@@ -178,11 +179,11 @@ private let example = URL(string: "https://example.com")!
         #expect(failure(result) == .failed("exit 3"))
     }
 
-    // Checks that an error thrown by an executor becomes a failed result.
+    // Checks that an error thrown by an executor becomes a failed result with fixed text.
     @Test func newExecutorErrorBecomesFailed() async throws {
         let keys = FakeKeys(error: FakeFailure())
         let result = await makeRunner(keys: keys).run(.keystroke(try KeyChord(parsing: "a")), origin: .layout)
-        #expect(failure(result) == .failed("FakeFailure()"))
+        #expect(failure(result) == .failed("failed"))
         let commands = FakeCommands(error: FakeFailure())
         #expect(isFailed(await makeRunner(commands: commands).run(.shortcut(name: "x"), origin: .layout)))
     }
