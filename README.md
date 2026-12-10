@@ -381,6 +381,11 @@ The script never renews the token. When the token is expired, the script does no
 
 Run it on a timer, for example each 5 minutes from a launchd agent, with `EDGECTL` set to the path of `edgectl`.
 
+The script also adds the window `Today`. It shows the use since midnight as a part of the share of this day.
+The share is what was left of the week at midnight, divided by the days to the weekly reset.
+At 100% you have used the share of the day. The script keeps the value from midnight in the topic `usage.claude-day`.
+On the first day, the value of the first run stands in for the value from midnight.
+
 ## System graph
 
 `core.system-graph` shows the CPU load and the memory in use of this Mac as two lines over the last minute.

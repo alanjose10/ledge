@@ -65,11 +65,39 @@ value=$(printf '%s' "$reply" | jq -c '
 ' 2>/dev/null)
 [ -n "$value" ] || exit 0
 
+# The window `Today` shows the use since midnight, as a part of the share of this day. The share is what
+# was left of the week at midnight, divided by the days to the reset. The value at midnight is kept in the
+# topic `usage.claude-day`. On the first day, the value of the first run stands in for it.
+day=$(date +%Y-%m-%d)
+midnight=$(date -v0H -v0M -v0S +%s)
+tomorrow=$(date -v+1d -v0H -v0M -v0S +%s)
+saved=$("$edgectl_cmd" state get usage.claude-day 2>/dev/null)
+result=$(printf '%s' "$value" | jq -c --arg day "$day" --argjson midnight "$midnight" \
+  --argjson tomorrow "$tomorrow" --argjson saved "${saved:-null}" '
+  (.windows[] | select(.label == "Weekly" and (.resetsAt | type) == "number")) as $week
+  | (if ($saved | type) == "object" and $saved.day == $day and (($saved.reset - $week.resetsAt) | fabs) < 3600
+       and ($saved.base | type) == "number" and $saved.base <= $week.used
+     then $saved.base
+     # A new week that started today has its start as the base.
+     elif ($saved | type) == "object" and $saved.day == $day then 0
+     else $week.used end) as $base
+  | ([($week.resetsAt - $midnight) / 86400, 1] | max) as $days
+  | ((100 - $base) / $days) as $share
+  | (if $share > 0 then ([($week.used - $base) / $share * 100, 100] | min) else 100 end) as $used
+  | {value: (.windows += [{label: "Today", used: $used, period: 86400, resetsAt: $tomorrow}]),
+     day: {day: $day, base: $base, reset: $week.resetsAt}}
+' 2>/dev/null)
+if [ -n "$result" ]; then
+  value=$(printf '%s' "$result" | jq -c .value)
+  day_value=$(printf '%s' "$result" | jq -c .day)
+fi
+
 if [ "${EDGE_DRY_RUN:-0}" = 1 ]; then
-  printf '%s\n' "$value"
+  printf '%s\n' "$value" "$day_value"
   exit 0
 fi
 
 # The value stays for 8 days. The widget shows the age of an old value.
 "$edgectl_cmd" publish usage.claude "$value" --ttl 691200 >/dev/null 2>&1
+[ -n "$day_value" ] && "$edgectl_cmd" publish usage.claude-day "$day_value" --ttl 691200 >/dev/null 2>&1
 exit 0
