@@ -592,8 +592,9 @@ In [private mode](#run-an-isolated-instance) (`EDGE_DASHBOARD_HOME`), the app ne
 ## Claude Code sessions
 
 The `claude.sessions` widget shows one row for each Claude Code session.
-A row shows the project (the last part of the session folder), the title of the session, the state,
-and the time since the state changed.
+A row shows the project, the title of the session, the state, and the time since the state changed.
+The project is the last part of the first session folder that the app sees. It does not change when the session
+moves to another folder. In tmux, the row starts with the tmux session name: `[work] project`.
 
 | State | Color | Meaning |
 |---|---|---|
@@ -661,6 +662,9 @@ the hook does nothing.
 `session_id`, `hook_event_name`, `cwd`, `tool_name`, `notification_type`, `message`, `session_title`
 and `source`. It cuts each field to a maximum length. An empty `session_id` or `hook_event_name` sends nothing.
 It also sends the time and the bundle identifier of the terminal app.
+In tmux (`TMUX` and `TMUX_PANE` are set), it also runs `tmux display-message -p -t "$TMUX_PANE" '#S'` and sends the
+session name, up to 64 characters. The call has a limit of 150 ms. If it fails or takes longer, the hook sends no name.
+If `tmux` is not on `PATH`, the hook looks in `/opt/homebrew/bin`, `/usr/local/bin` and `/usr/bin`.
 The prompt text, the tool input, the tool output and the transcript path do not leave `edgectl`.
 
 Each session has the topic `claude.session.<id>`. The `claude.` namespace is reserved.
@@ -756,7 +760,7 @@ The navigation limits:
 - The socket can run only the `page` and `media` actions. It refuses all other kinds, also `timer`, with the error `forbidden`.
 - `shell` and `keystroke` actions come only from `layout.json`. A process that can write `layout.json` can already run code as your user.
 - The `core.`, `claude.`, `weather.` and `timer.` prefixes are reserved for the app. The socket cannot publish to them or delete from them. Only the `claude-hook` operation writes a `claude.` topic. The one exception: the socket can delete a session row, `claude.session.<id>`.
-- The app never edits the Claude Code settings. Only eight fields of a hook payload go to the app.
+- The app never edits the Claude Code settings. Only eight fields of a hook payload, the terminal and the tmux session name go to the app.
   See [What leaves the hook](#what-leaves-the-hook).
 - The app runs one fixed AppleScript. It reads the tab URLs and titles of Google Chrome and changes nothing.
   No socket request, state value or web page can change the script or start an app.

@@ -27,6 +27,12 @@ public enum ClaudeSessionsWidget: BuiltInWidget {
         var message: String?
         /// Only a valid bundle identifier, else nil.
         var terminal: String?
+        /// Only a valid tmux session name, else nil.
+        var tmux: String?
+    }
+
+    static func rowName(_ row: Row) -> String {
+        ClaudeSession.displayName(project: row.project, tmux: row.tmux)
     }
 
     /// A value that does not decode to a `ClaudeSession` is skipped. Order: the state, then the most recent `since`,
@@ -37,7 +43,8 @@ public enum ClaudeSessionsWidget: BuiltInWidget {
             return Row(
                 id: entry.topic.name, project: session.project, title: session.title, state: session.state,
                 since: session.since, message: session.message,
-                terminal: session.terminal.flatMap { ClaudeSession.isValidTerminal($0) ? $0 : nil })
+                terminal: session.terminal.flatMap { ClaudeSession.isValidTerminal($0) ? $0 : nil },
+                tmux: session.tmux.flatMap { ClaudeSession.isValidTmuxName($0) ? $0 : nil })
         }
         .sorted { a, b in
             if a.state != b.state { return rank(a.state) < rank(b.state) }
@@ -242,7 +249,7 @@ private struct ClaudeSessionsTile: View {
                 Circle()
                     .fill(ClaudeSessionsWidget.color(row.state))
                     .frame(width: style.dotSize * unit, height: style.dotSize * unit)
-                Text(verbatim: row.project)
+                Text(verbatim: ClaudeSessionsWidget.rowName(row))
                     .fontWeight(emphasized ? .semibold : .medium)
                     .foregroundStyle(WidgetTheme.primary)
                 if let detail = ClaudeSessionsWidget.detailText(row) {

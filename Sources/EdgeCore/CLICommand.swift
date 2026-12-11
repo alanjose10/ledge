@@ -307,9 +307,33 @@ public enum ClaudeHookCLI {
 
     /// The request for one hook payload, or nil to send nothing.
     /// No `JSONValue` of the payload is made, so a large or deep `tool_input` never reaches a recursive decode.
-    public static func request(stdin: Data, now: Date, environment: [String: String]) -> Request? {
+    /// `tmuxLookup` gets a pane identifier and returns the raw output of tmux; it runs only inside tmux.
+    public static func request(
+        stdin: Data, now: Date, environment: [String: String], tmuxLookup: (String) -> String? = { _ in nil }
+    ) -> Request? {
         guard stdin.count <= maxStdinBytes, let event = ClaudeHookEvent.extract(from: stdin) else { return nil }
-        return .claudeHook(event: event, at: now, terminal: terminal(environment: environment))
+        let tmux = tmuxPane(environment: environment).flatMap(tmuxLookup).flatMap { ClaudeSession.tmuxName(fromOutput: $0) }
+        return .claudeHook(event: event, at: now, terminal: terminal(environment: environment), tmux: tmux)
+    }
+
+    /// The time that the tmux lookup may take. It is a part of `deadline`.
+    public static let tmuxTimeout: TimeInterval = 0.15
+
+    /// The pane identifier when the hook runs in tmux. Only `%` and digits pass, so the value cannot act as a flag.
+    public static func tmuxPane(environment: [String: String]) -> String? {
+        guard let socket = environment["TMUX"], !socket.isEmpty, let pane = environment["TMUX_PANE"],
+              pane.utf8.count >= 2, pane.utf8.count <= 20, pane.hasPrefix("%"),
+              pane.dropFirst().utf8.allSatisfy({ $0 >= 0x30 && $0 <= 0x39 }) else { return nil }
+        return pane
+    }
+
+    /// The `tmux` paths to try, in order: the absolute `PATH` folders, then the usual folders.
+    /// A hook under launchd or Claude Code can have a short `PATH` with no Homebrew folder.
+    public static func tmuxExecutableCandidates(path: String?) -> [String] {
+        let fixed = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"]
+        let fromPath = (path ?? "").split(separator: ":").map(String.init).filter { $0.hasPrefix("/") }
+        var seen = Set<String>()
+        return (fromPath + fixed).filter { seen.insert($0).inserted }.map { $0 + "/tmux" }
     }
 
     /// The bundle identifier of the terminal app when `ClaudeSession.isValidTerminal` accepts it.

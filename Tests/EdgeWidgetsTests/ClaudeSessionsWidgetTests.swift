@@ -318,3 +318,17 @@ private final class RecordingActions: ActionDispatching {
         if case .failure(let problem) = result { Issue.record("Unexpected problem: \(problem)") }
     }
 }
+
+// Checks that a row keeps a valid tmux name only and shows it in front of the project.
+@Test func rowNameShowsTmux() {
+    var value = ClaudeSession(sessionId: "a", project: "repo", state: .idle, since: base, at: base, tmux: "work")
+    func rows() -> [ClaudeSessionsWidget.Row] {
+        let data = try! EdgeJSON.encoder().encode(value)
+        return ClaudeSessionsWidget.rows(from: [entry("a", try! EdgeJSON.decoder().decode(JSONValue.self, from: data))])
+    }
+    #expect(rows().first?.tmux == "work")
+    #expect(rows().first.map(ClaudeSessionsWidget.rowName) == "[work] repo")
+    value.tmux = "bad\nname"
+    #expect(rows().first?.tmux == nil)
+    #expect(rows().first.map(ClaudeSessionsWidget.rowName) == "repo")
+}
