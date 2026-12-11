@@ -242,7 +242,9 @@ public enum WebWidget: BuiltInWidget {
     }
 
     @MainActor public static func body(config: Config, context: WidgetContext) -> some View {
-        WebTile(config: config, store: dataStore(config: config, widgetID: context.instanceID), unit: context.metrics.unit)
+        WebTile(
+            config: config, widgetID: context.instanceID,
+            store: dataStore(config: config, widgetID: context.instanceID), unit: context.metrics.unit)
     }
 
     static let offText = "Web pages are off in private mode."
@@ -267,6 +269,7 @@ private let layoutLog = Logger(subsystem: "io.github.alanjose10.EdgeDashboard", 
 
 private struct WebTile: View {
     let config: WebWidget.Config
+    let widgetID: String
     let store: WebWidget.DataStoreChoice
     let unit: CGFloat
 
@@ -283,6 +286,10 @@ private struct WebTile: View {
             }
             .clipShape(WidgetTheme.tileShape(unit: unit))
             .tileBackground(unit: unit)
+            // A load of the config URL, in the same web view, after a sign-in window for this tile closes.
+            .onReceive(NotificationCenter.default.publisher(for: WebSignIn.reloadNotification)) { note in
+                if WebSignIn.isReload(note, for: widgetID) { retryToken += 1 }
+            }
     }
 
     private var unavailable: some View {

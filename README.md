@@ -746,6 +746,7 @@ By default, a page plays no sound or video until a tap.
 Set `autoplay` to `true` to let the page start media itself.
 A music player needs this to go from an ad to the song, and from one song to the next.
 The widget gets taps, drags and scrolls, but no keyboard input. Thus you cannot type in the page or log in.
+To sign in to a tile with `keepData`, use **Sign in to Web Tile** in the menu bar item. See [Sign in to a web tile](#sign-in-to-a-web-tile).
 
 A web tile stays loaded when its page does not show.
 Its media continues, and its page does not load again when you come back.
@@ -771,6 +772,25 @@ The UUID comes from the tile `id`.
 The app does not remove a store when you remove its tile or change its `id`.
 To remove the site data of all tiles, stop the app, and then remove the `WebsiteDataStore` folder.
 - When the `url` page does not load, the tile shows "Page not available" and a **Retry** button.
+
+### Sign in to a web tile
+
+The panel never takes keyboard input, so you sign in to a page in a separate window.
+
+1. Set `keepData` to `true` on the tile.
+2. In the menu bar item, select **Sign in to Web Tile**, and then the tile.
+   Each entry shows `<page name> · <widget id> (<host of the url>)`.
+3. Sign in in the window that opens. The window shows the `url` of the tile.
+4. Close the window. The tile then loads `url` again, and it is signed in.
+
+- The window uses the store of the tile. The sign-in stays in that store only. No other tile and no Safari profile gets it.
+- The window identifies itself as Safari, as the tile does.
+- The sign-in stays after a restart, until the site ends it. A new tile `id` gets a new, empty store, so you sign in again.
+- The window is a normal window that can take typing. The app comes to the front while the window shows.
+  When the last sign-in window closes, the app that was in front before gets the focus again.
+- A page in the window can open a pop-up. The pop-up page loads in the same window. The window refuses downloads, file uploads, the camera and the microphone.
+- A second selection of the same tile brings its open window to the front.
+- Only the tile of the window loads its page again. The other tiles do not change.
 
 ## Security
 
@@ -861,6 +881,7 @@ The menu has these items:
 - **Open Layout File** opens `layout.json` in its default app.
 - **Reveal Config Folder** shows the file in the Finder.
 - **Page** selects the page.
+- **Sign in to Web Tile** opens a sign-in window for a `core.web` tile with `keepData`. It shows only when the layout has such a tile. See [Sign in to a web tile](#sign-in-to-a-web-tile).
 - **Display** selects the display for the panel. **Automatic** selects a display named `XENEON EDGE`, or else a 2560×720 display. The main display is not available.
 - **Unlock Edge** puts the panel on one Space of the Edge only. See [Unlock the Edge](#unlock-the-edge).
 - **Show Simulator** shows or hides the simulator window.
@@ -946,6 +967,12 @@ Touch checks, on the Edge, with the Input Monitoring permission:
 - [ ] A swipe that starts on a web widget changes the page.
 - [ ] A vertical drag scrolls the web widget. The 120 s return to `url` counts the touch as input.
 - [ ] A `core.web` tile with `keepData` on `https://music.youtube.com`: answer the consent page, restart the app. The consent page does not show again.
+- [ ] **Sign in to Web Tile** shows only when the layout has a `core.web` tile with `keepData`. It lists each such tile.
+- [ ] Sign in to Google in the sign-in window of a `https://music.youtube.com` tile. Write down the result: Google accepts the sign-in, or shows "This browser or app may not be secure".
+- [ ] After the sign-in window closes, the tile shows the page signed in. Only that tile loads again.
+- [ ] Restart the app. The tile is still signed in.
+- [ ] After the sign-in window closes, a `keystroke` button sends its keys to the app in front, not to the dashboard.
+- [ ] While the sign-in window shows, a tap on the panel does not make the panel the key window.
 - [ ] A `core.web` tile with `autoplay` plays music. Swipe to the next page: the music continues. Swipe back: the page shows as before, with no reload.
 - [ ] On the next page, a tap at the place of the hidden web tile operates the tile that shows, not the web page.
 - [ ] A touch at each of the four corners hits within a few points of the corner.

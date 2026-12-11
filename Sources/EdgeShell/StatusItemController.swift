@@ -15,6 +15,7 @@ import EdgeWidgets
     private let loginItem: any LoginItemControlling
     private let setSimulatorShown: @MainActor (Bool) -> Void
     private let isSimulatorShown: @MainActor () -> Bool
+    private let signInWindows = WebSignInWindows()
     /// Set when a register call threw. The item then stays unavailable until the next start.
     private var loginItemFailed = false
 
@@ -101,6 +102,14 @@ import EdgeWidgets
         pages.isEnabled = model.layout != nil
         menu.addItem(pages)
 
+        // Read each time the menu opens, so the list follows a reload of the layout.
+        let signInEntries = WebSignIn.entries(in: model.layout)
+        if !signInEntries.isEmpty {
+            let signIn = NSMenuItem(title: "Sign in to Web Tile", action: nil, keyEquivalent: "")
+            signIn.submenu = signInMenu(signInEntries)
+            menu.addItem(signIn)
+        }
+
         let displays = NSMenuItem(title: "Display", action: nil, keyEquivalent: "")
         displays.submenu = displayMenu()
         menu.addItem(displays)
@@ -141,6 +150,17 @@ import EdgeWidgets
             entry.tag = index
             entry.state = index == model.pageIndex ? .on : .off
             submenu.addItem(entry)
+        }
+        return submenu
+    }
+
+    private func signInMenu(_ entries: [WebSignInEntry]) -> NSMenu {
+        let submenu = NSMenu()
+        submenu.autoenablesItems = false
+        for entry in entries {
+            let item = item(entry.title, #selector(openSignIn(_:)))
+            item.representedObject = SignInBox(entry)
+            submenu.addItem(item)
         }
         return submenu
     }
@@ -218,6 +238,11 @@ import EdgeWidgets
         try? model.switchPage(.index(sender.tag))
     }
 
+    @objc private func openSignIn(_ sender: NSMenuItem) {
+        guard let box = sender.representedObject as? SignInBox else { return }
+        signInWindows.open(box.entry)
+    }
+
     @objc private func selectDisplay(_ sender: NSMenuItem) {
         displayManager.selectedUUID = sender.representedObject as? String
     }
@@ -236,4 +261,10 @@ import EdgeWidgets
         defaults.set(shown, forKey: Self.showSimulatorKey)
         setSimulatorShown(shown)
     }
+}
+
+/// `representedObject` needs an object, and the entry is a struct.
+private final class SignInBox: NSObject {
+    let entry: WebSignInEntry
+    init(_ entry: WebSignInEntry) { self.entry = entry }
 }
