@@ -734,11 +734,23 @@ The app saves the setting. It is off by default.
 
 1. Make sure that **System Settings > Desktop & Dock > Displays have separate Spaces** is on. This is the default.
    Without it, a Space switch changes all displays.
+   Unlock needs at least two desktops on the Edge. To add one, quit the dashboard or unlock it.
+   Then move the pointer to the Edge, open Mission Control, and click **+**.
 2. Select **Unlock Edge** in the menu bar item. The panel stays on the Space that the Edge shows now.
 3. Move the pointer to the Edge, and press Ctrl-→ or swipe on the trackpad. The Edge shows a normal desktop.
 4. Open the app on that desktop.
 5. To go back, move the pointer to the Edge, and press Ctrl-←.
 6. To put the panel on all Spaces again, select **Unlock Edge** again.
+
+While unlocked, Mission Control works on the Edge. It shows the desktops of the Edge and their windows.
+Drag a window to a different desktop or display there. While locked, the panel covers Mission Control on the Edge.
+
+Locking covers every app on the Edge. To get to an app again, do one of these:
+
+- Switch the Edge to the desktop that you use for the panel, not the desktop of the app.
+  The panel covers both, so use Ctrl-← or Ctrl-→ with the pointer on the Edge.
+  Then select **Unlock Edge**, and switch to the desktop of the app.
+- Select **Unlock Edge**, open Mission Control, and move the window of the app.
 
 On a Space without the panel, a touch on the Edge does nothing. The app still holds the touch device,
 so a touch does not move the cursor. The dashboard never takes the focus, also when it is unlocked.
@@ -798,7 +810,13 @@ Unlock checks, on the Edge, with **Displays have separate Spaces** on and two Sp
 - [ ] On that desktop, a touch on the Edge does nothing. The log shows `drop`.
 - [ ] Ctrl-← shows the dashboard again, and a tap on a button works.
 - [ ] A keystroke button still sends its keys to the frontmost app.
-- [ ] The panel does not show in Mission Control, with **Unlock Edge** on or off.
+- [ ] With **Unlock Edge** on and the pointer on the Edge, Mission Control shows the desktops of the Edge and their windows.
+  The panel does not cover it. Drag an app window to a different desktop.
+- [ ] With **Unlock Edge** off, the panel does not show as a window in Mission Control.
+- [ ] With one desktop on the Edge, unlock, open Mission Control on the Edge, and click **+**. A second desktop shows.
+- [ ] Put an app on the second desktop, and turn **Unlock Edge** off. The panel covers the app.
+  Then switch the Edge to the other desktop, unlock, and switch to the desktop of the app. The app shows.
+- [ ] Repeat the step above, but unlock and move the app window in Mission Control instead.
 - [ ] Turn **Unlock Edge** off while the Edge shows the normal desktop. The panel shows at once.
 - [ ] Start the app with **Unlock Edge** on. The panel shows on the current Space of the Edge.
 - [ ] While unlocked, on the normal desktop, sleep and wake, then unplug and plug in the Edge. The Edge does not jump to the panel Space.

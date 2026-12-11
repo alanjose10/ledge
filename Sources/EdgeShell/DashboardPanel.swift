@@ -6,7 +6,9 @@ final class DashboardPanel: NSPanel {
     /// Locked: the panel is on each Space of the Edge.
     static let allSpaces: NSWindow.CollectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
     /// Unlocked ("Unlock Edge"): the panel is on one Space of the Edge only.
-    static let oneSpace: NSWindow.CollectionBehavior = [.stationary, .ignoresCycle, .fullScreenAuxiliary]
+    /// No `.stationary`: a stationary window stays above the Mission Control view and covers it on the Edge.
+    /// `.transient` (the default above the normal level) hides the panel in Mission Control.
+    static let oneSpace: NSWindow.CollectionBehavior = [.transient, .ignoresCycle, .fullScreenAuxiliary]
 
     init(content: some View) {
         super.init(
