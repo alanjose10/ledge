@@ -14,6 +14,7 @@ import EdgeWidgets
     private let defaults: UserDefaults
     private let loginItem: any LoginItemControlling
     private let setSimulatorShown: @MainActor (Bool) -> Void
+    private let isSimulatorShown: @MainActor () -> Bool
     /// Set when a register call threw. The item then stays unavailable until the next start.
     private var loginItemFailed = false
 
@@ -29,13 +30,15 @@ import EdgeWidgets
     init(
         model: DashboardModel, displayManager: DisplayManager, defaults: UserDefaults = .standard,
         loginItem: any LoginItemControlling = SystemLoginItem(),
-        setSimulatorShown: @escaping @MainActor (Bool) -> Void
+        setSimulatorShown: @escaping @MainActor (Bool) -> Void,
+        isSimulatorShown: @escaping @MainActor () -> Bool
     ) {
         self.model = model
         self.displayManager = displayManager
         self.defaults = defaults
         self.loginItem = loginItem
         self.setSimulatorShown = setSimulatorShown
+        self.isSimulatorShown = isSimulatorShown
         super.init()
         menu.autoenablesItems = false
         menu.delegate = self
@@ -95,7 +98,7 @@ import EdgeWidgets
         menu.addItem(displays)
 
         let simulator = item("Show Simulator", #selector(toggleSimulator))
-        simulator.state = defaults.bool(forKey: Self.showSimulatorKey) ? .on : .off
+        simulator.state = isSimulatorShown() ? .on : .off
         menu.addItem(simulator)
 
         // Read each time the menu opens, so an approval in System Settings shows at once.
@@ -198,7 +201,7 @@ import EdgeWidgets
     }
 
     @objc private func toggleSimulator() {
-        let shown = !defaults.bool(forKey: Self.showSimulatorKey)
+        let shown = !isSimulatorShown()
         defaults.set(shown, forKey: Self.showSimulatorKey)
         setSimulatorShown(shown)
     }

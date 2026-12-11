@@ -264,3 +264,13 @@ private func path(_ url: URL) -> String {
         #expect(line.count < EdgeProtocol.maxLineBytes)
     }
 }
+
+@Suite struct SimulatorStartRuleTests {
+    // Checks that the simulator opens at start only with the setting on and no panel target.
+    @Test func opensOnlyWithSettingOnAndNoTarget() {
+        #expect(LaunchMode.showsSimulatorAtStart(savedSetting: true, hasPanelTarget: false))
+        #expect(!LaunchMode.showsSimulatorAtStart(savedSetting: true, hasPanelTarget: true))
+        #expect(!LaunchMode.showsSimulatorAtStart(savedSetting: false, hasPanelTarget: false))
+        #expect(!LaunchMode.showsSimulatorAtStart(savedSetting: false, hasPanelTarget: true))
+    }
+}

@@ -39,6 +39,11 @@ public struct LaunchMode: Sendable, Equatable {
     /// A private home that is a file, a symlink or not usable stops the app. The normal mode runs on with no socket.
     public var quitsWhenHomeUnusable: Bool { isPrivate }
 
+    /// With the Edge connected, an open simulator at start is noise, so the saved setting only counts with no target.
+    public static func showsSimulatorAtStart(savedSetting: Bool, hasPanelTarget: Bool) -> Bool {
+        savedSetting && !hasPanelTarget
+    }
+
     public init(home: URL, isPrivate: Bool, simulator: SimulatorStart) {
         self.home = home
         self.isPrivate = isPrivate

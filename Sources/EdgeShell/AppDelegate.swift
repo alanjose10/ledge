@@ -168,9 +168,9 @@ private final class LayoutProblemBox: Sendable {
             let panel = DashboardPanel(content: panelGrid)
             let displayManager = DisplayManager(panel: panel, defaults: defaults)
             if mode.makesStatusItem {
-                let statusItem = StatusItemController(model: model, displayManager: displayManager, defaults: defaults) {
-                    [weak self] shown in self?.setSimulatorShown(shown)
-                }
+                let statusItem = StatusItemController(model: model, displayManager: displayManager, defaults: defaults,
+                    setSimulatorShown: { [weak self] shown in self?.setSimulatorShown(shown) },
+                    isSimulatorShown: { [weak self] in self?.simulator?.isVisible ?? false })
                 statusItem.layoutStore = layoutStore
                 statusItem.canReload = layoutStarted
                 statusItem.socketAvailable = socketAvailable
@@ -202,7 +202,9 @@ private final class LayoutProblemBox: Sendable {
         case .savedSetting:
             guard let defaults else { return }
             defaults.register(defaults: [StatusItemController.showSimulatorKey: true])
-            showSimulator = defaults.bool(forKey: StatusItemController.showSimulatorKey)
+            showSimulator = LaunchMode.showsSimulatorAtStart(
+                savedSetting: defaults.bool(forKey: StatusItemController.showSimulatorKey),
+                hasPanelTarget: displayManager?.target != nil)
         }
         // The normal mode makes the window also when it is hidden: the menu bar item can show it later.
         guard showSimulator || mode.makesStatusItem else { return }
