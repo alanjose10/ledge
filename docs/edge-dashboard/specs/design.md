@@ -47,6 +47,7 @@ window or on any second display.
 ### Anti-goals
 
 - The dashboard takes focus. A "send ⌘B" button then sends the keys to the dashboard.
+  One exception exists: typing mode in a `core.web` tile with `keyboard: true`. It ends with the keyboard back at the app in front, and a `keystroke` button never sends keys to the dashboard (`web-tile-media.md`).
 - A local process can use the permissions of the app (see §9.3).
 - A bad layout file, a bad state value or a broken web page stops the app.
 - A Claude Code hook becomes slow or fails because the app does not run.
@@ -155,7 +156,7 @@ The dashboard is one borderless `NSPanel` that covers the full `frame` of the ta
 | Same on all Spaces (locked, the default) | `collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]` |
 | One Space of the Edge (unlocked, `edge-unlock.md`) | The menu item **Unlock Edge** removes `.canJoinAllSpaces`. The other Spaces of the Edge are then normal desktops **[verify]**. |
 | Not in Mission Control | `.stationary`, and the window is a panel. |
-| Never takes focus | `.nonactivatingPanel` style mask, and `canBecomeKey` always returns `false` **[call]**. Version 1 thus has no text input on the dashboard, also not in a web widget. A panel that can become key needs a rule for when it gives the key status back; that rule arrives with the feature that needs text input. |
+| Never takes focus | `.nonactivatingPanel` style mask, and `canBecomeKey` returns `false`, except in typing mode of a `core.web` tile with `keyboard: true`. Typing mode has fixed start and end rules and gives the key status back at the end (`web-tile-media.md`, §6). |
 | First click works | The hosting view returns `true` from `acceptsFirstMouse(for:)`. Without it, a click on a window that is not key is lost. |
 | Owns the full screen | Window level `.mainMenu + 1`. With "Displays have separate Spaces" on, macOS draws a menu bar on each display. A lower level lets it cover the top of the dashboard. |
 | Stays after unplug, replug, sleep | `DisplayManager` observes `NSApplication.didChangeScreenParametersNotification`, finds the target again and attaches the panel again. |
@@ -657,9 +658,8 @@ Claude Code settings **[call]**.
 
 Sizes: at least 2×1. Config: `url` (necessary; `https://`, `http://` or `file://`),
 `refreshSeconds` (5 to 86400), `zoom` (0.25 to 4). It shows the page in a `WKWebView` with
-a data store that is not persistent. The page gets clicks and scroll but no keyboard input
-(§6.1), so a page that needs a login in the widget does not work in version 1. No bridge
-to the host exists in version 1. A page that fails shows an error tile with a retry control.
+a data store that is not persistent by default. The page gets clicks and scroll. It gets keyboard input only in typing mode, on a tile with `keyboard: true`. The options `autoplay`, `keepData` and `keyboard`, the Open Web Tile window and the typing mode are in `web-tile-media.md`. A web tile stays loaded when its page does not show, so its media continues. No bridge
+to the host exists in version 1, except the two typing messages. A page that fails shows an error tile with a retry control.
 
 Page content is untrusted. The main frame can go only to `https` and `http`, and to `file`
 inside the folder of a `file` config. New windows, downloads, JavaScript dialogs, upload
@@ -847,6 +847,8 @@ A handoff document for each milestone goes in `../plans/handoff-m<N>.md`.
 - The product name. "EdgeDashboard" is a placeholder in paths and in the bundle identifier.
 
 ## 17. Decision log
+
+- 2026-12-11: The web tile can play music (`web-tile-media.md`). It has the options `autoplay`, `keepData` and `keyboard`, and it stays loaded across page changes (§10.6). The keyboard-focus anti-goal (§2, §6.1) has one exception: typing mode in a `keyboard: true` web tile. The deviations are in `plans/web-tile-media-deviations.md`.
 
 - 2026-12-11: Milestone 5 is built. §2, §5, §5.1, §5.2, §6.5, §9.1 to §9.3, §10.10, §12, §13 and §14 now show the weather, calendar and timer tiles. The weather and timer items leave §14.1. The deviations are in `../plans/m5-deviations.md`.
 - 2026-12-11: Milestone 5 is "Day at a glance": built-in weather, calendar and timer tiles (`m5-day-at-a-glance.md`). Shortcuts leaves §14.1, because the `shortcut` action exists already (§9.2).
