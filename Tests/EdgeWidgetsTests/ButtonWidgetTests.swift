@@ -257,19 +257,17 @@ private func config(_ json: String) throws -> ButtonWidget.Config {
         }
     }
 
-    // The release gives a tap for a short press, and nothing after a hold or outside the tile.
+    // The release gives a tap before the hold time, and nothing after it or outside the tile.
     @Test func outcomeRules() {
-        #expect(ButtonWidget.outcome(holdFired: false, endedInside: true) == .tap)
-        #expect(ButtonWidget.outcome(holdFired: true, endedInside: true) == .none)
-        #expect(ButtonWidget.outcome(holdFired: false, endedInside: false) == .none)
+        #expect(ButtonWidget.outcome(heldPastHoldTime: false, endedInside: true) == .tap)
+        #expect(ButtonWidget.outcome(heldPastHoldTime: true, endedInside: true) == .none)
+        #expect(ButtonWidget.outcome(heldPastHoldTime: false, endedInside: false) == .none)
     }
 
-    // The hold is due at the hold time, and never for a button with no holdAction.
-    @Test func holdIsDueAtHoldTime() {
-        #expect(!ButtonWidget.holdIsDue(pressSeconds: 0.49, hasHoldAction: true))
-        #expect(ButtonWidget.holdIsDue(pressSeconds: 0.5, hasHoldAction: true))
-        #expect(!ButtonWidget.holdIsDue(pressSeconds: 0.49, hasHoldAction: false))
-        #expect(!ButtonWidget.holdIsDue(pressSeconds: 5, hasHoldAction: false))
+    // The hold time is reached at 0.5 s and not before.
+    @Test func holdReachedAtHoldTime() {
+        #expect(!ButtonWidget.holdReached(pressSeconds: 0.49))
+        #expect(ButtonWidget.holdReached(pressSeconds: 0.5))
     }
 
     // A keystroke that only a holdAction holds makes the layout need the Accessibility permission.
