@@ -78,11 +78,12 @@ func runClaudeHook() -> Never {
     guard arguments == ["claude-hook"], let payload = readStdin(limit: ClaudeHookCLI.maxStdinBytes) else { _exit(0) }
     let environment = ProcessInfo.processInfo.environment
     // A home that is not usable sends nothing: the hook must not reach the default folder by mistake.
-    if let request = ClaudeHookCLI.request(
-        stdin: payload, now: Date(), environment: environment,
-        tmuxLookup: { tmuxSessionOutput(pane: $0, path: environment["PATH"]) }),
-       case .success(let path) = EdgePaths.clientSocketPath(environment: environment),
-       let client = try? SocketClient(path: path, timeout: ClaudeHookCLI.timeout) {
+    // The connect comes first, so with no app the hook never spawns tmux.
+    if case .success(let path) = EdgePaths.clientSocketPath(environment: environment),
+       let client = try? SocketClient(path: path, timeout: ClaudeHookCLI.timeout),
+       let request = ClaudeHookCLI.request(
+           stdin: payload, now: Date(), environment: environment,
+           tmuxLookup: { tmuxSessionOutput(pane: $0, path: environment["PATH"]) }) {
         _ = try? client.request(request)
     }
     _exit(0)

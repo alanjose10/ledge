@@ -292,10 +292,12 @@ private func entry(_ name: String, _ value: JSONValue) -> StateEntry {
             #expect(!called, "\(environment)")
             #expect(result == .claudeHook(event: event, at: now, terminal: nil, tmux: nil))
         }
-        for output in [nil, "", "\n", "a\nb", String(repeating: "x", count: 65)] {
+        for output in [nil, "", "\n", "a\nb"] {
             let result = ClaudeHookCLI.request(stdin: payload, now: now, environment: inTmux) { _ in output }
             #expect(result == .claudeHook(event: event, at: now, terminal: nil, tmux: nil), "\(String(describing: output))")
         }
+        let cut = ClaudeHookCLI.request(stdin: payload, now: now, environment: inTmux) { _ in String(repeating: "x", count: 65) + "\n" }
+        #expect(cut == .claudeHook(event: event, at: now, terminal: nil, tmux: String(repeating: "x", count: 64)))
         var untouched = false
         _ = ClaudeHookCLI.request(stdin: Data("nope".utf8), now: now, environment: inTmux) { _ in untouched = true; return "w" }
         #expect(!untouched)

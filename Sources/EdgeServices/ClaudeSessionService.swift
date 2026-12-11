@@ -38,7 +38,7 @@ public actor ClaudeSessionService {
     var tombstoneCount: Int { tombstones.table.withLock { $0.count } }
 
     /// Applies one event. Errors are logged and never reach the caller: a hook has no use for an error.
-    public func handle(_ event: ClaudeHookEvent, at: Date, terminal: String?, tmux: String? = nil) async {
+    public func handle(_ event: ClaudeHookEvent, at: Date, terminal: String?, tmux: String?) async {
         guard let topic = ClaudeSessionMapper.topic(forSessionID: event.sessionID) else { return }
         let current = now()
         let at = min(at, current.addingTimeInterval(Self.maxFutureSkew))
@@ -59,7 +59,7 @@ public actor ClaudeSessionService {
 
     /// The decision for one event. `at` is already clamped. Runs inside the store with the tombstone lock held.
     static func decide(
-        _ event: ClaudeHookEvent, topic: Topic, at: Date, terminal: String?, tmux: String? = nil, now: Date, entry: StateEntry?,
+        _ event: ClaudeHookEvent, topic: Topic, at: Date, terminal: String?, tmux: String?, now: Date, entry: StateEntry?,
         tombstones: inout [Topic: Tombstone]
     ) -> StateUpdate {
         let oldest = now.addingTimeInterval(-tombstoneLifetime)

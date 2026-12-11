@@ -122,9 +122,10 @@ public struct ClaudeSession: Sendable, Equatable, Codable {
         }
     }
 
-    /// The name in the output of `tmux display-message -p`: one line, with the final newline removed.
+    /// The name in the output of `tmux display-message -p`: one line, with the final newline removed and a long name cut to 64 characters.
     public static func tmuxName(fromOutput output: String) -> String? {
-        let name = output.hasSuffix("\n") ? String(output.dropLast()) : output
+        let line = output.hasSuffix("\n") ? String(output.dropLast()) : output
+        let name = BoundedText.cut(line, max: 64)
         return isValidTmuxName(name) ? name : nil
     }
 

@@ -469,7 +469,7 @@ private func keys(of event: ClaudeHookEvent) throws -> Set<String> {
         #expect(ClaudeSession.tmuxName(fromOutput: "a\nb\n") == nil)
         #expect(ClaudeSession.tmuxName(fromOutput: "\n") == nil)
         #expect(ClaudeSession.tmuxName(fromOutput: "") == nil)
-        #expect(ClaudeSession.tmuxName(fromOutput: String(repeating: "x", count: 65) + "\n") == nil)
+        #expect(ClaudeSession.tmuxName(fromOutput: String(repeating: "x", count: 65) + "\n") == String(repeating: "x", count: 64))
     }
 
     // Checks the row text: the tmux name goes first in square brackets.
