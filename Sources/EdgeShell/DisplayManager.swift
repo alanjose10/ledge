@@ -73,6 +73,7 @@ import EdgeServices
             EdgeLog.display.info(
                 "display name=\(display.name, privacy: .public) uuid=\(display.uuid, privacy: .public)")
         }
+        let oldUUID = target?.uuid
         target = DisplayPicker.pick(from: present, savedUUID: selectedUUID)
         if let target, let screen = screens.first(where: { Self.info(for: $0)?.uuid == target.uuid }) {
             EdgeLog.display.info("target name=\(target.name, privacy: .public)")
@@ -80,6 +81,11 @@ import EdgeServices
             // Before the panel moves, so that the injector ends a gesture with the old frame. `postEvent` is
             // asynchronous, so the events it queues can still arrive after the move.
             touchInjector?.screenChanged(screen)
+            if unlocked, oldUUID != target.uuid {
+                // Unlocked, the attach keeps a shown panel on its Space, which is on the old display. Ordered out,
+                // the panel orders in on the current Space of the new display.
+                panel.detach()
+            }
             panel.attach(to: screen)
         } else {
             target = nil

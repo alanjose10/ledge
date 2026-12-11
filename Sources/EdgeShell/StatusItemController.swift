@@ -97,6 +97,7 @@ import EdgeWidgets
         displays.submenu = displayMenu()
         menu.addItem(displays)
 
+        // Off and on again is the recovery from a wrong Space: `setJoinsAllSpaces` orders the panel out and in.
         let unlock = item("Unlock Edge", #selector(toggleUnlocked))
         unlock.state = displayManager.unlocked ? .on : .off
         menu.addItem(unlock)

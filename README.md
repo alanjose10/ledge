@@ -2,7 +2,7 @@
 
 Edge Dashboard is a macOS app for the Corsair Xeneon Edge, a 2560×720 touch strip.
 It shows a grid of widgets and shortcut buttons in a panel that covers the full display.
-The panel stays on all Spaces and never takes the focus from the active app.
+The panel stays on all Spaces, unless **Unlock Edge** is on. It never takes the focus from the active app.
 To lend the Edge to another app for a short time, see [Unlock the Edge](#unlock-the-edge).
 
 ![The dashboard with the system graph, the session pet, the Claude Code sessions, the usage tile, the music tile, app buttons, the clock and the weather](assets/dashboard.png)
@@ -743,8 +743,8 @@ The app saves the setting. It is off by default.
 On a Space without the panel, a touch on the Edge does nothing. The app still holds the touch device,
 so a touch does not move the cursor. The dashboard never takes the focus, also when it is unlocked.
 
-If the panel is on a wrong Space after a display change, select **Unlock Edge** two times.
-The panel then goes on the Space that the Edge shows now.
+If the panel is on a wrong Space after a display change, switch the Edge to the Space that you want for the panel.
+Then select **Unlock Edge** two times. The panel goes on the Space that the Edge shows now.
 
 ## Start at login
 
@@ -802,3 +802,6 @@ Unlock checks, on the Edge, with **Displays have separate Spaces** on and two Sp
 - [ ] Turn **Unlock Edge** off while the Edge shows the normal desktop. The panel shows at once.
 - [ ] Start the app with **Unlock Edge** on. The panel shows on the current Space of the Edge.
 - [ ] While unlocked, on the normal desktop, sleep and wake, then unplug and plug in the Edge. The Edge does not jump to the panel Space.
+- [ ] While unlocked, after an unplug and replug, or a wake that disconnects the Edge, note if the panel goes on the Space of the app.
+  It can: the panel orders in on the Space that the Edge shows at that time. Then use the recovery above.
+- [ ] While unlocked, select a different display in the **Display** menu. The panel shows on the current Space of that display.
