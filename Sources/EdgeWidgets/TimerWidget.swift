@@ -42,6 +42,11 @@ public enum TimerWidget: BuiltInWidget {
         }
     }
 
+    /// A start for 1 s ticks that puts a tick on each whole second before `endsAt`, so the text changes on time.
+    static func tickStart(duration: TimeInterval, endsAt: Date) -> Date {
+        endsAt.addingTimeInterval(-duration)
+    }
+
     private static func progress(duration: TimeInterval, left: TimeInterval) -> Double {
         guard duration > 0 else { return 0 }
         return min(max((duration - left) / duration, 0), 1)
@@ -105,8 +110,8 @@ private struct TimerTile: View {
         let state = timerState
         PressTracker(onTap: { run(.toggle) }, onHold: hold, onCancel: { pulsing = false }) { isPressed in
             Group {
-                if case .running = state {
-                    TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                if case .running(let duration, let endsAt) = state {
+                    TimelineView(.periodic(from: TimerWidget.tickStart(duration: duration, endsAt: endsAt), by: 1)) { timeline in
                         face(TimerWidget.display(state: state, minutes: config.minutes, now: timeline.date))
                     }
                 } else {
@@ -139,7 +144,9 @@ private struct TimerTile: View {
         if TimerWidget.showsDetail(size) {
             VStack(alignment: .leading, spacing: 8 * unit) {
                 HStack(spacing: 8 * unit) {
-                    TileCaption(text: config.label, unit: unit)
+                    TileCaption(
+                        text: config.label, unit: unit,
+                        color: display.phase == .finished ? WidgetTheme.primary : WidgetTheme.secondary)
                     Spacer(minLength: 0)
                     if let status = status(display.phase) {
                         Text(verbatim: status)

@@ -62,3 +62,15 @@ import EdgeCore
         #expect(registry.problem(for: placed("focus")) == nil)
     }
 }
+
+@Suite("TimerWidget ticks")
+struct TimerWidgetTickTests {
+    // Checks that the tick start lies a whole number of seconds before endsAt.
+    @Test func tickStartAlignsToEnd() {
+        let end = Date(timeIntervalSinceReferenceDate: 1000.4)
+        let start = TimerWidget.tickStart(duration: 1500, endsAt: end)
+        #expect(end.timeIntervalSince(start) == 1500)
+        let fractional = TimerWidget.tickStart(duration: 12.5, endsAt: end)
+        #expect(end.timeIntervalSince(fractional) == 12.5)
+    }
+}
