@@ -104,4 +104,40 @@ private func json(_ text: String) -> JSONValue {
         for text in bad { #expect(TimerState(value: json(text)) == nil, "\(text)") }
         #expect(TimerState(value: .object(["state": .string("running"), "duration": .number(1500), "endsAt": .number(.nan)])) == nil)
     }
+
+    // Checks that a pause after a backward clock step stays loadable.
+    @Test func pauseAfterClockStepBack() {
+        let running = TimerState.running(duration: 1500, endsAt: t.addingTimeInterval(1500))
+        let paused = running.toggled(now: t.addingTimeInterval(-3600), duration: 1500)
+        #expect(paused == .paused(duration: 1500, left: 1500))
+        #expect(paused.value.flatMap { TimerState(value: $0) } == paused)
+    }
+
+    // Checks that a toggle at the exact end time clears the timer.
+    @Test func toggleAtEndTime() {
+        #expect(TimerState.running(duration: 60, endsAt: t).toggled(now: t, duration: 60) == .idle)
+    }
+
+    // Checks the late limit: a notification fires before the end time and up to the limit after it.
+    @Test func notifiesBeforeEnd() {
+        #expect(TimerState.notifies(endedAt: t.addingTimeInterval(5), now: t))
+        #expect(TimerState.notifies(endedAt: t, now: t.addingTimeInterval(10)))
+        #expect(!TimerState.notifies(endedAt: t, now: t.addingTimeInterval(11)))
+    }
+
+    // Checks that a huge minutes value does not trap and resets a timer.
+    @Test func hugeMinutesDoNotTrap() {
+        let running = TimerState.running(duration: 1500, endsAt: t)
+        #expect(running.adjusted(toMinutes: Int.max) == .idle)
+        #expect(running.adjusted(toMinutes: Int.min) == .idle)
+    }
+
+    // Checks that a start with an invalid duration changes nothing.
+    @Test func invalidDurationStartsNothing() {
+        for d in [TimeInterval.nan, .infinity, 59, 86_401, -5] {
+            #expect(TimerState.idle.toggled(now: t, duration: d) == .idle)
+        }
+        #expect(TimerState.idle.toggled(now: t, duration: 60) != .idle)
+        #expect(TimerState.idle.toggled(now: t, duration: 86_400) != .idle)
+    }
 }

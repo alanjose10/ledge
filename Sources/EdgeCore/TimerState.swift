@@ -52,8 +52,11 @@ public enum TimerState: Sendable, Equatable {
 
     public func toggled(now: Date, duration: TimeInterval) -> TimerState {
         switch advanced(now: now) {
-        case .idle: .running(duration: duration, endsAt: now.addingTimeInterval(duration))
-        case .running(let own, let endsAt): .paused(duration: own, left: endsAt.timeIntervalSince(now))
+        case .idle:
+            Self.durationRange.contains(duration) ? .running(duration: duration, endsAt: now.addingTimeInterval(duration)) : .idle
+        case .running(let own, let endsAt):
+            // A wall clock that stepped back makes endsAt - now exceed the duration; the parser rejects that.
+            .paused(duration: own, left: min(endsAt.timeIntervalSince(now), own))
         case .paused(let own, let left): .running(duration: own, endsAt: now.addingTimeInterval(left))
         case .finished: .idle
         }
@@ -67,7 +70,8 @@ public enum TimerState: Sendable, Equatable {
         switch self {
         case .idle: return .idle
         case .running(let duration, _), .paused(let duration, _), .finished(let duration, _):
-            return duration == TimeInterval(minutes * 60) ? self : .idle
+            let (seconds, overflow) = minutes.multipliedReportingOverflow(by: 60)
+            return !overflow && duration == TimeInterval(seconds) ? self : .idle
         }
     }
 
