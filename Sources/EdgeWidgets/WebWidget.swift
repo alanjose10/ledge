@@ -49,6 +49,27 @@ public enum WebWidget: BuiltInWidget {
         }
     }
 
+    static let fallbackSafariVersion = "18.0"
+    /// The WebKit build number that Safari sends in its user agent; it stays fixed for each macOS release line.
+    static let safariWebKitBuild = "605.1.15"
+
+    /// The part that WebKit adds to the user agent. Sites such as YouTube Music look for `Version/x Safari/y`.
+    /// The version comes from a file on disk, so only digits and dots pass; a bad value gives the fallback.
+    static func applicationName(safariVersion: String?) -> String {
+        let valid =
+            safariVersion.map { text in
+                text.utf8.count <= 16 && text.utf8.contains { (0x30...0x39).contains($0) }
+                    && text.utf8.allSatisfy { (0x30...0x39).contains($0) || $0 == 0x2E }
+            } ?? false
+        return "Version/\(valid ? safariVersion! : fallbackSafariVersion) Safari/\(safariWebKitBuild)"
+    }
+
+    /// Read once for the process, not for each tile.
+    static let userAgentApplicationName: String = {
+        let info = Bundle(path: "/Applications/Safari.app")?.infoDictionary
+        return applicationName(safariVersion: info?["CFBundleShortVersionString"] as? String)
+    }()
+
     enum NavigationKind {
         case mainFrame, subframe, newWindow
     }
@@ -264,6 +285,7 @@ private struct WebPageView: NSViewRepresentable {
         configuration.websiteDataStore = .nonPersistent()
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         configuration.mediaTypesRequiringUserActionForPlayback = .all
+        configuration.applicationNameForUserAgent = WebWidget.userAgentApplicationName
         let view = WidgetWebView(frame: .zero, configuration: configuration)
         view.navigationDelegate = context.coordinator
         view.uiDelegate = context.coordinator

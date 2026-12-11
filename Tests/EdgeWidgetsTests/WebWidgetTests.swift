@@ -19,6 +19,25 @@ private func tick(_ watch: inout WebWidget.HomeWatch, at now: TimeInterval, _ cu
 }
 
 @MainActor @Suite struct WebWidgetTests {
+    // A valid Safari version gives the Safari part of the user agent.
+    @Test func applicationNameUsesSafariVersion() {
+        #expect(WebWidget.applicationName(safariVersion: "27.0.1") == "Version/27.0.1 Safari/605.1.15")
+    }
+
+    // No version gives the fixed fallback version.
+    @Test func applicationNameFallsBackWithoutVersion() {
+        #expect(WebWidget.applicationName(safariVersion: nil) == "Version/18.0 Safari/605.1.15")
+    }
+
+    // A value with a space, a slash, a letter, no digit or more than 16 characters gives the fallback.
+    @Test func applicationNameRejectsBadVersions() {
+        let fallback = WebWidget.applicationName(safariVersion: nil)
+        for bad in ["27 0", "27/0", "27.0b1", "", "...", "1.2.3.4.5.6.7.8.9", "27.0\nX-Evil: 1", "٢٧.٠"] {
+            #expect(WebWidget.applicationName(safariVersion: bad) == fallback, "\(bad.debugDescription)")
+        }
+        #expect(WebWidget.applicationName(safariVersion: "1234567890123456") != fallback)
+    }
+
     // A web or file URL decodes, with zoom 1 and no refresh as the defaults.
     @Test func configDecodes() throws {
         let plain = try config(#"{"url":"https://example.com/x"}"#)

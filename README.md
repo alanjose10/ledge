@@ -739,6 +739,7 @@ The `core.web` widget shows a web page in a tile.
 | `refreshSeconds` | 5 to 86400 | Optional. The widget loads `url` again at this interval. |
 | `zoom` | 0.25 to 4 | Optional. The page zoom. The default is 1. |
 
+The tile identifies itself as Safari, so pages that check the browser load.
 The widget gets taps, drags and scrolls, but no keyboard input. Thus you cannot type in the page or log in.
 
 The navigation limits:
