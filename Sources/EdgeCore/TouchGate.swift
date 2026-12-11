@@ -5,16 +5,23 @@ public struct SessionConditions: Sendable, Equatable {
     public var sessionInactive = false
     public var displaysAsleep = false
     public var panelOnEdge = false
+    /// The panel is on one Space of the Edge only (the "Unlock Edge" item).
+    public var edgeUnlocked = false
+    /// The Edge shows the Space of the panel now. Only an unlocked Edge reads it.
+    public var panelSpaceVisible = true
 
     public init(
         screenLocked: Bool = false, screenSaver: Bool = false, sessionInactive: Bool = false,
-        displaysAsleep: Bool = false, panelOnEdge: Bool = false
+        displaysAsleep: Bool = false, panelOnEdge: Bool = false, edgeUnlocked: Bool = false,
+        panelSpaceVisible: Bool = true
     ) {
         self.screenLocked = screenLocked
         self.screenSaver = screenSaver
         self.sessionInactive = sessionInactive
         self.displaysAsleep = displaysAsleep
         self.panelOnEdge = panelOnEdge
+        self.edgeUnlocked = edgeUnlocked
+        self.panelSpaceVisible = panelSpaceVisible
     }
 }
 
@@ -49,6 +56,8 @@ public struct TouchGate {
 
     private var current: TouchDecision {
         if conditions.displaysAsleep { return .wakeAndDrop }
+        // The panel can still take events on a hidden Space, so a touch there would run an action that nobody sees.
+        if conditions.edgeUnlocked && !conditions.panelSpaceVisible { return .drop }
         if conditions.screenLocked || conditions.screenSaver || conditions.sessionInactive || !conditions.panelOnEdge {
             return .drop
         }

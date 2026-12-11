@@ -97,6 +97,13 @@ import EdgeWidgets
         displays.submenu = displayMenu()
         menu.addItem(displays)
 
+        // Off and on again is the recovery from a wrong Space: `setJoinsAllSpaces` orders the panel out and in.
+        let unlock = item("Unlock Edge", #selector(toggleUnlocked))
+        unlock.state = displayManager.unlocked ? .on : .off
+        unlock.toolTip = "Unlock: the dashboard stays on the Edge desktop shown now, and the other Edge desktops are free for apps. "
+            + "Lock: the dashboard covers every Edge desktop."
+        menu.addItem(unlock)
+
         let simulator = item("Show Simulator", #selector(toggleSimulator))
         simulator.state = isSimulatorShown() ? .on : .off
         menu.addItem(simulator)
@@ -193,6 +200,10 @@ import EdgeWidgets
 
     @objc private func selectDisplay(_ sender: NSMenuItem) {
         displayManager.selectedUUID = sender.representedObject as? String
+    }
+
+    @objc private func toggleUnlocked() {
+        displayManager.unlocked.toggle()
     }
 
     @objc private func toggleLoginItem() {
