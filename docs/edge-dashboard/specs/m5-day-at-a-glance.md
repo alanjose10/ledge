@@ -1,6 +1,6 @@
 # Edge Dashboard, Milestone 5: Day at a Glance — Design
 
-Status: draft, 2026-12-11. This document is the design of milestone 5 in §14 of
+Status: approved by the owner, 2026-12-11. This document is the design of milestone 5 in §14 of
 `design.md`. Its source is the talk with the owner on 2026-12-11. Items that the lead
 decided without the owner have the mark **[call]**. Items that need a check on the real
 system have the mark **[verify]**.
@@ -403,3 +403,4 @@ the Edge.
   `.layout` only; private mode; the log rule; the test list. After the builder check: the
   `country` field, the timer rule for layout changes, the end in a sleep, and no declined
   or cancelled events.
+- 2026-12-11: The owner approved this design.
