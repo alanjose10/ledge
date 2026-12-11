@@ -379,4 +379,51 @@ private func topic(_ name: String) -> Topic { Topic(name)! }
         #expect(try EdgeJSON.decoder().decode(StateEntry.self, from: data) == entry)
         #expect(try object.decode(StateEntry.self) == entry)
     }
+
+    // Checks that snapshot and list leave private entries out when asked.
+    @Test func privateTopicsLeaveSnapshot() async throws {
+        let store = StateStore()
+        try await store.publish(topic("calendar.today"), .number(1))
+        try await store.publish(topic("a"), .number(2))
+        #expect(await store.snapshot(includePrivate: false).map(\.topic) == [topic("a")])
+        #expect(await store.list(prefix: nil, includePrivate: false).map(\.topic) == [topic("a")])
+        #expect(await store.snapshot().count == 2)
+    }
+
+    // Checks that a subscription with includePrivate false never yields a private change.
+    @Test func privateSubscriptionSkips() async throws {
+        let store = StateStore()
+        let stream = await store.subscribe(.all, includePrivate: false)
+        try await store.publish(topic("calendar.today"), .number(1))
+        try await store.publish(topic("a"), .number(2))
+        let first = await collect(stream, count: 1)
+        guard case .set(let entry)? = first.first else {
+            Issue.record("no event")
+            return
+        }
+        #expect(entry.topic == topic("a"))
+    }
+
+    // Checks that a private entry in the initial list is dropped.
+    @Test func privateInitialDropped() async {
+        let entry = StateEntry(topic: topic("calendar.today"), value: .null, updatedAt: t0)
+        let store = StateStore(now: { t0 }, initial: [entry])
+        #expect(await store.get(topic("calendar.today")) == nil)
+    }
+
+    // Checks which topics and patterns count as private.
+    @Test func privatePatternRule() {
+        for name in ["calendar", "calendar.today", "calendar.x.y"] {
+            #expect(StateStore.isPrivate(topic(name)))
+        }
+        for name in ["calendars", "cal.x", "weather.london", "a.calendar"] {
+            #expect(!StateStore.isPrivate(topic(name)))
+        }
+        for text in ["calendar.today", "calendar.*", "calendar.x.*"] {
+            #expect(StateStore.isPrivate(TopicPattern(text)!))
+        }
+        for text in ["*", "cal.*", "weather.*", "calendars.*"] {
+            #expect(!StateStore.isPrivate(TopicPattern(text)!))
+        }
+    }
 }

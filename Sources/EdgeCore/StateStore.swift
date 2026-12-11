@@ -98,6 +98,7 @@ public actor StateStore {
 
     private struct Subscriber {
         let pattern: TopicPattern
+        let includePrivate: Bool
         let continuation: AsyncStream<StateChange>.Continuation
     }
 
@@ -105,13 +106,30 @@ public actor StateStore {
     private var entries: [Topic: StateEntry] = [:]
     private var subscribers: [UUID: Subscriber] = [:]
     public private(set) var revision = 0
+    /// Like `revision`, but it ignores private topics. The state file holds no private topic.
+    public private(set) var publicRevision = 0
+
+    /// `calendar` and each topic under `calendar.` hold personal data. The socket never sees them, and they never
+    /// reach `state.json`.
+    public static func isPrivate(_ topic: Topic) -> Bool {
+        topic.name == "calendar" || topic.name.hasPrefix("calendar.")
+    }
+
+    /// A pattern is private when it can match only private topics.
+    public static func isPrivate(_ pattern: TopicPattern) -> Bool {
+        switch pattern {
+        case .exact(let topic): isPrivate(topic)
+        case .prefix(let prefix): prefix.hasPrefix("calendar.")
+        case .all: false
+        }
+    }
 
     /// An `expiresAt` further than `maxTTL` from now is clamped to now plus `maxTTL`.
     public init(now: @escaping @Sendable () -> Date = { Date() }, initial: [StateEntry] = []) {
         self.now = now
         let current = now()
         let latest = current.addingTimeInterval(Self.maxTTL)
-        for var entry in initial where !Self.isDue(entry, at: current) {
+        for var entry in initial where !Self.isDue(entry, at: current) && !Self.isPrivate(entry.topic) {
             if let expiresAt = entry.expiresAt, expiresAt > latest { entry.expiresAt = latest }
             entries[entry.topic] = entry
         }
@@ -148,22 +166,22 @@ public actor StateStore {
         return entries[topic]
     }
 
-    public func list(prefix: String?) -> [StateEntry] {
+    public func list(prefix: String?, includePrivate: Bool = true) -> [StateEntry] {
         expireDue()
-        let sorted = sortedEntries()
+        let sorted = sortedEntries(includePrivate: includePrivate)
         guard let prefix else { return sorted }
         return sorted.filter { $0.topic.name.hasPrefix(prefix) }
     }
 
-    public func subscribe(_ pattern: TopicPattern) -> AsyncStream<StateChange> {
+    public func subscribe(_ pattern: TopicPattern, includePrivate: Bool = true) -> AsyncStream<StateChange> {
         expireDue()
         // Above `maxTopics`, so a new subscriber to all topics gets each current entry.
         let (stream, continuation) = AsyncStream<StateChange>.makeStream(bufferingPolicy: .bufferingNewest(4096))
-        for entry in sortedEntries() where pattern.matches(entry.topic) {
+        for entry in sortedEntries(includePrivate: includePrivate) where pattern.matches(entry.topic) {
             continuation.yield(.set(entry))
         }
         let id = UUID()
-        subscribers[id] = Subscriber(pattern: pattern, continuation: continuation)
+        subscribers[id] = Subscriber(pattern: pattern, includePrivate: includePrivate, continuation: continuation)
         continuation.onTermination = { [weak self] _ in
             Task { await self?.removeSubscriber(id) }
         }
@@ -176,15 +194,15 @@ public actor StateStore {
         let due = entries.values.filter { Self.isDue($0, at: current) }.sorted { $0.topic.name < $1.topic.name }
         for entry in due {
             entries.removeValue(forKey: entry.topic)
-            revision += 1
+            bumpRevision(for: entry.topic)
             broadcast(.removed(entry.topic))
         }
         return entries.values.compactMap(\.expiresAt).min()
     }
 
-    public func snapshot() -> [StateEntry] {
+    public func snapshot(includePrivate: Bool = true) -> [StateEntry] {
         expireDue()
-        return sortedEntries()
+        return sortedEntries(includePrivate: includePrivate)
     }
 
     private func write(_ topic: Topic, _ value: JSONValue, ttl: TimeInterval?) throws {
@@ -197,16 +215,21 @@ public actor StateStore {
         let current = now()
         let entry = StateEntry(topic: topic, value: value, updatedAt: current, expiresAt: ttl.map { current.addingTimeInterval($0) })
         entries[topic] = entry
-        revision += 1
+        bumpRevision(for: topic)
         broadcast(.set(entry))
     }
 
     @discardableResult
     private func remove(_ topic: Topic) -> Bool {
         guard entries.removeValue(forKey: topic) != nil else { return false }
-        revision += 1
+        bumpRevision(for: topic)
         broadcast(.removed(topic))
         return true
+    }
+
+    private func bumpRevision(for topic: Topic) {
+        revision += 1
+        if !Self.isPrivate(topic) { publicRevision += 1 }
     }
 
     private static func isDue(_ entry: StateEntry, at date: Date) -> Bool {
@@ -214,8 +237,8 @@ public actor StateStore {
         return expiresAt <= date
     }
 
-    private func sortedEntries() -> [StateEntry] {
-        entries.values.sorted { $0.topic.name < $1.topic.name }
+    private func sortedEntries(includePrivate: Bool = true) -> [StateEntry] {
+        entries.values.filter { includePrivate || !Self.isPrivate($0.topic) }.sorted { $0.topic.name < $1.topic.name }
     }
 
     private func broadcast(_ change: StateChange) {
@@ -224,7 +247,8 @@ public actor StateStore {
         case .set(let entry): topic = entry.topic
         case .removed(let removed): topic = removed
         }
-        for subscriber in subscribers.values where subscriber.pattern.matches(topic) {
+        let isPrivate = Self.isPrivate(topic)
+        for subscriber in subscribers.values where subscriber.pattern.matches(topic) && (subscriber.includePrivate || !isPrivate) {
             subscriber.continuation.yield(change)
         }
     }
