@@ -34,6 +34,8 @@ public struct LaunchMode: Sendable, Equatable {
     public var actsOnSession: Bool { !isPrivate }
     /// The web widget shows a tile with a fixed text in private mode, and loads no page.
     public var loadsWebPages: Bool { !isPrivate }
+    /// Private mode never opens the touch device, so it never asks for the Input Monitoring permission.
+    public var usesTouchDevice: Bool { !isPrivate }
     /// A private home that is a file, a symlink or not usable stops the app. The normal mode runs on with no socket.
     public var quitsWhenHomeUnusable: Bool { isPrivate }
 

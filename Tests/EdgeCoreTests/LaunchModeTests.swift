@@ -118,6 +118,7 @@ private func path(_ url: URL) -> String {
         #expect(mode.pollsNowPlaying)
         #expect(mode.actsOnSession)
         #expect(mode.loadsWebPages)
+        #expect(mode.usesTouchDevice)
         #expect(!mode.quitsWhenHomeUnusable)
     }
 
@@ -136,6 +137,8 @@ private func path(_ url: URL) -> String {
         // No action and no tap acts on the owner's session, no page loads, and a bad home stops the app.
         #expect(!mode.actsOnSession)
         #expect(!mode.loadsWebPages)
+        // Private mode never opens the touch device.
+        #expect(!mode.usesTouchDevice)
         #expect(mode.quitsWhenHomeUnusable)
     }
 
