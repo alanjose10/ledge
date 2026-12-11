@@ -1,6 +1,6 @@
 # Edge Dashboard, Milestone 5: Day at a Glance — Design
 
-Status: approved by the owner, 2026-12-11. This document is the design of milestone 5 in §14 of
+Status: Built 2026-12-11; owner hardware checks pending. Approved by the owner, 2026-12-11. This document is the design of milestone 5 in §14 of
 `design.md`. Its source is the talk with the owner on 2026-12-11. Items that the lead
 decided without the owner have the mark **[call]**. Items that need a check on the real
 system have the mark **[verify]**.
@@ -118,8 +118,8 @@ the timer topic is the saved state of the timer. Scripts can still `get`, `list`
   takes the first result **[call]**. It keeps the position in the topic value, so
   `state.json` keeps it over a restart **[call]**. No new file is necessary.
 - **Forecast.** One forecast request for each city. It asks for the current temperature,
-  weather code and day flag; the hourly temperature, code and day flag; and today's
-  high, low and largest rain chance **[verify]** the exact field names.
+  weather code and day flag; the hourly temperature, code and day flag; today's
+  high and low; and the hourly rain chance **[verify]** the exact field names.
 - **Units.** The service always asks for °C. The tile changes to °F **[call]**, so two
   tiles in different units can share one city topic.
 - **Refresh.** Each 15 minutes, and at once after the Mac wakes. The app tells the
@@ -161,7 +161,8 @@ code, for a city name that several countries have) **[call]**, `units` (`celsius
 
 - A pure map in `EdgeCore` turns a WMO weather code and the day flag into an SF Symbol and
   a condition word.
-- The rain chance is today's largest rain chance **[call]**. The next 6 hours start at the
+- The rain chance is the largest hourly chance from now to the next local midnight, so it is the chance for the rest of today. This is the decision of the owner.
+  The next 6 hours start at the
   next full hour.
 - When `updatedAt` is older than 20 minutes, the tile shows "Updated HH:MM" in dim text
   **[call]**: one refresh of 15 minutes plus a margin.
@@ -200,7 +201,7 @@ Value of `calendar.today` (dates in seconds since 1970, events sorted by start):
 ### 5.4 `core.calendar`
 
 Sizes: at least 2×2. Config: `calendars` (a list of calendar titles; default: all
-calendars). A title matches each calendar with that title.
+calendars). A title matches each calendar with that title. An empty list is a config error, so the tile is an error tile.
 
 ```json
 { "id": "today", "type": "core.calendar", "frame": [12, 0, 4, 4],
@@ -237,8 +238,8 @@ calendars). A title matches each calendar with that title.
 - **Persistence.** The topic value is the saved state. `state.json` keeps it over a
   restart. Idle means no topic.
 - **Restart and sleep.** An end time that passes while the app does not run, or while the
-  Mac sleeps, gives a finished timer. The tile pulses, and no notification comes
-  **[call]**, because it comes late.
+  Mac sleeps, gives a finished timer. The tile pulses. The first apply after a start sends no
+  notification **[call]**, because it comes late. A later apply (a reload) sends one for an end that is 10 s late or less, because a missed alarm is worse than a late one.
 - **Layout change.** A timer keeps its state while a `core.timer` with its id is in the
   layout, also when that widget has a layout problem (overlap, out of the grid, bad
   config). Only a valid change of `minutes` resets it. A timer whose id leaves the layout
@@ -265,7 +266,7 @@ segment, else the tile is an error tile **[call]**.
   "config": { "label": "Focus", "minutes": 25 } }
 ```
 
-- 1×1 shows the time that is left only. 2×1 or larger also shows the label and a progress
+- 1×1 shows the time that is left, in a progress ring. 2×1 or larger also shows the label and a progress
   bar.
 - With no topic value, the tile shows idle with the full `minutes`.
 - A tap sends `toggle`. A tap on a finished timer thus resets it.
@@ -288,14 +289,14 @@ New action kind **[call]**:
   `ActionRunner` gives it to `TimerService` through a protocol, so tests use a fake.
 - The socket cannot run it: the origin rule of §9.3 of `design.md` stays.
 - A `core.button` can also send it, because its origin is `.layout`. An `id` with no timer
-  fails with a fixed cause **[call]**.
+  fails at run time with the fixed cause `no timer`. It does not crash **[call]**.
 
 ### 5.8 Permissions and the menu bar item
 
 - **Calendar.** At the first start with a `core.calendar` in the layout and access not
   decided, the app asks for full access to events once **[call]**. While access is not
   full and the layout has a calendar tile, the menu has "Grant Calendar Access…". It
-  opens the Calendars pane of Privacy & Security **[verify]** the settings URL.
+  opens the Calendars pane of Privacy & Security **[verify]** the settings URL. The menu item asks for the access if the owner did not decide yet. It opens the pane only after a denial.
 - **Notifications.** The app asks for the notification permission (alert and sound) at
   the first start of a timer **[call]**, so the prompt has a clear cause. Without the
   permission only the tile pulses. No menu item exists for it **[call]**: the timer still
@@ -410,3 +411,10 @@ the Edge.
   stays `forbidden`. A timer end found more than 10 s late sends no notification. A widget
   descriptor gets a `checkID` check, so the error tile and `edgectl layout problems` agree
   on a bad timer id.
+- 2026-12-11: The rain chance of the weather tile is the largest chance for the rest of today, not for the whole day (owner). The forecast request asks for the hourly rain chance, and the service takes the maximum from now to the next local midnight (5.1, 5.2).
+- 2026-12-11: The menu item "Grant Calendar Access…" asks for the access if it is not decided, and opens System Settings only after a denial (5.8). The first prompt comes from the service at its start.
+- 2026-12-11: The 1×1 timer tile shows a progress ring with the time. This is a call of the lead, because it reads well and costs no space. The owner sees it at the timer check (5.6).
+- 2026-12-11: An empty `calendars` list is a config error (5.4). The `timer` action with an unknown id fails at run time with the cause `no timer` (5.7).
+- 2026-12-11: A later apply of the timer roster (a reload) sends the notification for an end that is 10 s late or less. Only the first apply after a start stays silent (5.5). A missed alarm is worse than a late one.
+- 2026-12-11: The timer service keeps the App Nap activity while a timer runs (3). The `[verify]` stays open for the owner check.
+- 2026-12-11: Milestone 5 is built. The deviations are in `../plans/m5-deviations.md`.

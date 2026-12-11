@@ -40,7 +40,7 @@ window or on any second display.
 - Plugin manifests, provider processes, the web widget bridge, and the per-plugin trust model.
 - Edit mode with drag and resize. The user edits `layout.json`.
 - Direct HID touch. This is milestone 4 and needs the hardware.
-- Calendar, timer, context profiles, portrait orientation, and the MediaRemote backend.
+- Context profiles, portrait orientation, and the MediaRemote backend.
 - Notarization and distribution to other users.
 - Corsair device control, App Store distribution, Windows and Linux. These stay out permanently.
 
@@ -90,6 +90,7 @@ low cost.
 │  └ LayoutWatcher             EdgeServices                 └ JSONValue             │
 │                              ├ ActionRunner + executors                           │
 │                              ├ NowPlayingService                                  │
+│                              ├ WeatherService, CalendarService, TimerService      │
 │                              ├ ClaudeSessionMapper                                │
 │                              └ SocketServer ◄──────────────┐                      │
 └────────────────────────────────────────────────────────────┼──────────────────────┘
@@ -111,7 +112,7 @@ One Swift package with these targets **[call]**:
 | Target | Kind | Depends on | Content |
 |---|---|---|---|
 | `EdgeCore` | library | Foundation, CoreGraphics | `JSONValue`, layout model and validation, `StateStore`, action model, protocol types and codec |
-| `EdgeServices` | library | `EdgeCore` | `ActionRunner`, executors, `NowPlayingService`, `ClaudeSessionMapper`, `SocketServer` |
+| `EdgeServices` | library | `EdgeCore` | `ActionRunner`, executors, `NowPlayingService`, `ClaudeSessionMapper`, `WeatherService`, `CalendarService`, `TimerService`, `SocketServer` |
 | `EdgeWidgets` | library | `EdgeCore` | `WidgetRegistry`, grid views, built-in widgets |
 | `EdgeShell` | executable | all libraries | App delegate, panel, simulator, display handling, menu bar item, layout watcher |
 | `edgectl` | executable | `EdgeCore` | CLI client |
@@ -126,7 +127,7 @@ A script (`make app`) builds the package and assembles `EdgeDashboard.app` **[ca
 Xcode project exists. The reason is that all build steps then run from the command line.
 
 - `Info.plist` sets `LSUIElement = true`, the bundle identifier `io.github.alanjose10.EdgeDashboard`
-  **[call]**, and `NSAppleEventsUsageDescription`.
+  **[call]**, `NSAppleEventsUsageDescription` and `NSCalendarsFullAccessUsageDescription`.
 - `edgectl` is in `Contents/MacOS/`. `make install` puts a symlink in `~/.local/bin`.
 - The script signs the bundle with one stable identity, given in the `CODESIGN_IDENTITY`
   variable. An Apple Development certificate or a self-signed code-signing certificate
@@ -208,7 +209,9 @@ On a canvas of 2560×720 points, `unit` is 1. In the default simulator it is 0.5
 
 Items: the layout error, if one exists; Grant Input Monitoring Permission… (only when
 the touch device is in use and the permission is not granted); Grant Accessibility
-Permission… (only when the layout needs it); Reload Layout; Open Layout File; Reveal
+Permission… (only when the layout needs it); Grant Calendar Access… (only when the layout has a
+calendar tile and the access is not full; it asks if the access is not decided, else it opens the Calendars pane
+of Privacy & Security); Reload Layout; Open Layout File; Reveal
 Config Folder; Page (submenu); Display (submenu); Unlock Edge (`edge-unlock.md`); Show Simulator;
 Start at Login; Quit.
 Each open of the menu tries the touch seize again, so a grant takes effect with no
@@ -362,6 +365,8 @@ public actor StateStore {
   topics. A value has at most 32 levels of arrays and objects. A TTL is at most
   315 360 000 s (10 years). A publish above a limit fails with an error.
 - **Reserved namespace.** Only host services publish to `core.*`. The socket rejects it.
+  The socket also refuses `publish` and `delete` under `weather.` and `timer.`, with `reserved_topic`, as under `claude.`. Scripts can still `get`, `list` and `subscribe` there.
+- **Private topics.** `calendar.today` and the prefix `calendar.` are private. A private topic is in memory only and never goes into `state.json`. The socket refuses `get`, `subscribe`, `publish` and `delete` for it with `forbidden`. `list` and a wider `subscribe` pattern skip it.
 - **Persistence.** The store writes all entries to `state.json` in the config folder, at
   most 1 s after a change. At start it loads the file and drops expired entries. A file
   that does not parse is renamed to `state.json.bad` and the store starts empty.
@@ -381,6 +386,7 @@ tests use fakes.
 | `shell` | `command`, optional `cwd` | `/bin/zsh -lc <command>`, timeout 30 s, output to the log | none |
 | `media` | `command`: `toggle`, `next`, `previous` | `NowPlayingService` | Automation |
 | `page` | one of `name`, `index`, or `to` (`"next"` or `"previous"`) | Grid | none |
+| `timer` | `id` (the widget id of a `core.timer`), `op`: `toggle` or `reset` | `TimerService` | none (origin `.layout` only) |
 | `multi` | `actions`, optional `delayMs` between them | Runs them in sequence; stops at the first failure | per action |
 
 - **Keys format.** Modifiers `cmd`, `shift`, `opt`, `ctrl`, `fn` plus one key: a
@@ -402,7 +408,7 @@ The draft let any local process run a `keystroke` action through the socket. Tha
 the Accessibility permission of the app to all local processes.
 
 Each action has an origin: `.layout` (a widget in `layout.json`) or `.socket`. The
-`ActionRunner` accepts from `.socket` only the kinds `page` and `media`. All other kinds
+`ActionRunner` accepts from `.socket` only the kinds `page` and `media`. The kind `timer` is `.layout` only. All other kinds
 fail with the error `forbidden`. A local process that wants to open an app or run a
 command can do that without the dashboard.
 
@@ -685,6 +691,14 @@ with a radius of 28 units, a padding of 20 units, three text levels and six fixe
 colors. No widget uses the accent color of the system. A grid cell with no widget shows a
 faint square in the shape of a 1×1 button, which takes no touch.
 
+### 10.10 `core.weather`, `core.calendar` and `core.timer`
+
+Milestone 5 adds three tiles. A service in `EdgeServices` makes the data of each tile and publishes it to a topic. The tile follows the topic. The full design is in `m5-day-at-a-glance.md`.
+
+- **`core.weather`.** Any size. It shows the weather of one city from Open-Meteo, with no account. Config: `city`, `country`, `units`. Topic: `weather.<city key>`. The rain chance is the largest chance for the rest of today.
+- **`core.calendar`.** At least 2×2. It shows the events from now to midnight from macOS Calendar. Config: `calendars`. Topic: `calendar.today`, which is private (§9.1).
+- **`core.timer`.** Any size. It counts down a fixed time. A tap starts, pauses and continues it. A hold resets it. The state is the topic `timer.<widget id>`, so a timer continues over a page change and a restart. At the end the tile pulses and macOS shows one notification. The `timer` action (§9.2) sends the tap and the hold.
+
 ## 11. Touch
 
 ### 11.1 Version 1
@@ -725,9 +739,9 @@ after. Milestone 4 gets its own design after the spike.
 
 - The app uses `os.Logger` with the subsystem `io.github.alanjose10.EdgeDashboard` and one category
   for each area: `layout`, `state`, `socket`, `action`, `media`, `claude`, `display`,
-  `touch`. The `touch` category never has coordinates above the debug level.
+  `touch`, `weather`, `calendar`, `timer`. The `touch` category never has coordinates above the debug level.
 - Logs never contain state values, keystroke content or command output above the debug
-  level, because these can hold private data. They contain topics, action kinds and causes.
+  level, because these can hold private data. They contain topics, action kinds and causes. The new categories never hold an event title, a calendar name or the city above the debug level.
 - No input from a file, the socket or a web page can stop the app. Each such fault
   becomes an error tile, an error reply or a log entry.
 - A fault in one widget does not affect the other widgets.
@@ -739,9 +753,9 @@ after. Milestone 4 gets its own design after the spike.
   codec. Action decode. Keys parser.
 - **`EdgeServices` unit tests.** The origin rule. `multi` sequence and stop at failure,
   with fake executors. `ClaudeSessionMapper` with one recorded payload for each hook event.
-  The now-playing source selection with fake backends.
+  The now-playing source selection with fake backends. The weather parsers and the city key, the calendar filter, `TimerState` with an injected clock, and the `timer` action.
 - **Integration tests.** A `SocketServer` on a temporary path with the real `edgectl`
-  binary: publish then get, subscribe then publish, a forbidden action, a line above the
+  binary: publish then get, a private topic, subscribe then publish, a forbidden action, a line above the
   limit, and `claude-hook` with no server (exit `0` in less than 500 ms).
 - **Manual checklist** for the panel, kept in the README. It covers: all Spaces, Mission
   Control, Cmd-Tab, a full-screen app on a different display, sleep and wake, unplug and
@@ -759,7 +773,7 @@ Each milestone ends with a usable app.
 | 2 | State and actions | `StateStore`, `SocketServer`, `edgectl`. All action kinds and the origin rule. Generic topic widgets and the button `stateTopic`. | `edgectl publish` changes a widget. A keystroke button operates the frontmost app. |
 | 3 | Claude Code, music, web | `claude-hook`, `ClaudeSessionMapper`, `claude.sessions`. `NowPlayingService` with the Chrome backend, `core.now-playing`. `core.web`. Start at login. | The owner uses the dashboard for a full work day. |
 | 4 | Touch | The spike of §11.2, then direct HID input (`m4-touch.md`): seize, gestures, injection into the panel, the gate for the locked screen, `holdAction`. | Done 2026-12-11: each hardware check passes. |
-| 5 | Day at a glance | Weather, calendar and timer tiles (`m5-day-at-a-glance.md`). | The three tiles run for a full work day on the Edge. |
+| 5 | Day at a glance | Weather, calendar and timer tiles (`m5-day-at-a-glance.md`). Built 2026-12-11; the deviations are in `../plans/m5-deviations.md`. | The three tiles run for a full work day on the Edge. Owner hardware checks pending. |
 
 ### 14.1 Later improvements
 
@@ -767,12 +781,9 @@ The owner decides the order before each milestone.
 
 Widgets and actions:
 
-- **Weather:** a built-in tile. The source is Open-Meteo (free, no account, no key).
-  WeatherKit is an option when a paid developer account exists.
+- **WeatherKit:** a source for the weather tile, when a paid developer account exists.
 - **Calendar call links:** one tap to join the call link of the next meeting. The
   calendar tile itself is milestone 5 (`m5-day-at-a-glance.md`).
-- **Timer:** a countdown that starts with one tap, for a focus block, a break or the end
-  of a meeting.
 - **Call controls:** mute the microphone and turn the camera on or off. The tile shows the
   real state.
 - **Sliders:** system volume and display brightness, set with a finger drag.
@@ -837,6 +848,7 @@ A handoff document for each milestone goes in `../plans/handoff-m<N>.md`.
 
 ## 17. Decision log
 
+- 2026-12-11: Milestone 5 is built. §2, §5, §5.1, §5.2, §6.5, §9.1 to §9.3, §10.10, §12, §13 and §14 now show the weather, calendar and timer tiles. The weather and timer items leave §14.1. The deviations are in `../plans/m5-deviations.md`.
 - 2026-12-11: Milestone 5 is "Day at a glance": built-in weather, calendar and timer tiles (`m5-day-at-a-glance.md`). Shortcuts leaves §14.1, because the `shortcut` action exists already (§9.2).
 - 2026-12-11: The owner set the list of later improvements (§14.1). Edit mode is dropped; the config file stays the one way to edit. Distribution with a free and a paid version is a later goal; the split waits until then.
 - 2026-12-11: The simulator opens at start only when there is no target display. With the Edge connected it was noise; it stays for an unplugged Edge and for private mode.
