@@ -259,10 +259,9 @@ private func config(_ json: String) throws -> ButtonWidget.Config {
 
     // The release gives a tap for a short press, and nothing after a hold or outside the tile.
     @Test func outcomeRules() {
-        #expect(ButtonWidget.outcome(pressSeconds: 0.1, hasHoldAction: true, holdFired: false, endedInside: true) == .tap)
-        #expect(ButtonWidget.outcome(pressSeconds: 0.6, hasHoldAction: true, holdFired: true, endedInside: true) == .none)
-        #expect(ButtonWidget.outcome(pressSeconds: 0.1, hasHoldAction: true, holdFired: false, endedInside: false) == .none)
-        #expect(ButtonWidget.outcome(pressSeconds: 2, hasHoldAction: false, holdFired: false, endedInside: true) == .tap)
+        #expect(ButtonWidget.outcome(holdFired: false, endedInside: true) == .tap)
+        #expect(ButtonWidget.outcome(holdFired: true, endedInside: true) == .none)
+        #expect(ButtonWidget.outcome(holdFired: false, endedInside: false) == .none)
     }
 
     // The hold is due at the hold time, and never for a button with no holdAction.

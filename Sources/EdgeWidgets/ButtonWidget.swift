@@ -67,12 +67,10 @@ public enum ButtonWidget: BuiltInWidget {
         var badge: String?
     }
 
-    enum PressOutcome: Equatable { case tap, hold, none }
+    enum PressOutcome: Equatable { case tap, none }
 
     /// What the release of a press does. A press that ran the hold, or that ends outside the tile, runs no action.
-    static func outcome(
-        pressSeconds: TimeInterval, hasHoldAction: Bool, holdFired: Bool, endedInside: Bool
-    ) -> PressOutcome {
+    static func outcome(holdFired: Bool, endedInside: Bool) -> PressOutcome {
         if holdFired || !endedInside { return .none }
         return .tap
     }
@@ -247,7 +245,8 @@ private struct ButtonTile: View {
     @State private var observer: TopicObserver?
     @State private var running = false
     @State private var failed = false
-    @State private var pressStart: ContinuousClock.Instant?
+    // The gesture resets this by itself when it ends or is cancelled, which `onEnded` does not report.
+    @GestureState private var isDown = false
     @State private var holdTask: Task<Void, Never>?
     @State private var holdFired = false
     @State private var pulsing = false
@@ -317,12 +316,16 @@ private struct ButtonTile: View {
                 .buttonStyle(TileStyle(base: tileColor, unit: unit))
         } else {
             content
-                .modifier(TileLook(base: tileColor, unit: unit, isPressed: pressStart != nil, isPulsing: pulsing))
+                .modifier(TileLook(base: tileColor, unit: unit, isPressed: isDown, isPulsing: pulsing))
                 .onGeometryChange(for: CGSize.self, of: \.size) { tileSize = $0 }
                 .gesture(
                     DragGesture(minimumDistance: 0)
-                        .onChanged { _ in pressBegan() }
+                        .updating($isDown) { _, down, _ in down = true }
                         .onEnded { pressEnded(at: $0.location) })
+                .onChange(of: isDown) { _, down in
+                    if down { pressBegan() } else { cancelHold() }
+                }
+                .onDisappear { cancelHold() }
         }
     }
 
@@ -361,10 +364,9 @@ private struct ButtonTile: View {
     private func tap() { run(config.action) }
 
     private func pressBegan() {
-        guard pressStart == nil else { return }
         let start = ContinuousClock.now
-        pressStart = start
         holdFired = false
+        holdTask?.cancel()
         holdTask = Task { @MainActor in
             try? await Task.sleep(until: start + .seconds(TouchTuning.holdSeconds))
             guard !Task.isCancelled, ButtonWidget.holdIsDue(
@@ -379,13 +381,16 @@ private struct ButtonTile: View {
         }
     }
 
-    private func pressEnded(at location: CGPoint) {
-        guard let start = pressStart else { return }
+    // `holdFired` stays set until the next press, because `onEnded` can run after the gesture state resets.
+    private func cancelHold() {
         holdTask?.cancel()
         holdTask = nil
-        pressStart = nil
+        pulsing = false
+    }
+
+    private func pressEnded(at location: CGPoint) {
+        cancelHold()
         let outcome = ButtonWidget.outcome(
-            pressSeconds: Self.seconds(ContinuousClock.now - start), hasHoldAction: config.holdAction != nil,
             holdFired: holdFired, endedInside: CGRect(origin: .zero, size: tileSize).contains(location))
         if outcome == .tap { tap() }
     }
