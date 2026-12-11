@@ -436,7 +436,7 @@ run code as the user.
 | `subscribe` | `pattern` | `ok`, then one line for each change: `{"event":"set","entry":{…}}` or `{"event":"removed","topic":"…"}` |
 | `action` | `action` | — |
 | `reload` | — | — (loads `layout.json` now) |
-| `claude-hook` | `event` (eight fields of the hook JSON), `at` (the time when `edgectl` started, in seconds since 1970), `terminal` | — (see §10.5) |
+| `claude-hook` | `event` (eight fields of the hook JSON), `at` (the time when `edgectl` started, in seconds since 1970), `terminal`, `tmux` | — (see §10.5) |
 
 ### 9.5 `edgectl`
 
@@ -565,13 +565,14 @@ state, and the time in that state. Rows are in this order: `needs-you`, `working
 count. If more rows exist than fit, the last row shows "+N more".
 
 **Data flow.** Each Claude Code hook runs `edgectl claude-hook`. The CLI sends the hook
-JSON (eight fields of it) and one environment value to the app. `ClaudeSessionMapper` in the app turns it into
+JSON (eight fields of it), one environment value and, in tmux, the tmux session name to the app. `ClaudeSessionMapper` in the app turns it into
 a publish to one topic for each session: `claude.session.<session_id>`. One topic for each
 session means that hooks from parallel sessions cannot overwrite each other.
 
 ```json
 { "sessionId": "…", "cwd": "/Users/…/project", "project": "project",
-  "state": "needs-you", "since": <seconds since 1970>, "message": "…", "terminal": "com.mitchellh.ghostty" }
+  "state": "needs-you", "since": <seconds since 1970>, "message": "…", "terminal": "com.mitchellh.ghostty",
+  "tmux": "work" }
 ```
 
 **State mapping.**
@@ -626,6 +627,14 @@ before the implementation of milestone 3]**
 
 Each event sets the TTL of the topic again to 6 h, so a session that ended without a
 `SessionEnd` event goes away.
+
+**Name.** `project` is the last path component of the first `cwd` that the session sends. A later `cwd` changes
+`cwd` and not `project`, so a move into a worktree keeps the name. Before a `cwd` the name is `session`.
+When the hook runs in tmux (`TMUX` and `TMUX_PANE` are set), `edgectl` runs
+`tmux display-message -p -t "$TMUX_PANE" '#S'` with a limit of 150 ms, inside the deadline of the hook, and sends the
+result as `tmux`. A failure, a timeout, or a name that is not valid (1 to 64 printable characters) sends no name.
+If `tmux` is not on `PATH`, `edgectl` tries `/opt/homebrew/bin`, `/usr/local/bin` and `/usr/bin`. The newest name
+wins. The row shows `[tmux] project`, or `project` with no tmux name.
 
 **Terminal.** `edgectl` sends, as `terminal`, the `__CFBundleIdentifier` environment value, which macOS
 sets to the bundle identifier of the app that started the process tree **[verify]**. A
@@ -877,3 +886,4 @@ A handoff document for each milestone goes in `../plans/handoff-m<N>.md`.
   file), TTL (10 years), reply size (1 MiB) and connections (64); JSON input must be UTF-8;
   the config folder path must not be a symlink; a folder event reloads the layout only
   when `layout.json` changed.
+- 2026-12-11: Stable session names. The row name is the folder of the first `cwd`, and `edgectl` sends the tmux session name (`tmux` field, from `tmux display-message` for `TMUX_PANE`, 150 ms limit, no name on any failure). The row shows `[tmux] project`. `edgectl` now sends eight fields of a hook payload, one environment value (`__CFBundleIdentifier`) and the tmux name.
