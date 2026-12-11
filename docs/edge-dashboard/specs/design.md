@@ -748,10 +748,60 @@ Each milestone ends with a usable app.
 | 3 | Claude Code, music, web | `claude-hook`, `ClaudeSessionMapper`, `claude.sessions`. `NowPlayingService` with the Chrome backend, `core.now-playing`. `core.web`. Start at login. | The owner uses the dashboard for a full work day. |
 | 4 | Touch | The spike of §11.2, then direct HID input (`m4-touch.md`): seize, gestures, injection into the panel, the gate for the locked screen, `holdAction`. | Done 2026-12-11: each hardware check passes. |
 
-After milestone 4, in an order to decide then: the web widget bridge and plugins, edit
-mode, calendar, context profiles, portrait orientation, a backend that gives the artist, the artwork
-and the play state (MediaRemote or a different source), notarization, momentum after a touch
-scroll (a flick goes on and slows down, as on a trackpad).
+### 14.1 Later improvements
+
+The owner decides the order before each milestone.
+
+Widgets and actions:
+
+- **Weather:** a built-in tile. The source is Open-Meteo (free, no account, no key).
+  WeatherKit is an option when a paid developer account exists.
+- **Calendar:** the next events, with one tap to join the call link of the next meeting.
+- **Timer:** a countdown that starts with one tap, for a focus block, a break or the end
+  of a meeting.
+- **Shortcuts:** a button action that runs a macOS Shortcut by name.
+- **Call controls:** mute the microphone and turn the camera on or off. The tile shows the
+  real state.
+- **Sliders:** system volume and display brightness, set with a finger drag.
+- **GitHub:** open pull requests, reviews that wait for the owner, and CI results.
+- **To-dos:** a list from a to-do app that the owner ticks off with a tap. Todoist first.
+- **Now playing from any app:** artist, artwork and play state (MediaRemote or a
+  different source), not only the Chrome tabs.
+- **Device batteries:** AirPods, keyboard, mouse and trackpad. Low priority.
+
+Platform:
+
+- **Web widget bridge and plugins:** web tiles that read and publish state, and tiles from
+  add-ons.
+- **Context profiles:** the layout changes with the context, for example work and
+  personal, or the frontmost app.
+- **Portrait orientation:** the Edge mounted vertically.
+
+Touch and display:
+
+- **Momentum after a touch scroll:** a flick goes on and slows down, as on a trackpad.
+- **Edge brightness by time of day:** the Edge dims in the evening and goes dark when the
+  main display sleeps.
+- **Long mouse click:** decide whether the mouse gets the touch hold rule of
+  `m4-touch.md`.
+
+Distribution (a free and a paid version; the split and its feature gate are decided at
+that time):
+
+- A product name (§16).
+- Notarization.
+- A licence and payment check.
+- Automatic updates.
+- A first-start guide for the Input Monitoring and Accessibility permissions.
+- A good default layout.
+- Setups that differ from the owner's: other displays, iCUE, no Claude Code.
+- The Mac App Store stays out: its sandbox does not allow the touch seize or keystroke
+  actions.
+
+Not planned:
+
+- **Edit mode:** `layout.json` stays the one way to edit the layout.
+- **Widgets of other apps (WidgetKit):** macOS has no public way for an app to show them.
 
 A handoff document for each milestone goes in `../plans/handoff-m<N>.md`.
 
@@ -772,6 +822,7 @@ A handoff document for each milestone goes in `../plans/handoff-m<N>.md`.
 
 ## 17. Decision log
 
+- 2026-12-11: The owner set the list of later improvements (§14.1). Edit mode is dropped; the config file stays the one way to edit. Distribution with a free and a paid version is a later goal; the split waits until then.
 - 2026-12-11: The simulator opens at start only when there is no target display. With the Edge connected it was noise; it stays for an unplugged Edge and for private mode.
 - 2026-12-11: Milestone 4 as built (`m4-touch.md`, `plans/m4-deviations.md`). Touch scroll goes straight to the view under the finger, because a scroll event made from a `CGEvent` has no window and AppKit sends it to the window under the real cursor. A hold on a button with no `holdAction` runs nothing. Momentum scroll is a later improvement.
 
