@@ -128,7 +128,6 @@ import EdgeWidgets
         }
         guard KeystrokeGate.step(dashboardWindowIsKey: NSApp.keyWindow != nil, afterHandBack: false) == .handBack
         else { return }
-        Self.logKey("Keystroke, before the hand-back")
         await releaseKey().value
         let kept = NSApp.keyWindow
         guard KeystrokeGate.step(dashboardWindowIsKey: kept != nil, afterHandBack: true) == .refuse, let window = kept
@@ -156,22 +155,11 @@ import EdgeWidgets
     private func releaseKey() -> Task<Void, Never> {
         KeyHandBack.begin()
         keyReleaser.makeKeyAndOrderFront(nil)
-        Self.logKey("Hand-back, the helper ordered in")
         keyReleaser.orderOut(nil)
-        Self.logKey("Hand-back, the helper ordered out")
-        return Task { @MainActor in
-            Self.logKey("Hand-back, one pass later")
-            KeyHandBack.end()
-        }
+        return Task { @MainActor in KeyHandBack.end() }
     }
 
     private lazy var keyReleaser = KeyReleasePanel()
-
-    // Temporary, for the next run on the Edge: the class of the key window at each step of the hand-back.
-    private static func logKey(_ moment: StaticString) {
-        let key = NSApp.keyWindow.map { String(describing: type(of: $0)) } ?? "none"
-        EdgeLog.action.debug("\(moment, privacy: .public): keyWindow=\(key, privacy: .public)")
-    }
 
     private static func logState(_ moment: StaticString, window: NSWindow) {
         let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "none"

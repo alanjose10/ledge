@@ -866,7 +866,7 @@ Close:
 - When the window closes, the same page goes back into the tile. The page stays where the window left it, and does not load again.
 - When the window closes, your keys go to the app in front.
 - A `keystroke` button sends its keys to the app in front, also while the window has the keyboard.
-  The window and its pop-ups then lose the keyboard. To type in the window again, click it.
+  The window and its pop-ups then lose the keyboard. To type in the window again, click it, or pick **Open Web Tile** again.
 - If a window of the dashboard keeps the keyboard, the button sends no key. The action fails with the cause `dashboard has the keyboard`.
 - A second selection of the same tile brings its open window to the front.
 - When a layout change removes the tile, or changes its `config` or its `id`, the window closes. The tile then gets a new page.
