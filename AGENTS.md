@@ -16,7 +16,8 @@ These rules apply to each AI agent that changes this repo.
 - Put logic in `EdgeCore`, so that tests can reach it. Keep the AppKit glue thin.
 - Use Swift 6 strict concurrency. Zero compiler warnings is a rule.
 - Never break the anti-goals of the design:
-  - The dashboard never takes keyboard focus. `canBecomeKey` and `canBecomeMain` stay `false` in `DashboardPanel` and `SimulatorWindow`.
+  - The dashboard never takes keyboard focus, except typing mode in a web tile with `keyboard: true`, which starts only from a tap on a text field.
+    `canBecomeMain` stays `false` in `DashboardPanel` and `SimulatorWindow`. `canBecomeKey` is `true` only in typing mode (`TypingGate`, `WebTyping`, `TypingWindowHost`).
   - Keystroke buttons send their keys to the frontmost app.
   - A Claude Code hook (`edgectl claude-hook`) never becomes slow or fails when the app does not run.
 

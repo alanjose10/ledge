@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// The full-screen panel on the touch display (§6.1). It never takes the focus from the active app.
-final class DashboardPanel: NSPanel {
+/// The full-screen panel on the touch display (§6.1). It takes the focus from the active app only in typing mode.
+final class DashboardPanel: NSPanel, TypingWindow {
     /// Locked: the panel is on each Space of the Edge.
     static let allSpaces: NSWindow.CollectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
     /// Unlocked ("Unlock Edge"): the panel is on one Space of the Edge only.
@@ -31,7 +31,10 @@ final class DashboardPanel: NSPanel {
         fatalError("DashboardPanel does not support NSCoder.")
     }
 
-    override var canBecomeKey: Bool { false }
+    /// True only in typing mode of a web tile with `keyboard: true`. See `TypingWindowHost`.
+    var allowsTyping = false
+
+    override var canBecomeKey: Bool { allowsTyping }
     override var canBecomeMain: Bool { false }
 
     var joinsAllSpaces: Bool { collectionBehavior.contains(.canJoinAllSpaces) }

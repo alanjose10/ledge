@@ -78,7 +78,7 @@ Each widget type supports only some sizes:
 | `core.status-list` | 3×2 or larger | `topic` (necessary), `placeholder` |
 | `claude.sessions` | 4×2, 4×4, 6×4 | none |
 | `core.now-playing` | 3×2, 4×2, 5×2, 6×2, 6×4 | none |
-| `core.web` | 2×1 or larger | `url` (necessary), `refreshSeconds`, `zoom`, `autoplay`, `keepData` |
+| `core.web` | 2×1 or larger | `url` (necessary), `refreshSeconds`, `zoom`, `autoplay`, `keepData`, `keyboard` |
 | `core.weather` | any | `city` (necessary), `country`, `units` |
 | `core.calendar` | 2×2 or larger | `calendars` |
 | `core.timer` | any | `label`, `minutes` |
@@ -576,6 +576,7 @@ The Edge sends touch to the app, and the app operates the panel. Four gestures w
   Only the web widget scrolls today. There is no momentum: the scroll stops when the finger leaves the screen.
 
 The cursor does not move, and the frontmost app does not change. A touch does not activate the app.
+The one exception is a tap that starts typing mode in a web tile. See [Type in a web tile](#type-in-a-web-tile).
 
 The app drops each touch in these states:
 
@@ -740,12 +741,13 @@ The `core.web` widget shows a web page in a tile.
 | `zoom` | 0.25 to 4 | Optional. The page zoom. The default is 1. |
 | `autoplay` | `true` or `false` | Optional. The default is `false`. `true` lets the page start media with no tap. |
 | `keepData` | `true` or `false` | Optional. The default is `false`. `true` keeps the cookies and site data of the tile after a restart. |
+| `keyboard` | `true` or `false` | Optional. The default is `false`. `true` lets a tap on a text field of the page start typing mode. See [Type in a web tile](#type-in-a-web-tile). |
 
 The tile identifies itself as Safari, so pages that check the browser load.
 By default, a page plays no sound or video until a tap.
 Set `autoplay` to `true` to let the page start media itself.
 A music player needs this to go from an ad to the song, and from one song to the next.
-The widget gets taps, drags and scrolls, but no keyboard input. Thus you cannot type in the page or log in.
+The widget gets taps, drags and scrolls. It gets keyboard input only in typing mode, on a tile with `keyboard` set to `true`.
 To sign in to a tile with `keepData`, use **Sign in to Web Tile** in the menu bar item. See [Sign in to a web tile](#sign-in-to-a-web-tile).
 
 A web tile stays loaded when its page does not show.
@@ -773,9 +775,48 @@ The app does not remove a store when you remove its tile or change its `id`.
 To remove the site data of all tiles, stop the app, and then remove the `WebsiteDataStore` folder.
 - When the `url` page does not load, the tile shows "Page not available" and a **Retry** button.
 
+### Type in a web tile
+
+Set `keyboard` to `true` on a tile to type in its page, for example to search for a song in YouTube Music.
+The dashboard then takes the keyboard in "typing mode", and only for that tile.
+
+```json
+{ "id": "music", "type": "core.web", "frame": [0, 0, 6, 4],
+  "config": { "url": "https://music.youtube.com", "keepData": true, "autoplay": true, "keyboard": true } }
+```
+
+Typing mode starts when you tap a text field of the page: a text `input`, a `textarea` or an editable element.
+The focus of the field must come 1 s or less after your tap on the same tile.
+The app records the time of the tap itself. A page that moves the focus to a field with no tap gets no keyboard.
+A tap starts typing mode one time only.
+
+When typing mode starts, the app notes the app in front, comes to the front, and makes the panel the key window.
+
+Typing mode ends at each of these events:
+
+- The text field loses the focus.
+- You press Esc or Return. The page gets the key first, so a search runs, and then typing mode ends.
+- You tap or click outside the tile: on another tile, on another window or on another display.
+- The page of the dashboard changes, or the tile loads a new web page.
+- The screen locks, the screen saver starts, the Mac or the displays sleep, or another user session becomes active.
+- A layout reload removes the tile, or sets `keyboard` to `false`.
+- 60 s go by with no key press.
+
+When typing mode ends, the panel stops being the key window, and the noted app comes to the front again.
+If that app quit, the dashboard stops being the active app.
+
+While typing mode is on, the tile has a blue border and a keyboard symbol at its top right corner.
+When you see them, your keys go to the dashboard.
+
+A tap on a `keystroke` button during typing mode first ends typing mode.
+The app waits until the noted app is in front again, for at most 0.5 s. Then the button sends its keys to that app.
+
+A layout change to `keyboard` gives the tile a new page.
+The simulator window takes the keyboard in typing mode as the panel does.
+
 ### Sign in to a web tile
 
-The panel never takes keyboard input, so you sign in to a page in a separate window.
+Out of typing mode the panel takes no keyboard input, so you sign in to a page in a separate window.
 
 1. Set `keepData` to `true` on the tile.
 2. In the menu bar item, select **Sign in to Web Tile**, and then the tile.
@@ -810,7 +851,9 @@ The panel never takes keyboard input, so you sign in to a page in a separate win
 - The weather service sends requests to Open-Meteo (`geocoding-api.open-meteo.com` and `api.open-meteo.com`).
   Only the city name (one time) and the position of the city leave the Mac. They go with no account and no key.
   Private mode sends no request. The app has no other network call of its own.
-- The web widget has no keyboard input and no bridge to the app. A page cannot open a window or a URL in another app.
+- The web widget gets keyboard input only in typing mode, on a tile with `keyboard: true`. Only a real tap on a text field starts it. See [Type in a web tile](#type-in-a-web-tile).
+- On a tile with `keyboard: true`, a script of the app reports the focus of text fields to the app. It runs in a content world of its own, so the page cannot post to the app.
+  The app accepts only the two messages `in` and `out`. The web widget has no other bridge to the app. A page cannot open a window or a URL in another app.
 
 ## Signature and permissions
 
@@ -975,6 +1018,22 @@ Touch checks, on the Edge, with the Input Monitoring permission:
 - [ ] While the sign-in window shows, a tap on the panel does not make the panel the key window.
 - [ ] A `core.web` tile with `autoplay` plays music. Swipe to the next page: the music continues. Swipe back: the page shows as before, with no reload.
 - [ ] On the next page, a tap at the place of the hidden web tile operates the tile that shows, not the web page.
+
+Typing mode checks, on the Edge, with a `core.web` tile on `https://music.youtube.com` with `keyboard: true`:
+
+- [ ] Tap the search field. The tile shows the blue border and the keyboard symbol. Type a song name, press Return. The search runs, and the border goes away.
+- [ ] Tap the search field and press Esc. Typing mode ends, and the app that was in front gets the keys again.
+- [ ] Note if the Return key and the Esc key reach the page before typing mode ends, also when the page keeps the field focused.
+- [ ] In typing mode, tap a `keystroke` button. Typing mode ends, and the keys go to the app that was in front, not to the dashboard.
+- [ ] Out of typing mode, a `keystroke` button sends its keys to the frontmost app, as before.
+- [ ] Load a page that focuses a text field on its own, for example with `autofocus`. No border shows, and the keys stay with the app in front.
+- [ ] A tile with no `keyboard` field: a tap on its search field shows no border, and the keys stay with the app in front.
+- [ ] In typing mode, click a window on the main display. Typing mode ends.
+- [ ] In typing mode, swipe to the next page. Typing mode ends.
+- [ ] In typing mode, lock the screen. After the unlock, typing mode is off.
+- [ ] In typing mode, wait 60 s with no key. Typing mode ends.
+- [ ] In typing mode, quit the app that was in front. At the end of typing mode, no dashboard window keeps the keyboard.
+- [ ] Note if the tap from the Edge activates the app. If it does not, typing mode ends after about 1 s, and the log shows `keyLost`.
 - [ ] A touch at each of the four corners hits within a few points of the corner.
 - [ ] Touch works again after you unplug and plug in the Edge.
 - [ ] Touch works again after sleep and wake.

@@ -72,6 +72,23 @@ private func tick(_ watch: inout WebWidget.HomeWatch, at now: TimeInterval, _ cu
         }
     }
 
+    // The keyboard field is false when absent, and true when set.
+    @Test func configKeyboardDefaultsToFalse() throws {
+        #expect(try config(#"{"url":"https://a.b"}"#).keyboard == false)
+        #expect(try config(#"{"url":"https://a.b","keyboard":true}"#).keyboard == true)
+        #expect(try config(#"{"url":"https://a.b","keyboard":false}"#).keyboard == false)
+    }
+
+    // A keyboard value of the wrong type fails the decode.
+    @Test func configRejectsBadKeyboardType() {
+        for json in [
+            #"{"url":"https://a.b","keyboard":"yes"}"#, #"{"url":"https://a.b","keyboard":1}"#,
+            #"{"url":"https://a.b","keyboard":{}}"#,
+        ] {
+            #expect(throws: DecodingError.self, "\(json)") { try config(json) }
+        }
+    }
+
     // The name-based UUID matches the version 5 example of RFC 4122 for the DNS namespace.
     @Test func storeUUIDMatchesRFCVector() {
         let dns = UUID(uuidString: "6ba7b810-9dad-11d1-80b4-00c04fd430c8")!

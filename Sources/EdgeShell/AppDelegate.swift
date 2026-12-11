@@ -21,6 +21,8 @@ private final class LayoutProblemBox: Sendable {
     private var statusItem: StatusItemController?
     /// Nil in private mode, which never opens the touch device.
     private var touchInjector: TouchInjector?
+    /// Nil in private mode, which makes no panel. It gives the keyboard to a web tile in typing mode.
+    private var typingHost: TypingWindowHost?
     private var sessionConditions: SessionConditionsMonitor?
     private var layoutStore: LayoutStore?
     private var stateService: StateService?
@@ -115,7 +117,18 @@ private final class LayoutProblemBox: Sendable {
             nowPlaying = nil
             media = PrivateModeMedia()
         }
-        let keys: any KeystrokePosting = mode.mayAskForPermission ? SystemKeystrokes() : PrivateModeKeystrokes()
+        let systemKeys: any KeystrokePosting = mode.mayAskForPermission ? SystemKeystrokes() : PrivateModeKeystrokes()
+        let keys: any KeystrokePosting
+        if mode.makesPanel {
+            let host = TypingWindowHost()
+            host.start()
+            WebTyping.shared.host = host
+            typingHost = host
+            // A keystroke button in typing mode first gives the keyboard back to the front app.
+            keys = FocusReturningKeystrokes(inner: systemKeys) { await host.returnFocusForKeystroke() }
+        } else {
+            keys = systemKeys
+        }
         // Private mode makes no system workspace and no command runner, so no action can open an app, a URL or a process.
         let workspace: any WorkspaceOpening = mode.actsOnSession ? SystemWorkspace() : PrivateModeWorkspace()
         let commands: any CommandRunning = mode.actsOnSession ? SystemCommands() : PrivateModeCommands()
