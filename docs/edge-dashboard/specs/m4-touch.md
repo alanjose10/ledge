@@ -1,6 +1,6 @@
 # Edge Dashboard, Milestone 4: Touch — Design
 
-Status: approved by the owner, 2026-12-11. This document is the separate design that §11.2 and §14 of
+Status: approved by the owner, 2026-12-11. Built and checked on the hardware, 2026-12-11. This document is the separate design that §11.2 and §14 of
 `design.md` ask for. It uses the answers of the touch spike in the decision log of
 `design.md` (2026-12-11). Items that need a check on the hardware have the mark
 **[verify]**.
@@ -19,8 +19,9 @@ The owner wants four gestures: tap, hold, horizontal swipe and vertical scroll.
 ### Goals
 
 - A tap operates the widget under the finger, as a mouse click does now.
-- A hold on a `core.button` with a `holdAction` runs that action. A hold on a different
-  widget, or on a button with no `holdAction`, acts as a tap at release.
+- A hold on a `core.button` with a `holdAction` runs that action. A hold on a button
+  with no `holdAction` runs nothing. A hold on a different widget acts as a tap at
+  release.
 - A horizontal swipe changes to the next or the previous page, everywhere on the
   page, also on a web widget.
 - A vertical drag scrolls the content under the finger. In milestone 4 only `core.web`
@@ -32,7 +33,8 @@ The owner wants four gestures: tap, hold, horizontal swipe and vertical scroll.
 ### Non-goals
 
 - Multi-touch. The device gives one point only (spike, Q1).
-- Momentum after a scroll. The scroll stops when the finger leaves the screen **[call]**.
+- Momentum after a scroll. The scroll stops when the finger leaves the screen. The owner
+  parked momentum as a later improvement (§14 of `design.md`).
 - Scroll in the session list, the status list or a different native widget. These
   widgets show "+N more" today; scroll in them is separate widget work.
 - A page that follows the finger during a swipe. The page changes at release **[call]**.
@@ -181,8 +183,11 @@ scale 1:
   `leftMouseUp` at a point outside each widget, so that no button fires **[verify]**.
   For scroll it makes a `CGEvent` scroll event in pixel units with the phase, and turns it
   into an `NSEvent`.
-- Sends each event through a path that the local event monitors see **[verify]**. The
-  candidate is `NSApp.postEvent(_:atStart:)`. Spike Q4 and Q5 used `NSWindow.sendEvent`.
+- Sends each mouse event with `NSApp.postEvent(_:atStart:)`, so that the local event
+  monitors see it. A scroll event made from a `CGEvent` has no window, and AppKit sends it
+  to the window under the real cursor. So the injector hit-tests the panel at the start of
+  a scroll and gives each scroll event of that gesture to that view with
+  `scrollWheel(with:)` (checked on the hardware, 2026-12-11).
 - Calls `DashboardModel.switchPage(.next)` or `.previous` for a page output.
 - Never moves the cursor, never activates the app and never makes the panel key.
 
@@ -195,8 +200,8 @@ scale 1:
   `action`.
 - At the hold time the tile gives a short pulse, so that the owner knows the hold action
   ran **[call]**.
-- A button with no `holdAction` keeps its current behaviour: the release runs `action`,
-  also after a long press.
+- A button with no `holdAction` runs `action` at a release before the hold time. A
+  release after the hold time runs nothing, and the tile gives no pulse.
 - The mouse gets the same hold, because the button sees the same press and release.
 
 ### 5.6 Locked screen, screen saver, sleep
@@ -308,3 +313,6 @@ All the manual checks pass on the Edge, and the owner uses touch for a full work
   nothing while the screen is locked, the screen saver shows or the session is not
   active. The first touch on sleeping displays only wakes them. These are calls of the
   designer, for the owner to check.
+- 2026-12-11: After the hardware checks, the owner decided that a hold on a button with
+  no `holdAction` runs nothing, because a long press that still opens the app feels
+  wrong. Momentum scroll is parked as a later improvement.

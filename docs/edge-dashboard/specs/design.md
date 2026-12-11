@@ -202,8 +202,12 @@ On a canvas of 2560×720 points, `unit` is 1. In the default simulator it is 0.5
 
 ### 6.5 Menu bar item
 
-Items: the layout error, if one exists; Reload Layout; Open Layout File; Reveal Config
-Folder; Page (submenu); Display (submenu); Show Simulator; Start at Login; Quit.
+Items: the layout error, if one exists; Grant Input Monitoring Permission… (only when
+the touch device is in use and the permission is not granted); Grant Accessibility
+Permission… (only when the layout needs it); Reload Layout; Open Layout File; Reveal
+Config Folder; Page (submenu); Display (submenu); Show Simulator; Start at Login; Quit.
+Each open of the menu tries the touch seize again, so a grant takes effect with no
+restart.
 
 ## 7. Grid and layout
 
@@ -467,7 +471,7 @@ minute, or on the second when `showSeconds` is on.
 ### 10.2 `core.button`
 
 Sizes: 1×1, 2×1, 2×2. Config: `icon` (an SF Symbol name, or `app`), `iconApp`,
-`iconFile`, `label`, `color`, `action` (necessary), `stateTopic`.
+`iconFile`, `label`, `color`, `action` (necessary), `holdAction`, `stateTopic`.
 
 The icon `app` shows the icon of the app of an `open-app` action. For another action it
 shows the icon of the app that `iconApp` names with a bundle identifier. With no `icon`,
@@ -482,6 +486,12 @@ When `stateTopic` is set, the value of that topic overrides the look. The value 
 object with optional `icon`, `label`, `color` and `badge` fields. This gives a button
 that shows live state, for example a mute button. A tap runs the action with the origin
 `.layout`.
+
+`holdAction` is an optional action with the same kinds and the same origin as `action`.
+When a press reaches 0.5 s, a button with a `holdAction` runs it at once and gives a
+short pulse; the release then runs nothing. A button with no `holdAction` runs `action`
+only for a release before 0.5 s; a longer press runs nothing. The mouse and touch get
+the same rule.
 
 ### 10.3 Generic topic widgets
 
@@ -665,14 +675,17 @@ faint square in the shape of a 1×1 button, which takes no touch.
 
 ### 11.1 Version 1
 
-`TouchService` is the one interface for input from the Edge. In version 1 it has one
-implementation, `PointerInput`, which does nothing: the mouse reaches the panel through
-normal AppKit events. macOS treats a touch as an absolute pointer and maps the full Edge
-to the full main display, not to the Edge. Touch is thus unusable until milestone 4, and
-the mouse stays the input.
+`TouchService` is the one interface for input from the Edge. Its implementation is
+`HIDTouchInput`, which seizes the touch device with the Input Monitoring permission.
+Without the permission macOS treats a touch as an absolute pointer and maps the full Edge
+to the full main display, so the app asks for it. The design of milestone 4 is
+`m4-touch.md`.
 
-Gestures that widgets can use: tap, long press, horizontal swipe on the grid for pages,
-and vertical scroll in a widget. Multi-touch is not necessary.
+Gestures: tap, hold (§10.2), a horizontal swipe anywhere on the page for the next or the
+previous page, and a vertical drag that scrolls the view under the finger (no momentum).
+The device gives one point only. A touch does nothing while the screen is locked, the
+screen saver shows or the session is not active; the first touch on sleeping displays
+only wakes them. Private mode never opens the touch device.
 
 ### 11.2 Spike on the day the hardware arrives
 
@@ -696,7 +709,8 @@ after. Milestone 4 gets its own design after the spike.
 ## 12. Errors and logs
 
 - The app uses `os.Logger` with the subsystem `io.github.alanjose10.EdgeDashboard` and one category
-  for each area: `layout`, `state`, `socket`, `action`, `media`, `claude`, `display`.
+  for each area: `layout`, `state`, `socket`, `action`, `media`, `claude`, `display`,
+  `touch`. The `touch` category never has coordinates above the debug level.
 - Logs never contain state values, keystroke content or command output above the debug
   level, because these can hold private data. They contain topics, action kinds and causes.
 - No input from a file, the socket or a web page can stop the app. Each such fault
@@ -729,11 +743,12 @@ Each milestone ends with a usable app.
 | 1 | Sticky grid | Package and `make app`. Panel, simulator, `DisplayManager`, menu bar item. Layout model, validation, hot reload. Registry, `core.clock`, `core.button` with the `open-app`, `open-url` and `page` actions. | The manual panel checklist passes on a second display. An edit to `layout.json` shows in less than 1 s. |
 | 2 | State and actions | `StateStore`, `SocketServer`, `edgectl`. All action kinds and the origin rule. Generic topic widgets and the button `stateTopic`. | `edgectl publish` changes a widget. A keystroke button operates the frontmost app. |
 | 3 | Claude Code, music, web | `claude-hook`, `ClaudeSessionMapper`, `claude.sessions`. `NowPlayingService` with the Chrome backend, `core.now-playing`. `core.web`. Start at login. | The owner uses the dashboard for a full work day. |
-| 4 | Touch | The spike of §11.2, then direct HID input. Separate design. | Needs the hardware. |
+| 4 | Touch | The spike of §11.2, then direct HID input (`m4-touch.md`): seize, gestures, injection into the panel, the gate for the locked screen, `holdAction`. | Done 2026-12-11: each hardware check passes. |
 
 After milestone 4, in an order to decide then: the web widget bridge and plugins, edit
 mode, calendar, context profiles, portrait orientation, a backend that gives the artist, the artwork
-and the play state (MediaRemote or a different source), notarization.
+and the play state (MediaRemote or a different source), notarization, momentum after a touch
+scroll (a flick goes on and slows down, as on a trackpad).
 
 A handoff document for each milestone goes in `../plans/handoff-m<N>.md`.
 
@@ -753,6 +768,8 @@ A handoff document for each milestone goes in `../plans/handoff-m<N>.md`.
 - The product name. "EdgeDashboard" is a placeholder in paths and in the bundle identifier.
 
 ## 17. Decision log
+
+- 2026-12-11: Milestone 4 as built (`m4-touch.md`, `plans/m4-deviations.md`). Touch scroll goes straight to the view under the finger, because a scroll event made from a `CGEvent` has no window and AppKit sends it to the window under the real cursor. A hold on a button with no `holdAction` runs nothing. Momentum scroll is a later improvement.
 
 - 2026-12-11: Answers of the touch spike (§11.2), on macOS 27 with an Apple M4 and the Edge connected by USB-C.
   - Q0: macOS treats a touch as an absolute pointer and maps the full Edge to the full main display. A touch at 52.6 % and 36.6 % of the Edge puts the cursor at the same fractions of the main display.
