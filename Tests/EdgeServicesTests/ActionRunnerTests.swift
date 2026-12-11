@@ -181,7 +181,7 @@ private let example = URL(string: "https://example.com")!
         let pages = RecordingPages()
         let runner = ActionRunner(workspace: workspace, keys: keys, commands: commands, media: media, pages: { pages })
         let denied: [Action] = [
-            .openURL(example), .shell(command: "x", cwd: nil), .keystroke(try KeyChord(parsing: "a")),
+            .openURL(example), .shell(command: "x", cwd: nil), .keystroke(try KeyChord(parsing: "a")), .timer(id: "focus", op: .toggle),
             .multi(actions: [.page(.next), .media(.toggle)], delayMs: 0),
         ]
         for action in denied {

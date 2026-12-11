@@ -82,6 +82,8 @@ public final class ActionRunner: Sendable {
                 if case .failure(let failure) = await execute(step, origin: origin) { return .failure(failure) }
             }
             return .success(())
+        case .timer:
+            return .failure(RunFailure(.failed("no timer")))
         case .page(let target):
             return await MainActor.run {
                 guard let switcher = pages() else { return .failure(RunFailure(.failed("no page switcher"))) }
