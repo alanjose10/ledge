@@ -11,6 +11,10 @@ import EdgeServices
     private var observer: (any NSObjectProtocol)?
 
     private(set) var target: DisplayInfo?
+    /// The screen of the target, where the panel is. Nil when the panel is not shown.
+    private(set) var screen: NSScreen?
+    /// Nil in private mode, and until the app makes the touch input.
+    weak var touchInjector: TouchInjector?
 
     init(panel: DashboardPanel, defaults: UserDefaults = .standard) {
         self.panel = panel
@@ -54,10 +58,15 @@ import EdgeServices
         target = DisplayPicker.pick(from: present, savedUUID: selectedUUID)
         if let target, let screen = screens.first(where: { Self.info(for: $0)?.uuid == target.uuid }) {
             EdgeLog.display.info("target name=\(target.name, privacy: .public)")
+            self.screen = screen
+            // Before the panel moves, so that the injector ends a gesture in the old frame.
+            touchInjector?.screenChanged(screen)
             panel.attach(to: screen)
         } else {
             target = nil
+            screen = nil
             EdgeLog.display.info("no target")
+            touchInjector?.screenChanged(nil)
             panel.detach()
         }
     }

@@ -19,6 +19,9 @@ private final class LayoutProblemBox: Sendable {
     private var simulator: SimulatorWindow?
     private var displayManager: DisplayManager?
     private var statusItem: StatusItemController?
+    /// Nil in private mode, which never opens the touch device.
+    private var touchInjector: TouchInjector?
+    private var sessionConditions: SessionConditionsMonitor?
     private var layoutStore: LayoutStore?
     private var stateService: StateService?
     private var socketServer: SocketServer?
@@ -175,6 +178,19 @@ private final class LayoutProblemBox: Sendable {
             }
             displayManager.start()
             self.displayManager = displayManager
+
+            if mode.usesTouchDevice {
+                let touch = HIDTouchInput()
+                let conditions = SessionConditionsMonitor()
+                let injector = TouchInjector(service: touch, panel: panel, pages: model, conditions: conditions)
+                displayManager.touchInjector = injector
+                injector.screenChanged(displayManager.screen)
+                conditions.start()
+                injector.start()
+                statusItem?.touchService = touch
+                touchInjector = injector
+                sessionConditions = conditions
+            }
         }
 
         let showSimulator: Bool

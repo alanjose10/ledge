@@ -23,6 +23,8 @@ import EdgeWidgets
     var canReload = false
     /// False when the socket server did not start. The app then runs with no local API.
     var socketAvailable = true
+    /// Nil in private mode, which never uses the touch device.
+    var touchService: (any TouchService)?
 
     init(
         model: DashboardModel, displayManager: DisplayManager, defaults: UserDefaults = .standard,
@@ -62,6 +64,15 @@ import EdgeWidgets
             menu.addItem(item)
         }
         if !errors.isEmpty { menu.addItem(.separator()) }
+
+        if let touchService {
+            // A retry: the input starts after a grant, and the start returns at once while the input runs.
+            touchService.start()
+            if InputMonitoringPermission.status != .granted {
+                menu.addItem(item("Grant Input Monitoring Permission…", #selector(openInputMonitoringSettings)))
+                menu.addItem(.separator())
+            }
+        }
 
         // Checked each time the menu opens, so the item goes away after the user grants the permission.
         if !AccessibilityPermission.isGranted, model.layout?.needsAccessibility == true {
@@ -166,6 +177,10 @@ import EdgeWidgets
 
     @objc private func openAccessibilitySettings() {
         NSWorkspace.shared.open(AccessibilityPermission.settingsURL)
+    }
+
+    @objc private func openInputMonitoringSettings() {
+        NSWorkspace.shared.open(InputMonitoringPermission.settingsURL)
     }
 
     @objc private func selectPage(_ sender: NSMenuItem) {

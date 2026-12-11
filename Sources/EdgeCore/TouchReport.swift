@@ -43,4 +43,15 @@ public enum TouchMapping {
             x: min(max(sample.x * screenSize.width, 0), max(screenSize.width - 1, 0)),
             y: min(max(sample.y * screenSize.height, 0), max(screenSize.height - 1, 0)))
     }
+
+    /// Turns a point with a top-left origin into window coordinates, which have a bottom-left origin.
+    public static func windowPoint(_ point: CGPoint, height: CGFloat) -> CGPoint {
+        CGPoint(x: point.x, y: height - point.y)
+    }
+
+    /// Turns a point on a screen, with a top-left origin, into a global Quartz point.
+    /// `screenFrame` is in AppKit global coordinates, and `primaryHeight` is the height of the primary display.
+    public static func quartzPoint(_ point: CGPoint, screenFrame: CGRect, primaryHeight: CGFloat) -> CGPoint {
+        CGPoint(x: screenFrame.minX + point.x, y: primaryHeight - screenFrame.maxY + point.y)
+    }
 }
