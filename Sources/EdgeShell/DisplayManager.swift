@@ -5,6 +5,7 @@ import EdgeServices
 /// Puts the panel on the target display, and follows display changes.
 @MainActor final class DisplayManager {
     static let savedDisplayKey = "targetDisplayUUID"
+    static let unlockedKey = "unlockEdge"
 
     private let panel: DashboardPanel
     private let defaults: UserDefaults
@@ -38,8 +39,25 @@ import EdgeServices
         }
     }
 
+    /// True when the panel is on one Space of the Edge only ("Unlock Edge"). Off by default.
+    var unlocked: Bool {
+        get { defaults.bool(forKey: Self.unlockedKey) }
+        set {
+            defaults.set(newValue, forKey: Self.unlockedKey)
+            applyUnlocked()
+        }
+    }
+
+    private func applyUnlocked() {
+        let unlocked = self.unlocked
+        EdgeLog.display.info("unlocked=\(unlocked, privacy: .public)")
+        panel.setJoinsAllSpaces(!unlocked)
+    }
+
     func start() {
         guard observer == nil else { return }
+        // Before the first attach, so that an unlocked panel orders in on the current Space only.
+        applyUnlocked()
         observer = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -55,6 +73,7 @@ import EdgeServices
             EdgeLog.display.info(
                 "display name=\(display.name, privacy: .public) uuid=\(display.uuid, privacy: .public)")
         }
+        let oldUUID = target?.uuid
         target = DisplayPicker.pick(from: present, savedUUID: selectedUUID)
         if let target, let screen = screens.first(where: { Self.info(for: $0)?.uuid == target.uuid }) {
             EdgeLog.display.info("target name=\(target.name, privacy: .public)")
@@ -62,6 +81,11 @@ import EdgeServices
             // Before the panel moves, so that the injector ends a gesture with the old frame. `postEvent` is
             // asynchronous, so the events it queues can still arrive after the move.
             touchInjector?.screenChanged(screen)
+            if unlocked, oldUUID != target.uuid {
+                // Unlocked, the attach keeps a shown panel on its Space, which is on the old display. Ordered out,
+                // the panel orders in on the current Space of the new display.
+                panel.detach()
+            }
             panel.attach(to: screen)
         } else {
             target = nil
