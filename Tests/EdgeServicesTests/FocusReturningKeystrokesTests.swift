@@ -27,4 +27,17 @@ import Testing
         }
         #expect(log.labels == ["focus", "keys"])
     }
+
+    // Checks that the key never posts when the focus return fails, and that the action gets a fixed cause.
+    @Test func failedReturnPostsNoKey() async {
+        let inner = FakeKeys()
+        let keys = FocusReturningKeystrokes(inner: inner) { throw DashboardHasKeyboard() }
+        do {
+            try await keys.post(KeyChord(modifiers: [], key: .character("x")))
+            Issue.record("The post did not throw")
+        } catch {
+            #expect((error as? any FixedCauseError)?.cause == "dashboard has the keyboard")
+        }
+        #expect(inner.posted.isEmpty)
+    }
 }

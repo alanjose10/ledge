@@ -127,7 +127,7 @@ private final class LayoutProblemBox: Sendable {
             WebTyping.shared.host = host
             typingHost = host
             // A keystroke button in typing mode first gives the keyboard back to the front app.
-            keys = FocusReturningKeystrokes(inner: systemKeys) { await host.returnFocusForKeystroke() }
+            keys = FocusReturningKeystrokes(inner: systemKeys) { try await host.returnFocusForKeystroke() }
         } else {
             keys = systemKeys
         }

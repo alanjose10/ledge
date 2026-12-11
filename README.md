@@ -786,11 +786,14 @@ The dashboard then takes the keyboard in "typing mode", and only for that tile.
 ```
 
 Typing mode starts when you tap a text field of the page: a text `input`, a `textarea` or an editable element.
+The tap must be on the field itself. A tap on a label or an icon that then moves the focus to a field does not start typing mode.
 The focus of the field must come 1 s or less after your tap on the same tile.
 The app records the time of the tap itself. A page that moves the focus to a field with no tap gets no keyboard.
 A tap starts typing mode one time only.
 
-When typing mode starts, the app notes the app in front, comes to the front, and makes the panel the key window.
+When typing mode starts, the app notes the app in front, asks to come to the front, and makes the panel the key window.
+macOS can refuse the request to come to the front, because a touch from the Edge does not go through the window server.
+The panel then takes the keyboard while the noted app stays the active app.
 
 Typing mode ends at each of these events:
 
@@ -802,14 +805,17 @@ Typing mode ends at each of these events:
 - A layout reload removes the tile, or sets `keyboard` to `false`.
 - 60 s go by with no key press.
 
-When typing mode ends, the panel stops being the key window, and the noted app comes to the front again.
-If that app quit, the dashboard stops being the active app.
+When typing mode ends, the page loses the keyboard, and the panel stops being the key window.
+This occurs also when macOS refuses the activation of the noted app.
+The noted app comes to the front again. If that app quit, the dashboard stops being the active app.
 
 While typing mode is on, the tile has a blue border and a keyboard symbol at its top right corner.
 When you see them, your keys go to the dashboard.
 
 A tap on a `keystroke` button during typing mode first ends typing mode.
 The app waits until the noted app is in front again, for at most 0.5 s. Then the button sends its keys to that app.
+A button up to 2 s after the end of typing mode also waits.
+If a dashboard window still has the keyboard after the wait, the button sends no key. The action fails with the cause `dashboard has the keyboard`.
 
 A layout change to `keyboard` gives the tile a new page.
 The simulator window takes the keyboard in typing mode as the panel does.
@@ -1073,7 +1079,11 @@ Typing mode checks, on the Edge, with a `core.web` tile on `https://music.youtub
 - [ ] In typing mode, lock the screen. After the unlock, typing mode is off.
 - [ ] In typing mode, wait 60 s with no key. Typing mode ends.
 - [ ] In typing mode, quit the app that was in front. At the end of typing mode, no dashboard window keeps the keyboard.
-- [ ] Note if the tap from the Edge activates the app. If it does not, typing mode ends after about 1 s, and the log shows `keyLost`.
+- [ ] After typing mode ends, type in the front app. No key reaches the tile.
+- [ ] Do the check above for each end: Esc, Return, a tap outside, a `keystroke` button and 60 s idle.
+- [ ] Note the log lines "Typing mode start" and "Typing mode end". They show `appActive`, `windowKey` and the front app.
+- [ ] End typing mode, then tap a song row of the tile. No border shows.
+- [ ] In typing mode, tap the search field of a second web tile with `keyboard: true`. At the end, the first noted app gets the keys again.
 - [ ] A touch at each of the four corners hits within a few points of the corner.
 - [ ] Touch works again after you unplug and plug in the Edge.
 - [ ] Touch works again after sleep and wake.

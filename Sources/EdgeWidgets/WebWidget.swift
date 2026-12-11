@@ -415,6 +415,7 @@ private struct WebPageView: NSViewRepresentable {
         configuration.applicationNameForUserAgent = WebWidget.userAgentApplicationName
         if config.keyboard {
             WebTypingScript.install(in: configuration.userContentController, handler: context.coordinator)
+            context.coordinator.typingScriptInstalled = true
         }
         let view = WidgetWebView(frame: .zero, configuration: configuration)
         view.navigationDelegate = context.coordinator
@@ -475,7 +476,9 @@ private struct WebPageView: NSViewRepresentable {
         coordinator.live = nil
         let token = coordinator.typingToken
         Task { @MainActor in WebTyping.shared.unregister(token, view: view) }
-        WebTypingScript.uninstall(from: view.configuration.userContentController)
+        if coordinator.typingScriptInstalled {
+            WebTypingScript.uninstall(from: view.configuration.userContentController)
+        }
         view.stopLoading()
         view.navigationDelegate = nil
         view.uiDelegate = nil
@@ -491,6 +494,8 @@ private struct WebPageView: NSViewRepresentable {
     let typingToken: Int
     /// While the view is in the window, `live` holds it.
     weak var webView: WidgetWebView?
+    /// True when the view has the typing script, so only that view removes the scripts of its controller.
+    var typingScriptInstalled = false
     /// Nil in the simulator, which has no live web views.
     var live: LiveWebTile?
     /// True while the live web view is in the "Open Web Tile" window.

@@ -160,13 +160,7 @@ private let typingLog = Logger(subsystem: "io.github.alanjose10.EdgeDashboard", 
     }
 
     private func noteKey(_ event: NSEvent) {
-        let key: TypingGate<Int>.Key =
-            switch event.keyCode {
-            case 53: .escape
-            // Return, and Enter on the keypad.
-            case 36, 76: .return
-            default: .other
-            }
+        let key = TypingGate<Int>.Key(keyCode: event.keyCode)
         apply(gate.key(key, at: Self.uptime), afterEvent: key != .other)
     }
 
@@ -212,9 +206,13 @@ enum WebTypingScript {
             return element.tagName === "INPUT" && textTypes.has(String(element.type || "text").toLowerCase());
           };
           const post = (state) => window.webkit.messageHandlers.\(handlerName).postMessage(state);
+          // The elements under the last real tap. Only a field that the tap was on counts, so a page that moves
+          // the focus to a hidden field after a tap on another element gets no keyboard.
+          let tapPath = [];
+          const tapped = (element) => editable(element) && tapPath.includes(element);
           let inside = false;
           const report = () => {
-            const now = editable(deepActive());
+            const now = tapped(deepActive());
             if (now !== inside) {
               inside = now;
               post(now ? "in" : "out");
@@ -222,10 +220,20 @@ enum WebTypingScript {
           };
           document.addEventListener("focusin", report, true);
           document.addEventListener("focusout", () => setTimeout(report, 0), true);
-          // A tap on a field that has the focus already gives no focusin, so the tap reports the focus again.
-          document.addEventListener("pointerdown", () => setTimeout(() => {
-            if (inside) { post("in"); } else { report(); }
-          }, 0), true);
+          // A tap on a field that has the focus already gives no focusin, so each real tap calculates the state
+          // again. A field can keep the focus after typing mode ends, so the old state does not count.
+          document.addEventListener("pointerdown", (event) => {
+            if (!event.isTrusted) return;
+            tapPath = event.composedPath();
+            setTimeout(() => {
+              if (tapped(deepActive())) {
+                inside = true;
+                post("in");
+              } else {
+                report();
+              }
+            }, 0);
+          }, true);
         })();
         """
 

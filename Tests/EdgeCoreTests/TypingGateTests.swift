@@ -165,4 +165,14 @@ import Testing
         #expect(gate.tick(now: 219.9) == .ended("a", .idle))
         #expect(gate.tick(now: 400) == nil)
     }
+
+    // Checks that the key codes of Esc, Return and keypad Enter map to their keys, and each other code is a plain key.
+    @Test func keyCodesMapToKeys() {
+        #expect(Gate.Key(keyCode: 53) == .escape)
+        #expect(Gate.Key(keyCode: 36) == .return)
+        #expect(Gate.Key(keyCode: 76) == .return)
+        for code: UInt16 in [0, 48, 51, 52, 75, 77, 117, UInt16.max] {
+            #expect(Gate.Key(keyCode: code) == .other, "\(code)")
+        }
+    }
 }

@@ -9,7 +9,19 @@ public struct TypingGate<Tile: Hashable & Sendable>: Sendable {
     /// Typing mode ends after this time with no key press.
     public static var idleLimit: TimeInterval { 60 }
 
-    public enum Key: Sendable { case escape, `return`, other }
+    public enum Key: Sendable {
+        case escape, `return`, other
+
+        /// The virtual key code of a key press: 53 is Esc, 36 is Return and 76 is Enter on the keypad.
+        public init(keyCode: UInt16) {
+            self =
+                switch keyCode {
+                case 53: .escape
+                case 36, 76: .return
+                default: .other
+                }
+        }
+    }
 
     public enum EndReason: Sendable, Equatable {
         case focusOut, escape, returnKey, tapOutside, pageChange, sessionLocked, tileRemoved, idle, keystrokeButton

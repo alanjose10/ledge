@@ -1,4 +1,5 @@
 import AppKit
+import EdgeCore
 import EdgeServices
 import EdgeWidgets
 
@@ -8,19 +9,28 @@ import EdgeWidgets
 }
 
 /// Gives the keyboard to the dashboard window in typing mode, and gives it back to the app that was in front.
+///
+/// The touch of the Edge never reaches the window server: `TouchInjector` posts it into the queue of the app. Also,
+/// the panels are non-activating. So the app is often not active in typing mode, and macOS 14 and later can refuse
+/// `NSApp.activate()`. A non-activating panel is still key then, and it keeps the keyboard until the code takes key
+/// status away. A request to activate the noted app does not do that, because that app is still the active app.
 @MainActor final class TypingWindowHost: NSObject, TypingHost {
     /// The longest wait for the noted app to become active before a keystroke button posts its key.
     static let activationLimit: Duration = .milliseconds(500)
 
     private weak var window: (any TypingWindow)?
+    /// The window of the last typing mode. A keystroke button checks that it is not key.
+    private weak var lastWindow: (any TypingWindow)?
     /// The app that was in front when typing mode started.
     private var noted: NSRunningApplication?
     /// The app that must be active again before a keystroke button posts its key.
-    private var pendingReturn: NSRunningApplication?
+    private var focusReturn = FocusReturn<pid_t>()
     private var observers: [any NSObjectProtocol] = []
 
     private static let screenLocked = "com.apple.screenIsLocked"
     private static let screenSaverStarted = "com.apple.screensaver.didstart"
+    private static var uptime: TimeInterval { ProcessInfo.processInfo.systemUptime }
+    private static var ownPID: pid_t { NSRunningApplication.current.processIdentifier }
 
     /// The screen lock, the screen saver, the sleep and a switch of user end typing mode.
     func start() {
@@ -42,6 +52,16 @@ import EdgeWidgets
                     MainActor.assumeIsolated { WebTyping.shared.end(.sessionLocked) }
                 })
         }
+        observers.append(
+            workspace.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) {
+                [weak self] note in
+                let pid = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?
+                    .processIdentifier
+                MainActor.assumeIsolated {
+                    guard let self, let pid else { return }
+                    self.focusReturn.activated(pid, dashboard: Self.ownPID)
+                }
+            })
     }
 
     @objc private func sessionEnded(_ notification: Notification) {
@@ -51,9 +71,10 @@ import EdgeWidgets
     func beginTyping(in view: NSView) -> Bool {
         guard let window = view.window as? any TypingWindow else { return false }
         let front = NSWorkspace.shared.frontmostApplication
-        noted = front?.processIdentifier == NSRunningApplication.current.processIdentifier ? nil : front
-        pendingReturn = nil
+        let pid = focusReturn.noteAtStart(front: front?.processIdentifier, dashboard: Self.ownPID, at: Self.uptime)
+        noted = pid.flatMap { NSRunningApplication(processIdentifier: $0) }
         self.window = window
+        lastWindow = window
         window.allowsTyping = true
         NSApp.activate()
         window.makeKey()
@@ -61,41 +82,74 @@ import EdgeWidgets
             endTyping()
             return false
         }
+        Self.logState("Typing mode start", window: window)
         EdgeLog.layout.info("The dashboard took the keyboard for a web tile")
         return true
     }
 
+    /// After each end, the web view is not first responder, the window cannot become key and is not key. This holds
+    /// whether or not the activation of the noted app works.
     func endTyping() {
-        window?.allowsTyping = false
-        window = nil
-        let target = noted
+        let window = self.window
+        self.window = nil
+        let target = noted.flatMap { $0.isTerminated ? nil : $0 }
         noted = nil
-        if let target, !target.isTerminated {
-            pendingReturn = target
-            if NSApp.isActive { NSApp.yieldActivation(to: target) }
-            if target.activate() { return }
+        if let window { Self.logState("Typing mode end, before the return", window: window) }
+        // First take the first responder away, so a stray key reaches no page.
+        if let window, !window.makeFirstResponder(nil) {
+            EdgeLog.layout.error("The web view did not give up the first responder")
         }
-        pendingReturn = nil
-        NSApp.deactivate()
+        window?.allowsTyping = false
+        focusReturn.ended(returningTo: target?.processIdentifier, at: Self.uptime)
+        if let target {
+            if NSApp.isActive { NSApp.yieldActivation(to: target) }
+            target.activate()
+        } else {
+            NSApp.deactivate()
+        }
+        if let window {
+            Self.giveUpKey(window)
+            Self.logState("Typing mode end, after the return", window: window)
+        }
     }
 
-    /// Ends typing mode, then waits until the noted app is active again, so the key of a keystroke button
-    /// reaches that app and not the dashboard. The wait has a limit.
-    func returnFocusForKeystroke() async {
+    /// Ends typing mode, then waits until the noted app is active again, so the key of a keystroke button reaches
+    /// that app and not the dashboard. The wait has a limit. If a dashboard window still has the keyboard after
+    /// that, this throws, and the key does not post.
+    func returnFocusForKeystroke() async throws {
         WebTyping.shared.end(.keystrokeButton)
-        guard let target = pendingReturn else { return }
-        pendingReturn = nil
-        // When the dashboard is not active, the activation of the noted app is complete or another app is in front.
-        guard NSApp.isActive else { return }
-        let pid = target.processIdentifier
-        if NSWorkspace.shared.frontmostApplication?.processIdentifier == pid { return }
-        let waiter = ActivationWaiter()
-        await withCheckedContinuation { continuation in
-            waiter.start(pid: pid, limit: Self.activationLimit, continuation: continuation)
+        if let pid = focusReturn.takeKeystrokeTarget(at: Self.uptime),
+            NSWorkspace.shared.frontmostApplication?.processIdentifier != pid
+        {
+            let waiter = ActivationWaiter()
+            await withCheckedContinuation { continuation in
+                waiter.start(pid: pid, limit: Self.activationLimit, continuation: continuation)
+            }
+            if waiter.timedOut {
+                EdgeLog.action.info("The noted app did not become active in time")
+            }
         }
-        if waiter.timedOut {
-            EdgeLog.action.info("The front app did not become active in time; the key posts anyway")
-        }
+        guard let window = lastWindow, window.isKeyWindow else { return }
+        // Typing mode is off here, so the key status is left over.
+        Self.giveUpKey(window)
+        guard window.isKeyWindow else { return }
+        Self.logState("Keystroke refused", window: window)
+        throw DashboardHasKeyboard()
+    }
+
+    /// AppKit does not read `canBecomeKey` again for the key window. An order out takes the key status away, and the
+    /// keyboard goes back to the active app.
+    private static func giveUpKey(_ window: any TypingWindow) {
+        guard window.isKeyWindow, !window.allowsTyping else { return }
+        window.orderOut(nil)
+        window.orderFrontRegardless()
+    }
+
+    private static func logState(_ moment: StaticString, window: NSWindow) {
+        let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "none"
+        EdgeLog.layout.info(
+            "\(moment, privacy: .public): appActive=\(NSApp.isActive, privacy: .public) windowKey=\(window.isKeyWindow, privacy: .public) front=\(front, privacy: .public)"
+        )
     }
 }
 
