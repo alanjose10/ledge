@@ -54,6 +54,10 @@ The design fails, also if it works in other respects, when one of these occurs:
   needs `NSCalendarsFullAccessUsageDescription` in `Info.plist`.
 - UserNotifications needs its own permission. The app is an agent (`LSUIElement`) and is
   never active. **[verify]** macOS shows the prompt and the banner for it.
+- macOS can put an agent app that is never active into App Nap. Timers can then fire late.
+  The timer service must end a timer and send its notification on time. It schedules a
+  wall-clock timer for the end time. If App Nap delays it, the service holds a
+  `ProcessInfo` activity while a timer runs **[verify]**.
 - A widget view exists only while its page shows (§8.2 of `design.md`). Data that must
   continue lives in a service.
 - `StateStore` writes `state.json` at most 1 s after a change, and loads it at start.
@@ -351,6 +355,8 @@ Add these to the manual checklist in the README:
 - After a page change or a restart of the app, the time of a timer is correct.
 - At the end, the tile pulses and one notification with a sound shows. Without the
   permission, only the tile pulses.
+- Start a 2-minute timer. Put a different app in front and do not touch the dashboard.
+  The notification comes in 2 seconds or less after the end.
 
 ## 8. Done when
 
