@@ -14,8 +14,6 @@ import WebKit
     private let tiles: LiveWebTiles
     private var controllers: [String: WebTileWindowController] = [:]
     private var titles: [String: String] = [:]
-    /// The app that was in front before the first window opened. It gets the keys of keystroke buttons again.
-    private var previousApp: NSRunningApplication?
 
     init(tiles: LiveWebTiles) {
         self.tiles = tiles
@@ -35,7 +33,6 @@ import WebKit
     // MARK: WebTileWindowHost
 
     func showWindow(for tile: LiveWebTile) {
-        noteFrontApp()
         let controller = WebTileWindowController(tile: tile, title: titles[tile.widgetID] ?? tile.widgetID) {
             [weak self] controller in self?.windowDidClose(controller)
         }
@@ -47,7 +44,6 @@ import WebKit
 
     func bringWindowToFront(for tile: LiveWebTile) {
         guard let controller = controllers[tile.widgetID] else { return }
-        noteFrontApp()
         controller.raise()
         Self.logState("Web tile window to the front", window: controller.window)
     }
@@ -56,21 +52,12 @@ import WebKit
         controllers[tile.widgetID]?.window.close()
     }
 
-    // MARK: Focus
-
-    private func noteFrontApp() {
-        guard controllers.isEmpty else { return }
-        let front = NSWorkspace.shared.frontmostApplication
-        previousApp = front?.processIdentifier == NSRunningApplication.current.processIdentifier ? nil : front
-    }
-
     private func windowDidClose(_ controller: WebTileWindowController) {
         let widgetID = controller.tile.widgetID
         if controllers[widgetID] === controller { controllers[widgetID] = nil }
         // Without a live window, the tile is in its tile again, or it went away.
         controller.tile.windowClosed()
         EdgeLog.layout.info("A web tile window closed")
-        if controllers.isEmpty { giveBackFocus() }
         Self.logState("Web tile window close", window: nil)
     }
 
@@ -78,20 +65,9 @@ import WebKit
     private static func logState(_ moment: StaticString, window: NSWindow?) {
         let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "none"
         let key = window.map(\.isKeyWindow) ?? (NSApp.keyWindow != nil)
-        EdgeLog.layout.info(
-            "\(moment, privacy: .public): appActive=\(NSApp.isActive, privacy: .public) windowKey=\(key, privacy: .public) front=\(front, privacy: .public)"
+        EdgeLog.layout.debug(
+            "\(moment, privacy: .public): appActive=\(NSApp.isActive, privacy: .public) windowKey=\(key, privacy: .public) front=\(front, privacy: .private)"
         )
-    }
-
-    /// Keystroke buttons post their keys to the front app, so the dashboard must not stay in front.
-    private func giveBackFocus() {
-        defer { previousApp = nil }
-        guard NSApp.isActive else { return }
-        if let previousApp, !previousApp.isTerminated {
-            NSApp.yieldActivation(to: previousApp)
-            if previousApp.activate() { return }
-        }
-        NSApp.deactivate()
     }
 }
 
@@ -108,6 +84,8 @@ import WebKit
     private var observations: [NSKeyValueObservation] = []
     private var popUps: [NSWindow] = []
     private var isClosed = false
+    /// For the tile web view and each pop-up view.
+    private var reloads = ReloadLimiter<ObjectIdentifier>()
 
     private static let backID = NSToolbarItem.Identifier("back")
     private static let forwardID = NSToolbarItem.Identifier("forward")
@@ -366,6 +344,10 @@ import WebKit
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        guard reloads.allowsReload(of: ObjectIdentifier(webView), at: ProcessInfo.processInfo.systemUptime) else {
+            EdgeLog.layout.error("The web content process of a web tile window ended again within 10 s, so no reload")
+            return
+        }
         EdgeLog.layout.error("The web content process of a web tile window ended")
         webView.reload()
     }
@@ -378,7 +360,9 @@ import WebKit
         _ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
         for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
-        guard !isClosed, OpenWebTile.allowsPopUp(navigationAction.request.url) else { return nil }
+        guard !isClosed, OpenWebTile.allowsPopUp(navigationAction.request.url, openPopUps: popUps.count) else {
+            return nil
+        }
         let popUpView = WKWebView(frame: NSRect(x: 0, y: 0, width: 520, height: 680), configuration: configuration)
         popUpView.navigationDelegate = self
         popUpView.uiDelegate = self
@@ -414,6 +398,14 @@ import WebKit
         _ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
         initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
         decisionHandler: @escaping @MainActor @Sendable (WKPermissionDecision) -> Void
+    ) {
+        decisionHandler(.deny)
+    }
+
+    @available(macOS 27.0, *)
+    func webView(
+        _ webView: WKWebView, requestGeolocationPermissionFor origin: WKSecurityOrigin,
+        initiatedByFrame frame: WKFrameInfo, decisionHandler: @escaping @MainActor @Sendable (WKPermissionDecision) -> Void
     ) {
         decisionHandler(.deny)
     }

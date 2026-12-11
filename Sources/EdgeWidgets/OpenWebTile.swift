@@ -13,7 +13,7 @@ public struct OpenWebTileEntry: Sendable, Equatable {
     public let isLoaded: Bool
 }
 
-/// "Open Web Tile": the live web view of a panel tile moves into a normal window that can take typing.
+/// "Open Web Tile": the live web view of a panel tile moves into a window that can take typing.
 public enum OpenWebTile {
     private static let maxNameLength = 40
 
@@ -46,6 +46,14 @@ public enum OpenWebTile {
         guard let url, let scheme = url.scheme?.lowercased() else { return false }
         if scheme == "about" { return isBlank(url) }
         return scheme == "https" || scheme == "http"
+    }
+
+    /// The most pop-ups of one window at a time.
+    public static let maxPopUps = 4
+
+    /// A new pop-up opens only for an allowed URL, and only while the window has fewer than `maxPopUps`.
+    public static func allowsPopUp(_ url: URL?, openPopUps: Int) -> Bool {
+        openPopUps < maxPopUps && allowsPopUp(url)
     }
 
     /// The navigation limits in the window and its pop-ups. They are the limits of the tile, except that a link

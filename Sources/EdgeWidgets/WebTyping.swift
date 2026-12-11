@@ -6,8 +6,8 @@ import WebKit
 
 /// The window side of typing mode. EdgeShell gives the keyboard to the window, and gives it back.
 @MainActor public protocol TypingHost: AnyObject {
-    /// Notes the front app, lets the window of `view` become key, activates the app and makes `view` the first
-    /// responder. False when the window cannot take the keyboard.
+    /// Notes the front app, lets the window of `view` become key, and makes `view` the first responder. False when
+    /// the window cannot take the keyboard.
     func beginTyping(in view: NSView) -> Bool
     /// The window stops being key and the noted app becomes active again.
     func endTyping()

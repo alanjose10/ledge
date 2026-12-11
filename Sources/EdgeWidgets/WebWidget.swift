@@ -155,6 +155,11 @@ public enum WebWidget: BuiltInWidget {
         }
     }
 
+    /// The web view comes back from its window with a page that loaded there, so an old failure of the tile is stale.
+    static func clearsFailureOnReturn(url: URL?, isLoading: Bool) -> Bool {
+        url != nil && !isLoading
+    }
+
     /// A cancelled load, and a load that a newer navigation or the policy interrupted, are not failures.
     static func isIgnoredLoadError(_ error: NSError) -> Bool {
         (error.domain == NSURLErrorDomain && error.code == NSURLErrorCancelled)
@@ -599,6 +604,9 @@ private struct WebPageView: NSViewRepresentable {
         // The window did its own loads, so no load of the config URL is pending, and the idle time starts now.
         pendingHome = nil
         homeWatch.noteInput(at: Self.uptime)
+        if let webView, WebWidget.clearsFailureOnReturn(url: webView.url, isLoading: webView.isLoading) {
+            setFailed(false)
+        }
         startRefresh()
         startHomeWatch()
         if config.keyboard, let webView { WebTyping.shared.register(typingToken, view: webView) }

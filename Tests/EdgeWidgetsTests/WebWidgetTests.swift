@@ -365,4 +365,12 @@ private func tick(_ watch: inout WebWidget.HomeWatch, at now: TimeInterval, _ cu
         #expect(rule?.allows(GridSize(columns: 8, rows: 4)) == true)
         #expect(rule?.allows(GridSize(columns: 1, rows: 1)) == false)
     }
+
+    // A tile that gets back a page that the window loaded drops its old "Page not available" state.
+    @Test func returnClearsFailureOnlyForLoadedPage() {
+        let page = URL(string: "https://music.youtube.com/watch?v=1")
+        #expect(WebWidget.clearsFailureOnReturn(url: page, isLoading: false))
+        #expect(!WebWidget.clearsFailureOnReturn(url: page, isLoading: true))
+        #expect(!WebWidget.clearsFailureOnReturn(url: nil, isLoading: false))
+    }
 }

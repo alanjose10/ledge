@@ -8,8 +8,7 @@ private let liveLog = Logger(subsystem: "io.github.alanjose10.EdgeDashboard", ca
 
 /// The window side of "Open Web Tile". EdgeShell makes the window.
 @MainActor public protocol WebTileWindowHost: AnyObject {
-    /// Puts `tile.webView` in a new window, sets the delegates of the window, makes the window key and
-    /// activates the app.
+    /// Puts `tile.webView` in a new window, sets the delegates of the window, and makes the window key.
     func showWindow(for tile: LiveWebTile)
     func bringWindowToFront(for tile: LiveWebTile)
     /// Closes the window of `tile` as its close button does. The window calls `tile.windowClosed()`, which moves
@@ -136,7 +135,7 @@ final class WebTileContainer: NSView {
     func tapOnTile() {
         let step = placement.tapOnTile()
         let hasHost = owners?.windowHost != nil
-        liveLog.info(
+        liveLog.debug(
             "A tap on the placeholder of a web tile: step=\(String(describing: step), privacy: .public) host=\(hasHost, privacy: .public)"
         )
         if step == .closeWindowForReturn { owners?.windowHost?.closeWindow(for: self) }

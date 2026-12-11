@@ -96,6 +96,16 @@ private func entries(_ layout: ValidatedLayout?) -> [OpenWebTileEntry] {
         #expect(!OpenWebTile.allowsPopUp(nil))
     }
 
+    // A page can open at most 4 pop-ups at a time, so a pop-up loop cannot fill the screen with windows.
+    @Test func popUpCountIsCapped() {
+        let url = URL(string: "https://accounts.google.com/o/oauth2")
+        #expect(OpenWebTile.maxPopUps == 4)
+        #expect(OpenWebTile.allowsPopUp(url, openPopUps: 3))
+        #expect(!OpenWebTile.allowsPopUp(url, openPopUps: 4))
+        #expect(!OpenWebTile.allowsPopUp(url, openPopUps: 1_000))
+        #expect(!OpenWebTile.allowsPopUp(URL(string: "file:///etc/passwd"), openPopUps: 0))
+    }
+
     // In the window, a link to a new window opens a pop-up for a web URL, and a pop-up can start on an empty page.
     @Test func windowAllowsNewWindowsAndBlankMainFrame() throws {
         let config = try #require(URL(string: "https://music.youtube.com"))

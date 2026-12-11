@@ -748,6 +748,7 @@ By default, a page plays no sound or video until a tap.
 Set `autoplay` to `true` to let the page start media itself.
 A music player needs this to go from an ad to the song, and from one song to the next.
 The widget gets taps, drags and scrolls. It gets keyboard input only in typing mode, on a tile with `keyboard` set to `true`.
+Its page also gets keyboard input in its **Open Web Tile** window.
 To sign in to a tile with `keepData`, use **Open Web Tile** in the menu bar item. See [Open a web tile in a window](#open-a-web-tile-in-a-window).
 
 A web tile stays loaded when its page does not show.
@@ -805,8 +806,7 @@ Typing mode ends at each of these events:
 - 60 s go by with no key press.
 
 When typing mode ends, the page loses the keyboard, and the panel stops being the key window.
-This occurs also when macOS refuses the activation of the noted app.
-The noted app comes to the front again. If that app quit, the dashboard stops being the active app.
+Your keys then go to the app in front.
 
 While typing mode is on, the tile has a blue border and a keyboard symbol at its top right corner.
 When you see them, your keys go to the dashboard.
@@ -822,7 +822,7 @@ The simulator window takes the keyboard in typing mode as the panel does.
 ### Open a web tile in a window
 
 Out of typing mode the panel takes no keyboard input.
-To sign in, search or type in a page, open the tile in a normal window.
+To sign in, search or type in a page, open the tile in a window.
 
 1. Set `keepData` to `true` on the tile.
 2. In the menu bar item, select **Open Web Tile**, and then the tile.
@@ -841,7 +841,7 @@ What moves:
   To bring the window to the front, pick **Open Web Tile** again.
 - In the window, the page zoom is 1. In the tile, the page has the `zoom` of the tile again.
 - The 120 s return to `url` and `refreshSeconds` stop while the page is in the window. They start again when it comes back.
-- Typing mode of the tile does not start while the page is in the window. The window takes typing as a normal window does.
+- Typing mode of the tile does not start while the page is in the window. The window itself takes typing.
 - The simulator has its own pages. A page in the simulator never moves.
 - When the panel has no page for a tile, its entry shows "not loaded", and you cannot select it.
 
@@ -859,12 +859,15 @@ Pop-ups:
 - The pop-up shares the store of the tile, so `window.opener` works.
 - When the page of the pop-up closes itself, the pop-up window closes.
 - A pop-up opens only for an `https`, `http` or `about:blank` address. The tile itself still opens no pop-ups.
+- A window has at most 4 pop-ups at a time. The page cannot open a fifth pop-up.
 
 Close:
 
 - When the window closes, the same page goes back into the tile. The page stays where the window left it, and does not load again.
-- When the last window closes, the app that was in front before gets the focus again.
-- While the window has the keyboard, a `keystroke` button sends its keys to the window. Click the other app first.
+- When the window closes, your keys go to the app in front.
+- A `keystroke` button sends its keys to the app in front, also while the window has the keyboard.
+  The window and its pop-ups then lose the keyboard. To type in the window again, click it.
+- If a window of the dashboard keeps the keyboard, the button sends no key. The action fails with the cause `dashboard has the keyboard`.
 - A second selection of the same tile brings its open window to the front.
 - When a layout change removes the tile, or changes its `config` or its `id`, the window closes. The tile then gets a new page.
 
@@ -873,7 +876,8 @@ Other limits:
 - The window uses the store of the tile. The sign-in stays in that store only. No other tile and no Safari profile gets it.
 - The window identifies itself as Safari, as the tile does.
 - The sign-in stays after a restart, until the site ends it. A new tile `id` gets a new, empty store, so you sign in again.
-- The window refuses downloads, file uploads, the camera, the microphone and other URL schemes.
+- The window refuses downloads, file uploads, the camera, the microphone, the location and other URL schemes.
+- When the web content process of the window stops, the page loads again. After a second stop within 10 s, the window shows the stopped page and does not load it.
 
 ## Security
 
@@ -893,7 +897,9 @@ Other limits:
 - The weather service sends requests to Open-Meteo (`geocoding-api.open-meteo.com` and `api.open-meteo.com`).
   Only the city name (one time) and the position of the city leave the Mac. They go with no account and no key.
   Private mode sends no request. The app has no other network call of its own.
-- The web widget gets keyboard input only in typing mode, on a tile with `keyboard: true`. Only a real tap on a text field starts it. See [Type in a web tile](#type-in-a-web-tile).
+- The web widget gets keyboard input only in two places. See [Type in a web tile](#type-in-a-web-tile) and [Open a web tile in a window](#open-a-web-tile-in-a-window).
+  - Typing mode, on a tile with `keyboard: true`. Only a real tap on a text field starts it.
+  - The **Open Web Tile** window of a tile, and its pop-ups. A `keystroke` button takes the keyboard from them before it sends its keys.
 - On a tile with `keyboard: true`, a script of the app reports the focus of text fields to the app. It runs in a content world of its own, so the page cannot post to the app.
   The app accepts only the two messages `in` and `out`. The web widget has no other bridge to the app. A page cannot open a window or a URL in another app.
 
@@ -1055,7 +1061,7 @@ Touch checks, on the Edge, with the Input Monitoring permission:
 - [ ] **Open Web Tile** shows only when the layout has a `core.web` tile with `keepData`. It lists each such tile.
 - [ ] Play music in a `https://music.youtube.com` tile with `autoplay`. Open the tile in a window: the music continues. Close the window: the music continues.
 - [ ] Open the tile in a window. The tile shows **In a window · tap to bring back**.
-- [ ] Tap **In a window · tap to bring back** on the Edge. The window closes, the same page shows in the tile at its zoom, and the music continues. The keys go back to the front app. The log shows "A tap on the placeholder" and "A web tile window closed".
+- [ ] Tap **In a window · tap to bring back** on the Edge. The window closes, the same page shows in the tile at its zoom, and the music continues. The keys go back to the front app. The log shows "A web tile window closed". With `--debug`, the log also shows "A tap on the placeholder".
 - [ ] Cover the window with other app windows. Pick **Open Web Tile** for the tile again. The window comes to the front, and you can type in it.
 - [ ] Click the window with the mouse. It comes to the front and takes the keys. The menu bar stays with the other app.
 - [ ] In the window, Command-V pastes, and Command-W closes the window.
@@ -1068,6 +1074,10 @@ Touch checks, on the Edge, with the Input Monitoring permission:
 - [ ] Select **Clear Site Data**, and confirm. The page loads again, signed out. Restart the app: it is still signed out.
 - [ ] Restart the app. The tile is still signed in.
 - [ ] After the window closes, a `keystroke` button sends its keys to the app in front, not to the dashboard.
+- [ ] Open the tile in a window, and type in its search field. Then tap a `keystroke` button with Command-V. The keys go to the app in front, and the page gets no paste.
+- [ ] After that, type on the keyboard. No key reaches the window. Click the window: you can type in it again.
+- [ ] Do the two checks above with a Google sign-in pop-up as the key window.
+- [ ] With the window as the key window, tap a `keystroke` button. The log shows no "Keystroke refused" line.
 - [ ] While the window shows, a tap on the panel does not make the panel the key window.
 - [ ] While the window shows, remove the tile from `layout.json`. The window closes.
 - [ ] A `core.web` tile with `autoplay` plays music. Swipe to the next page: the music continues. Swipe back: the page shows as before, with no reload.
@@ -1089,7 +1099,8 @@ Typing mode checks, on the Edge, with a `core.web` tile on `https://music.youtub
 - [ ] In typing mode, quit the app that was in front. At the end of typing mode, no dashboard window keeps the keyboard.
 - [ ] After typing mode ends, type in the front app. No key reaches the tile.
 - [ ] Do the check above for each end: Esc, Return, a tap outside, a `keystroke` button and 60 s idle.
-- [ ] Note the log lines "Typing mode start" and "Typing mode end". They show `appActive`, `windowKey` and the front app.
+- [ ] Stream the log with `--debug`. Note the lines "Typing mode start" and "Typing mode end". They show `appActive`, `windowKey` and the front app.
+  The front app shows as `<private>` when the log hides private data.
 - [ ] End typing mode, then tap a song row of the tile. No border shows.
 - [ ] In typing mode, tap the search field of a second web tile with `keyboard: true`. At the end, the first noted app gets the keys again.
 - [ ] End typing mode with Esc, and then with a `keystroke` button. The Edge screen does not flash black.

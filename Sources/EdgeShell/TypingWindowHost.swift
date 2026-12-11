@@ -19,8 +19,6 @@ import EdgeWidgets
     static let activationLimit: Duration = .milliseconds(500)
 
     private weak var window: (any TypingWindow)?
-    /// The window of the last typing mode. A keystroke button checks that it is not key.
-    private weak var lastWindow: (any TypingWindow)?
     /// The app that was in front when typing mode started.
     private var noted: NSRunningApplication?
     /// The app that must be active again before a keystroke button posts its key.
@@ -74,7 +72,6 @@ import EdgeWidgets
         let pid = focusReturn.noteAtStart(front: front?.processIdentifier, dashboard: Self.ownPID, at: Self.uptime)
         noted = pid.flatMap { NSRunningApplication(processIdentifier: $0) }
         self.window = window
-        lastWindow = window
         window.allowsTyping = true
         window.makeKey()
         guard window.makeFirstResponder(view) else {
@@ -113,8 +110,9 @@ import EdgeWidgets
     }
 
     /// Ends typing mode, then waits until the noted app is active again, so the key of a keystroke button reaches
-    /// that app and not the dashboard. The wait has a limit. If a dashboard window still has the keyboard after
-    /// that, this throws, and the key does not post.
+    /// that app and not the dashboard. The wait has a limit. Then no dashboard window can keep the keyboard: also not
+    /// an "Open Web Tile" window or its pop-up. If a window still has the keyboard after the hand-back, this throws,
+    /// and the key does not post.
     func returnFocusForKeystroke() async throws {
         WebTyping.shared.end(.keystrokeButton)
         if let pid = focusReturn.takeKeystrokeTarget(at: Self.uptime),
@@ -128,11 +126,16 @@ import EdgeWidgets
                 EdgeLog.action.info("The noted app did not become active in time")
             }
         }
-        guard let window = lastWindow, window.isKeyWindow else { return }
-        // Typing mode is off here, so the key status is left over.
-        giveUpKey(window)
-        guard window.isKeyWindow else { return }
+        guard KeystrokeGate.step(dashboardWindowIsKey: NSApp.keyWindow != nil, afterHandBack: false) == .handBack
+        else { return }
+        releaseKey()
+        let kept = NSApp.keyWindow
+        guard KeystrokeGate.step(dashboardWindowIsKey: kept != nil, afterHandBack: true) == .refuse, let window = kept
+        else { return }
         Self.logState("Keystroke refused", window: window)
+        EdgeLog.action.error(
+            "Keystroke refused: a window of the dashboard kept the keyboard, class=\(String(describing: type(of: window)), privacy: .public)"
+        )
         throw DashboardHasKeyboard()
     }
 
@@ -141,6 +144,12 @@ import EdgeWidgets
     /// orders out. No window of the app can become key after it, and the keyboard goes back to the active app.
     private func giveUpKey(_ window: any TypingWindow) {
         guard window.isKeyWindow, !window.allowsTyping else { return }
+        releaseKey()
+    }
+
+    /// A test with TextEdit in front showed that an "Open Web Tile" window and its pop-up do not take the key status
+    /// again after the helper orders out. So no window refuses key status during the hand-back.
+    private func releaseKey() {
         keyReleaser.makeKeyAndOrderFront(nil)
         keyReleaser.orderOut(nil)
     }
@@ -149,8 +158,8 @@ import EdgeWidgets
 
     private static func logState(_ moment: StaticString, window: NSWindow) {
         let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "none"
-        EdgeLog.layout.info(
-            "\(moment, privacy: .public): appActive=\(NSApp.isActive, privacy: .public) windowKey=\(window.isKeyWindow, privacy: .public) front=\(front, privacy: .public)"
+        EdgeLog.layout.debug(
+            "\(moment, privacy: .public): appActive=\(NSApp.isActive, privacy: .public) windowKey=\(window.isKeyWindow, privacy: .public) front=\(front, privacy: .private)"
         )
     }
 }
