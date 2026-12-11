@@ -181,7 +181,7 @@ private let example = URL(string: "https://example.com")!
         let pages = RecordingPages()
         let runner = ActionRunner(workspace: workspace, keys: keys, commands: commands, media: media, pages: { pages })
         let denied: [Action] = [
-            .openURL(example), .shell(command: "x", cwd: nil), .keystroke(try KeyChord(parsing: "a")),
+            .openURL(example), .shell(command: "x", cwd: nil), .keystroke(try KeyChord(parsing: "a")), .timer(id: "focus", op: .toggle),
             .multi(actions: [.page(.next), .media(.toggle)], delayMs: 0),
         ]
         for action in denied {
@@ -192,6 +192,21 @@ private let example = URL(string: "https://example.com")!
         #expect(commands.calls.isEmpty)
         #expect(media.commands.isEmpty)
         #expect(await MainActor.run { pages.targets }.isEmpty)
+    }
+
+    // Checks that a timer action from the layout goes to the timer service with its op and id.
+    @Test func timerRoutesToService() async {
+        let timers = FakeTimers()
+        let runner = ActionRunner(
+            workspace: FakeWorkspace(), keys: FakeKeys(), commands: FakeCommands(), media: FakeMedia(), pages: { nil }, timers: timers)
+        #expect(failure(await runner.run(.timer(id: "focus", op: .reset), origin: .layout)) == nil)
+        #expect(timers.calls == [FakeTimers.Call(op: .reset, id: "focus")])
+    }
+
+    // Checks that a timer action with no timer service fails with a fixed cause.
+    @Test func timerWithoutService() async {
+        let runner = makeRunner()
+        #expect(failure(await runner.run(.timer(id: "focus", op: .toggle), origin: .layout)) == .failed("no timer"))
     }
 
     // Checks that a keystroke action posts the chord.

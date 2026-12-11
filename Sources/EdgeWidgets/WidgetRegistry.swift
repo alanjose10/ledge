@@ -35,6 +35,8 @@ public struct WidgetDescriptor: Sendable {
     public let type: String
     public let displayName: String
     public let sizeRule: SizeRule
+    /// Checks the widget id before the config, so a check can find a bad id with no window. Nil means no check.
+    public let checkID: (@Sendable (String) throws -> Void)?
     /// Decodes the config and makes no view, so a check can find a bad config with no window.
     /// Nil means that only `make` finds a bad config.
     public let checkConfig: (@Sendable (JSONValue) throws -> Void)?
@@ -42,12 +44,14 @@ public struct WidgetDescriptor: Sendable {
 
     public init(
         type: String, displayName: String, sizeRule: SizeRule,
+        checkID: (@Sendable (String) throws -> Void)? = nil,
         checkConfig: (@Sendable (JSONValue) throws -> Void)? = nil,
         make: @escaping @MainActor @Sendable (WidgetContext) throws -> AnyView
     ) {
         self.type = type
         self.displayName = displayName
         self.sizeRule = sizeRule
+        self.checkID = checkID
         self.checkConfig = checkConfig
         self.make = make
     }
@@ -59,7 +63,13 @@ public protocol BuiltInWidget: Sendable {
     static var type: String { get }
     static var displayName: String { get }
     static var sizeRule: SizeRule { get }
+    /// Throws when the widget id is not valid for this type. The default accepts each id.
+    static func checkID(_ id: String) throws
     @MainActor static func body(config: Config, context: WidgetContext) -> Body
+}
+
+extension BuiltInWidget {
+    public static func checkID(_ id: String) throws {}
 }
 
 @MainActor public final class WidgetRegistry {
@@ -75,6 +85,7 @@ public protocol BuiltInWidget: Sendable {
     public func register<W: BuiltInWidget>(_ widget: W.Type) {
         register(WidgetDescriptor(
             type: W.type, displayName: W.displayName, sizeRule: W.sizeRule,
+            checkID: { try W.checkID($0) },
             checkConfig: { _ = try $0.decode(W.Config.self) }
         ) { context in
             AnyView(W.body(config: try context.config.decode(W.Config.self), context: context))
@@ -108,6 +119,7 @@ public protocol BuiltInWidget: Sendable {
             state: state,
             apps: apps)
         do {
+            try descriptor.checkID?(widget.spec.id)
             return .success(try descriptor.make(context))
         } catch {
             return .failure(Self.configProblem(error))
@@ -122,6 +134,7 @@ public protocol BuiltInWidget: Sendable {
             return problem
         case .success(let descriptor):
             do {
+                try descriptor.checkID?(widget.spec.id)
                 try descriptor.checkConfig?(widget.spec.config)
                 return nil
             } catch {

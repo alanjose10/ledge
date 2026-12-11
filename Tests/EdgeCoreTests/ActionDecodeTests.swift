@@ -89,4 +89,15 @@ private func decode(_ json: String) throws -> Action {
             #expect(throws: DecodingError.self) { try decode(json) }
         }
     }
+
+    // Checks that the timer action decodes, and that a bad id or op is a decode error.
+    @Test func decodesTimer() throws {
+        #expect(try decode(#"{"kind":"timer","id":"focus","op":"toggle"}"#) == .timer(id: "focus", op: .toggle))
+        #expect(try decode(#"{"kind":"timer","id":"focus","op":"reset"}"#) == .timer(id: "focus", op: .reset))
+        #expect(Action.timer(id: "a", op: .reset).kind == "timer")
+        #expect(throws: (any Error).self) { try decode(#"{"kind":"timer","op":"toggle"}"#) }
+        #expect(throws: (any Error).self) { try decode(#"{"kind":"timer","id":"","op":"toggle"}"#) }
+        #expect(throws: (any Error).self) { try decode(#"{"kind":"timer","id":"focus","op":"stop"}"#) }
+        #expect(throws: (any Error).self) { try decode(#"{"kind":"timer","id":"focus"}"#) }
+    }
 }

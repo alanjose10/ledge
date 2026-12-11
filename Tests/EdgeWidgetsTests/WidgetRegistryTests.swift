@@ -149,6 +149,29 @@ private func isAny(_ rule: SizeRule?) -> Bool {
         #expect(counter.count == 0)
     }
 
+    // A descriptor whose id check throws gives a badConfig problem from makeView, and make is not called.
+    @Test func checkIDRunsInMakeView() {
+        struct BadID: Error {}
+        let counter = CallCounter()
+        let registry = WidgetRegistry()
+        registry.register(WidgetDescriptor(
+            type: "test.id", displayName: "ID", sizeRule: .any,
+            checkID: { _ in throw BadID() },
+            make: { _ in
+                counter.count += 1
+                return AnyView(EmptyView())
+            }))
+        let widget = placed("test.id")
+        guard case .failure(.badConfig(_)) = registry.makeView(
+            for: widget, metrics: metrics, actions: NoActions(), state: StateStore())
+        else {
+            Issue.record("Expected badConfig from makeView")
+            return
+        }
+        #expect(registry.problem(for: widget) == .badConfig(String(describing: BadID())))
+        #expect(counter.count == 0)
+    }
+
     // Checks that the empty cells are the cells that no frame covers, also with a frame outside the grid.
     @Test func emptyCellsAreTheCellsWithNoWidget() {
         let grid = GridSize(columns: 3, rows: 2)

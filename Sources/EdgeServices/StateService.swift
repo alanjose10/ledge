@@ -36,7 +36,8 @@ public final class StateService: Sendable {
             return !tasks.started
         }
         guard isFirst else { return }
-        let saveWakeUps = await store.subscribe(.all)
+        // A change of a private topic is not saved, so it must not start a write.
+        let saveWakeUps = await store.subscribe(.all, includePrivate: false)
         let expiryWakeUps = await store.subscribe(.all)
         let save = Task { await self.runSave(saveWakeUps) }
         let expiry = Task { await self.runExpiry(expiryWakeUps) }
@@ -80,7 +81,7 @@ public final class StateService: Sendable {
 
     /// Events that arrive during the delay find the revision saved, so one write covers a burst.
     private func writeAfterDelayIfChanged() async {
-        guard await store.revision != savedRevision.withLock({ $0 }) else { return }
+        guard await store.publicRevision != savedRevision.withLock({ $0 }) else { return }
         do {
             try await Task.sleep(for: writeDelay)
         } catch {
@@ -184,7 +185,7 @@ public final class StateService: Sendable {
 private extension StateStore {
     /// The snapshot and its revision, read in one step of the actor. The snapshot can remove due entries first.
     func revisionAndSnapshot() -> (revision: Int, entries: [StateEntry]) {
-        let entries = snapshot()
-        return (revision, entries)
+        let entries = snapshot(includePrivate: false)
+        return (publicRevision, entries)
     }
 }

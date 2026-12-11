@@ -297,4 +297,20 @@ private final class Folder {
         #expect(saved)
         await service.stop()
     }
+
+    // Checks that a private topic never reaches the file, and that its change starts no write.
+    @Test func privateTopicNotSaved() async throws {
+        let folder = try Folder()
+        let service = folder.makeService()
+        await service.start()
+        try await service.store.publish(topic("calendar.today"), .string("secret"))
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(!folder.exists(folder.stateFile))
+        try await service.store.publish(topic("a"), .number(1))
+        #expect(await waitUntil { folder.savedEntries()?.map(\.topic) == [topic("a")] })
+        await service.stop()
+        let text = try String(contentsOf: folder.stateFile, encoding: .utf8)
+        #expect(!text.contains("calendar"))
+        #expect(folder.savedEntries()?.map(\.topic) == [topic("a")])
+    }
 }

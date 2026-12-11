@@ -246,12 +246,7 @@ private struct ButtonTile: View {
     @State private var observer: TopicObserver?
     @State private var running = false
     @State private var failed = false
-    // The gesture resets this by itself when it ends or is cancelled, which `onEnded` does not report.
-    @GestureState private var isDown = false
-    @State private var holdTask: Task<Void, Never>?
-    @State private var heldPastHoldTime = false
     @State private var pulsing = false
-    @State private var tileSize: CGSize = .zero
 
     init(
         config: ButtonWidget.Config, size: GridSize, unit: CGFloat, actions: any ActionDispatching, state: StateStore,
@@ -311,19 +306,10 @@ private struct ButtonTile: View {
             }
     }
 
-    // A plain `Button` cannot skip its action after a long press, so each button tracks the press itself.
     private func tile(_ content: some View) -> some View {
-        content
-            .modifier(TileLook(base: tileColor, unit: unit, isPressed: isDown, isPulsing: pulsing))
-            .onGeometryChange(for: CGSize.self, of: \.size) { tileSize = $0 }
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .updating($isDown) { _, down, _ in down = true }
-                    .onEnded { pressEnded(at: $0.location) })
-            .onChange(of: isDown) { _, down in
-                if down { pressBegan() } else { cancelHold() }
-            }
-            .onDisappear { cancelHold() }
+        PressTracker(onTap: tap, onHold: hold, onCancel: { pulsing = false }) { isPressed in
+            content.modifier(TileLook(base: tileColor, unit: unit, isPressed: isPressed, isPulsing: pulsing))
+        }
     }
 
     private func content(icon: ButtonWidget.TileIcon?, labelText: String?) -> some View {
@@ -360,41 +346,12 @@ private struct ButtonTile: View {
 
     private func tap() { run(config.action) }
 
-    private func pressBegan() {
-        let start = ContinuousClock.now
-        heldPastHoldTime = false
-        holdTask?.cancel()
-        holdTask = Task { @MainActor in
-            try? await Task.sleep(until: start + .seconds(TouchTuning.holdSeconds))
-            guard !Task.isCancelled,
-                ButtonWidget.holdReached(pressSeconds: Self.seconds(ContinuousClock.now - start))
-            else { return }
-            heldPastHoldTime = true
-            guard let action = config.holdAction else { return }
-            run(action)
-            pulsing = true
-            try? await Task.sleep(for: .milliseconds(100))
-            pulsing = false
-        }
-    }
-
-    private func cancelHold() {
-        holdTask?.cancel()
-        holdTask = nil
+    private func hold() async {
+        guard let action = config.holdAction else { return }
+        run(action)
+        pulsing = true
+        try? await Task.sleep(for: .milliseconds(100))
         pulsing = false
-    }
-
-    private func pressEnded(at location: CGPoint) {
-        cancelHold()
-        let outcome = ButtonWidget.outcome(
-            heldPastHoldTime: heldPastHoldTime, endedInside: CGRect(origin: .zero, size: tileSize).contains(location))
-        // A press that `onChange` never saw (start and end in one update) must not leave a stale value for the next tap.
-        heldPastHoldTime = false
-        if outcome == .tap { tap() }
-    }
-
-    private static func seconds(_ duration: Duration) -> TimeInterval {
-        Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
     }
 
     private func run(_ action: Action) {
@@ -409,25 +366,5 @@ private struct ButtonTile: View {
                 failed = false
             }
         }
-    }
-}
-
-/// The pressed and pulse look of a tile.
-private struct TileLook: ViewModifier {
-    let base: Color
-    let unit: CGFloat
-    let isPressed: Bool
-    var isPulsing = false
-
-    func body(content: Content) -> some View {
-        content
-            .background { TileSurface(color: base, unit: unit) }
-            .overlay {
-                WidgetTheme.tileShape(unit: unit)
-                    .fill(.white.opacity(isPressed ? 0.18 : 0))
-            }
-            .scaleEffect(isPulsing ? 1.04 : isPressed ? 0.96 : 1)
-            .animation(.easeOut(duration: 0.12), value: isPressed)
-            .animation(.easeOut(duration: 0.1), value: isPulsing)
     }
 }

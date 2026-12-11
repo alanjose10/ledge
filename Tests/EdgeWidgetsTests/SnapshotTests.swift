@@ -93,6 +93,57 @@ private let snapshotDirectory = ProcessInfo.processInfo.environment["EDGE_SNAPSH
                     "mark": .number(14.29),
                 ]),
             ]))
+        let hourly: [JSONValue] = [(61, 11.0), (63, 10.0), (3, 10.0), (2, 9.0), (1, 8.0), (0, 7.0)].enumerated().map {
+            .object([
+                "at": .number(now.timeIntervalSince1970 + 600 + Double($0.offset) * 3600),
+                "temperature": .number($0.element.1), "code": .number(Double($0.element.0)), "isDay": .bool($0.offset < 4),
+            ])
+        }
+        try await store.publish(
+            Topic("weather.london-gb")!,
+            .object([
+                "city": .string("London"), "latitude": .number(51.51), "longitude": .number(-0.13),
+                "updatedAt": .number(now.timeIntervalSince1970 - 300),
+                "now": .object(["temperature": .number(11.4), "code": .number(3), "isDay": .bool(true)]),
+                "today": .object(["high": .number(13), "low": .number(7.2), "rainChance": .number(40)]),
+                "hours": .array(hourly),
+            ]))
+        func timed(_ title: String, _ calendar: String, _ color: String, from: TimeInterval, to: TimeInterval) -> JSONValue {
+            .object([
+                "title": .string(title), "calendar": .string(calendar), "color": .string(color),
+                "start": .number(now.timeIntervalSince1970 + from), "end": .number(now.timeIntervalSince1970 + to),
+            ])
+        }
+        try await store.publish(
+            CalendarToday.topic,
+            .object([
+                "allDay": .array([
+                    .object(["title": .string("Holiday"), "calendar": .string("Home"), "color": .string("#FF9F0A")]),
+                    .object(["title": .string("Sam's birthday"), "calendar": .string("Home"), "color": .string("#FF9F0A")]),
+                ]),
+                "events": .array([
+                    timed("Standup", "Work", "#0A84FF", from: -600, to: 900),
+                    timed("Design review", "Work", "#0A84FF", from: 3600, to: 7200),
+                    timed("Lunch with Ana", "Home", "#30D158", from: 10_800, to: 14_400),
+                    timed("Dentist", "Home", "#30D158", from: 18_000, to: 21_600),
+                    timed("Plan the sprint", "Work", "#0A84FF", from: 25_200, to: 28_800),
+                    timed("Pick up parcel", "Home", "#30D158", from: 32_400, to: 34_200),
+                    timed("Book club", "Home", "#BF5AF2", from: 36_000, to: 39_600),
+                ]),
+            ]))
+        let timers: [(String, TimerState)] = [
+            ("focus", .running(duration: 1500, endsAt: now.addingTimeInterval(840))),
+            ("timer-run-1x1", .running(duration: 1500, endsAt: now.addingTimeInterval(840))),
+            ("timer-run-1x2", .running(duration: 7200, endsAt: now.addingTimeInterval(4521))),
+            ("timer-pause-1x1", .paused(duration: 600, left: 300)),
+            ("timer-pause-2x1", .paused(duration: 600, left: 300)),
+            ("timer-pause-2x2", .paused(duration: 3000, left: 1820)),
+            ("timer-done-1x1", .finished(duration: 5400, endedAt: now.addingTimeInterval(-60))),
+            ("timer-done-2x1", .finished(duration: 5400, endedAt: now.addingTimeInterval(-60))),
+        ]
+        for (id, timer) in timers {
+            try await store.publish(Topic("timer." + id)!, try #require(timer.value))
+        }
         return store
     }
 
