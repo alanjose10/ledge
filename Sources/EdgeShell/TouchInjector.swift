@@ -18,6 +18,7 @@ import IOKit.pwr_mgt
     /// The frame and the name at the last change. NSScreen can update its frame in place, so the injector keeps copies.
     private var screenKey: (frame: CGRect, name: String)?
     private var panelOnEdge = false
+    private var lastLoggedSpaceVisible: Bool?
     /// The down state of the last sample, so that a drop is logged once for each touch.
     private var fingerDown = false
     /// The time of the last sample, to find a lost release.
@@ -98,6 +99,12 @@ import IOKit.pwr_mgt
 
         var current = conditions.conditions
         current.panelOnEdge = panelOnEdge
+        current.edgeUnlocked = !panel.joinsAllSpaces
+        current.panelSpaceVisible = panel.isShownOnScreen
+        if current.panelSpaceVisible != lastLoggedSpaceVisible {
+            lastLoggedSpaceVisible = current.panelSpaceVisible
+            EdgeLog.touch.info("space visible=\(current.panelSpaceVisible, privacy: .public)")
+        }
         gate.conditions = current
         var decision = gate.decide(down: sample.down)
         // A stray release does not wake the displays.
