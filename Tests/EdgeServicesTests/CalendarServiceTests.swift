@@ -54,15 +54,6 @@ private func item(_ title: String, _ start: Date, _ end: Date) -> CalendarItem {
     CalendarService(store: store, source: source, interval: .seconds(3600), now: { date(10) }, calendar: london)
 }
 
-/// Waits up to 2 s, so a broken start fails the test and never hangs it.
-@MainActor private func eventually(_ condition: () async -> Bool) async throws -> Bool {
-    for _ in 0..<200 {
-        if await condition() { return true }
-        try await Task.sleep(for: .milliseconds(10))
-    }
-    return await condition()
-}
-
 @MainActor @Suite struct CalendarServiceTests {
     // Checks that without full access the topic says denied and no event is read.
     @Test func deniedWithoutFullAccess() async {
@@ -139,7 +130,8 @@ private func item(_ title: String, _ start: Date, _ end: Date) -> CalendarItem {
         service.start()
         service.start()
         let expected = CalendarToday.value(CalendarToday.select(source.items, now: date(10), calendar: london))
-        #expect(try await eventually { await store.get(CalendarToday.topic)?.value == expected })
+        let updated = await waitUntil { await store.get(CalendarToday.topic)?.value == expected }
+        #expect(updated, "The topic did not reach the expected value in 2 s.")
         #expect(source.requests == 1)
         // The store of the source was made before the grant, so it must be new.
         #expect(source.renewals == 1)
@@ -153,7 +145,8 @@ private func item(_ title: String, _ start: Date, _ end: Date) -> CalendarItem {
             let source = FakeSource(status: status)
             let service = makeService(store, source)
             service.start()
-            #expect(try await eventually { await store.get(CalendarToday.topic) != nil })
+            let ready = await waitUntil { await store.get(CalendarToday.topic) != nil }
+        #expect(ready, "The first read did not publish the topic in 2 s.")
             #expect(source.requests == 0)
             service.stop()
         }
@@ -165,11 +158,13 @@ private func item(_ title: String, _ start: Date, _ end: Date) -> CalendarItem {
         let source = FakeSource(status: .fullAccess)
         let service = makeService(store, source)
         service.start()
-        #expect(try await eventually { await store.get(CalendarToday.topic) != nil })
+        let ready = await waitUntil { await store.get(CalendarToday.topic) != nil }
+        #expect(ready, "The first read did not publish the topic in 2 s.")
         source.items = [item("Standup", date(11), date(12))]
         NotificationCenter.default.post(name: source.changeNotification, object: nil)
         let expected = CalendarToday.value(CalendarToday.select(source.items, now: date(10), calendar: london))
-        #expect(try await eventually { await store.get(CalendarToday.topic)?.value == expected })
+        let updated = await waitUntil { await store.get(CalendarToday.topic)?.value == expected }
+        #expect(updated, "The topic did not reach the expected value in 2 s.")
         service.stop()
     }
 
@@ -179,12 +174,15 @@ private func item(_ title: String, _ start: Date, _ end: Date) -> CalendarItem {
         let source = FakeSource(status: .fullAccess)
         let service = makeService(store, source)
         service.start()
-        #expect(try await eventually { await store.get(CalendarToday.topic) != nil })
+        let ready = await waitUntil { await store.get(CalendarToday.topic) != nil }
+        #expect(ready, "The first read did not publish the topic in 2 s.")
         let before = source.ranges.count
         source.items = [item("Standup", date(11), date(12))]
         for _ in 0..<10 { NotificationCenter.default.post(name: source.changeNotification, object: nil) }
         let expected = CalendarToday.value(CalendarToday.select(source.items, now: date(10), calendar: london))
-        #expect(try await eventually { await store.get(CalendarToday.topic)?.value == expected })
+        let updated = await waitUntil { await store.get(CalendarToday.topic)?.value == expected }
+        #expect(updated, "The topic did not reach the expected value in 2 s.")
+        // Absence check: no signal shows that a third read will not come, so wait a short time.
         try await Task.sleep(for: .milliseconds(100))
         #expect(source.ranges.count - before <= 2)
         service.stop()
@@ -196,7 +194,8 @@ private func item(_ title: String, _ start: Date, _ end: Date) -> CalendarItem {
         let source = FakeSource(status: .fullAccess)
         let service = makeService(store, source)
         service.start()
-        #expect(try await eventually { await store.get(CalendarToday.topic) != nil })
+        let ready = await waitUntil { await store.get(CalendarToday.topic) != nil }
+        #expect(ready, "The first read did not publish the topic in 2 s.")
         source.items = [item("Standup", date(11), date(12))]
         await service.didWake()
         let expected = CalendarToday.value(CalendarToday.select(source.items, now: date(10), calendar: london))

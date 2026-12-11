@@ -87,12 +87,9 @@ private final class Edgectl: @unchecked Sendable {
 
     /// Waits until stdout holds `line` as a full line, for at most the time limit.
     func waitForLine(_ line: String) -> Bool {
-        let deadline = Date().addingTimeInterval(Edgectl.timeLimit)
-        while Date() < deadline {
-            if stdout.split(separator: "\n", omittingEmptySubsequences: false).contains(Substring(line)) { return true }
-            usleep(20_000)
+        waitUntilBlocking(timeout: .seconds(Edgectl.timeLimit), poll: .milliseconds(20)) {
+            stdout.split(separator: "\n", omittingEmptySubsequences: false).contains(Substring(line))
         }
-        return false
     }
 
     func terminate() {

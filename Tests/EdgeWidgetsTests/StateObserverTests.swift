@@ -5,16 +5,6 @@ import EdgeCore
 
 private func topic(_ name: String) -> Topic { Topic(name)! }
 
-/// Checks the condition on the main actor each 10 ms, and gives false after the timeout.
-@MainActor private func waitUntil(timeout: Duration = .seconds(2), _ condition: () -> Bool) async -> Bool {
-    let deadline = ContinuousClock.now + timeout
-    while ContinuousClock.now < deadline {
-        if condition() { return true }
-        try? await Task.sleep(for: .milliseconds(10))
-    }
-    return condition()
-}
-
 @MainActor private final class Flag {
     var isSet = false
 }
@@ -81,6 +71,7 @@ private func topic(_ name: String) -> Topic { Topic(name)! }
         for index in 1...10 {
             try await store.publish(topic("a.b"), .number(Double(index)))
         }
+        // Nothing can signal a missed update, so wait a short time and check that the entry did not change.
         try await Task.sleep(for: .milliseconds(100))
         #expect(observer?.entry?.value == .number(0))
 

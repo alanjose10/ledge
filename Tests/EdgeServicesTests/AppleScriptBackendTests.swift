@@ -89,15 +89,6 @@ private func chrome(
         accessibility: accessibility)
 }
 
-/// Starts the poll and waits until the first refresh published the topic.
-private func startAndWaitForTopic(_ service: NowPlayingService, _ store: StateStore) async throws {
-    await service.start()
-    let start = ContinuousClock.now
-    while await store.get(NowPlayingService.topic) == nil, ContinuousClock.now - start < .seconds(2) {
-        try await Task.sleep(for: .milliseconds(5))
-    }
-}
-
 private func cause(_ body: () async throws -> Void) async -> String? {
     do {
         try await body()
