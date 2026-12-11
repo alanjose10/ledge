@@ -35,7 +35,7 @@ The simulator is a panel at the normal window level. A tap in it does not activa
 so the app in front keeps the focus, as with the panel.
 
 `make app` signs the app with an ad-hoc signature.
-To use a different identity, set `CODESIGN_IDENTITY`. See [Signature and Accessibility permission](#signature-and-accessibility-permission).
+To use a different identity, set `CODESIGN_IDENTITY`. See [Signature and permissions](#signature-and-permissions).
 
 ## The layout file
 
@@ -71,7 +71,7 @@ Each widget type supports only some sizes:
 | Type | Sizes (columns × rows) | Config |
 |---|---|---|
 | `core.clock` | 2×1, 3×2, 4×2 | `hour24`, `showSeconds`, `showDate`, `timeZone` |
-| `core.button` | 1×1, 2×1, 2×2 | `icon` (an SF Symbol name, or `app`), `iconApp`, `iconFile`, `label`, `color`, `action` (necessary), `stateTopic` |
+| `core.button` | 1×1, 2×1, 2×2 | `icon` (an SF Symbol name, or `app`), `iconApp`, `iconFile`, `label`, `color`, `action` (necessary), `holdAction`, `stateTopic` |
 | `core.text` | any | `topic` (necessary), `placeholder` |
 | `core.progress` | 2×1 or larger | `topic` (necessary), `placeholder` |
 | `core.status-list` | 3×2 or larger | `topic` (necessary), `placeholder` |
@@ -86,6 +86,16 @@ The icon `app` shows the icon of the app that an `open-app` action opens.
 For another action, set `iconApp` to a bundle identifier to show the icon of that app.
 With no `icon`, set `iconFile` to the path of an image file to show that image. The path is absolute or starts with `~/`.
 The file can have at most 5 MiB.
+
+A button can also have a `holdAction`. It is optional, and it is an action like `action`.
+See [Touch](#touch) for the rules of a hold.
+
+```json
+{ "id": "mail", "type": "core.button", "frame": [5, 0, 1, 1],
+  "config": { "icon": "envelope", "label": "Mail",
+              "action": { "kind": "open-app", "bundleId": "com.apple.mail" },
+              "holdAction": { "kind": "open-url", "url": "mailto:" } } }
+```
 
 The button actions are in [Actions](#actions). The topic widgets are in [Topic widgets](#topic-widgets).
 The other widgets are in [Claude Code sessions](#claude-code-sessions), [Now playing](#now-playing)
@@ -452,6 +462,35 @@ or one of `return`, `tab`, `space`, `escape`, `delete`, `up`, `down`, `left`, `r
 
 When an action fails, the button flashes red. The log gets the cause.
 
+## Touch
+
+The Edge sends touch to the app, and the app operates the panel. Four gestures work:
+
+- **Tap:** a short touch runs the widget under the finger, as a mouse click does.
+- **Hold:** keep the finger still for 0.5 s.
+  - A button with a `holdAction` runs that action at 0.5 s and pulses. The release then runs nothing.
+  - A button with no `holdAction` runs nothing after 0.5 s, also at the release.
+  - Any other widget acts at the release, as for a tap.
+- **Swipe:** a horizontal drag anywhere on the page changes the page. It works also on a web widget.
+  A finger that moves to the left shows the next page. A finger that moves to the right shows the previous page.
+  A swipe is at least 120 points long. A swipe never fires a button or a link.
+- **Scroll:** a vertical drag scrolls the content under the finger.
+  Only the web widget scrolls today. There is no momentum: the scroll stops when the finger leaves the screen.
+
+The cursor does not move, and the frontmost app does not change. A touch does not activate the app.
+
+The app drops each touch in these states:
+
+- The screen is locked, or the screen saver shows, or another user session is active.
+- The displays sleep. The first touch only wakes them.
+
+The app opens the touch device at start and keeps it, so macOS does not map touch to the main display.
+This needs the Input Monitoring permission.
+Without it, macOS maps touch on the Edge to the main display, and a touch moves the cursor there.
+See [Signature and permissions](#signature-and-permissions).
+
+In [private mode](#run-an-isolated-instance) (`EDGE_DASHBOARD_HOME`), the app never opens the touch device.
+
 ## Claude Code sessions
 
 The `claude.sessions` widget shows one row for each Claude Code session.
@@ -572,7 +611,7 @@ The controls stay on, so a tap tries again.
 To grant the permission, select **Grant Accessibility Permission…** in the menu bar item.
 Then turn on **EdgeDashboard** in the Accessibility settings.
 An ad-hoc build can lose the permission at each build.
-See [Signature and Accessibility permission](#signature-and-accessibility-permission).
+See [Signature and permissions](#signature-and-permissions).
 
 A media key goes out only when the app saw a YouTube tab with a title in the last 15 s.
 Without that tab, the command fails, and `edgectl media` prints `action_failed`.
@@ -625,7 +664,7 @@ The navigation limits:
   No socket request, state value or web page can change the script or start an app.
 - The web widget has no keyboard input and no bridge to the app. A page cannot open a window or a URL in another app.
 
-## Signature and Accessibility permission
+## Signature and permissions
 
 A `keystroke` action and the now-playing controls need the Accessibility permission.
 macOS binds this permission to the signature of the app.
@@ -656,6 +695,16 @@ Grant the permission:
 
 If you build with a different identity, macOS asks for the permission again.
 
+### Input Monitoring
+
+Touch on the Edge needs the Input Monitoring permission. See [Touch](#touch).
+
+- The app asks once, at the first start with the Edge connected.
+- To grant it later, select **Grant Input Monitoring Permission…** in the menu bar item.
+  Then turn on **EdgeDashboard** in **System Settings > Privacy & Security > Input Monitoring**.
+- After a grant, open the menu bar item. The app then tries again to open the touch device.
+- The stable signature keeps the permission over a build. An ad-hoc build loses it, as for the Accessibility permission.
+
 ## The menu bar item
 
 The menu bar item shows a grid symbol. It shows a warning symbol when the layout file has an error.
@@ -664,6 +713,8 @@ The menu has these items:
 - The layout error, if one exists.
 - **Socket not available**, if the socket did not start. `edgectl` then cannot connect.
 - **Grant Accessibility Permission…** opens the Accessibility settings. It shows only when the app does not have the permission and the layout has a `keystroke` action, a `media` action or a `core.now-playing` widget.
+- **Grant Input Monitoring Permission…** opens the Input Monitoring settings. It shows only when the app does not have the permission.
+  It does not show in private mode. See [Touch](#touch).
 - **Reload Layout** loads the layout file again.
 - **Open Layout File** opens `layout.json` in its default app.
 - **Reveal Config Folder** shows the file in the Finder.
@@ -697,3 +748,21 @@ These checks are not yet done.
 - [ ] The panel comes back after you unplug and plug in the display again.
 - [ ] The panel covers the menu bar on the target display.
 - [ ] The active app keeps the focus after a button tap.
+
+Touch checks, on the Edge, with the Input Monitoring permission:
+
+- [ ] A tap on each widget type operates it. The cursor does not move.
+- [ ] A hold on a button with a `holdAction` runs that action. The release runs nothing.
+- [ ] A hold on a button with no `holdAction` runs nothing.
+- [ ] A swipe changes the page in both directions.
+- [ ] A swipe that starts on a button does not fire it, and changes the page.
+- [ ] A swipe that starts on a web widget changes the page.
+- [ ] A vertical drag scrolls the web widget. The 120 s return to `url` counts the touch as input.
+- [ ] A touch at each of the four corners hits within a few points of the corner.
+- [ ] Touch works again after you unplug and plug in the Edge.
+- [ ] Touch works again after sleep and wake.
+- [ ] With the screen locked, a touch on a button runs nothing.
+- [ ] With the screen saver on, a touch runs nothing.
+- [ ] With the displays asleep, a touch wakes them and runs nothing.
+- [ ] The frontmost app and the key window do not change after each gesture.
+- [ ] With the permission removed, the menu item shows, and touch moves the cursor as before.
