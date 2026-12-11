@@ -10,10 +10,10 @@ import EdgeWidgets
 
 /// Gives the keyboard to the dashboard window in typing mode, and gives it back to the app that was in front.
 ///
-/// The touch of the Edge never reaches the window server: `TouchInjector` posts it into the queue of the app. Also,
-/// the panels are non-activating. So the app is often not active in typing mode, and macOS 14 and later can refuse
-/// `NSApp.activate()`. A non-activating panel is still key then, and it keeps the keyboard until the code takes key
-/// status away. A request to activate the noted app does not do that, because that app is still the active app.
+/// The touch of the Edge never reaches the window server: `TouchInjector` posts it into the queue of the app. So
+/// macOS 14 and later refuse `NSApp.activate()`. Typing mode does not ask for it: a non-activating panel becomes key
+/// while the noted app stays the active app. The panel keeps the keyboard until the code takes key status away. A
+/// request to activate the noted app does not do that, because that app is still the active app.
 @MainActor final class TypingWindowHost: NSObject, TypingHost {
     /// The longest wait for the noted app to become active before a keystroke button posts its key.
     static let activationLimit: Duration = .milliseconds(500)
@@ -76,7 +76,6 @@ import EdgeWidgets
         self.window = window
         lastWindow = window
         window.allowsTyping = true
-        NSApp.activate()
         window.makeKey()
         guard window.makeFirstResponder(view) else {
             endTyping()

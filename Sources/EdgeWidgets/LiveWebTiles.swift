@@ -1,7 +1,10 @@
 import AppKit
 import EdgeCore
 import Observation
+import os
 import WebKit
+
+private let liveLog = Logger(subsystem: "io.github.alanjose10.EdgeDashboard", category: "layout")
 
 /// The window side of "Open Web Tile". EdgeShell makes the window.
 @MainActor public protocol WebTileWindowHost: AnyObject {
@@ -130,7 +133,12 @@ final class WebTileContainer: NSView {
 
     /// A tap on the placeholder of the tile.
     func tapOnTile() {
-        if placement.tapOnTile() == .bringWindowToFront { owners?.windowHost?.bringWindowToFront(for: self) }
+        let step = placement.tapOnTile()
+        let hasHost = owners?.windowHost != nil
+        liveLog.info(
+            "A tap on the placeholder of a web tile: step=\(String(describing: step), privacy: .public) host=\(hasHost, privacy: .public)"
+        )
+        if step == .bringWindowToFront { owners?.windowHost?.bringWindowToFront(for: self) }
     }
 
     /// The window closed. The same web view goes back into the tile, with the delegates and the zoom of the tile.

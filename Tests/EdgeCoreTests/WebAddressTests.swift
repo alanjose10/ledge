@@ -49,34 +49,4 @@ import Testing
         #expect(WebAddress.url(typed: long) == nil)
         #expect(WebAddress.url(typed: "a.example/x") != nil)
     }
-
-    // Checks that the log text keeps the scheme, the host and the path, and drops a token in the query and the fragment.
-    @Test func logTextDropsQueryAndFragment() throws {
-        let url = try #require(URL(string:
-            "https://accounts.google.com/o/oauth2/auth?client_id=1&code=SECRETCODE#access_token=SECRETTOKEN"))
-        let text = WebAddress.logText(url)
-        #expect(text == "https://accounts.google.com/o/oauth2/auth")
-        #expect(!text.contains("SECRET"))
-    }
-
-    // Checks that the log text drops a user name, a password and a port.
-    @Test func logTextDropsCredentials() throws {
-        let url = try #require(URL(string: "https://user:SECRETPASS@a.example:8443/p"))
-        #expect(WebAddress.logText(url) == "https://a.example/p")
-    }
-
-    // Checks that a data, blob or script URL gives only its scheme, because its body can hold page data.
-    @Test func logTextOfOtherSchemesIsOnlyScheme() throws {
-        #expect(WebAddress.logText(URL(string: "data:text/html,SECRET")) == "data:")
-        #expect(WebAddress.logText(URL(string: "blob:https://a.example/SECRET")) == "blob:")
-        #expect(WebAddress.logText(URL(string: "javascript:SECRET()")) == "javascript:")
-        #expect(WebAddress.logText(URL(string: "about:blank")) == "about:blank")
-        #expect(WebAddress.logText(nil) == "none")
-    }
-
-    // Checks that a very long path is cut in the log text.
-    @Test func logTextCutsLongPath() throws {
-        let url = try #require(URL(string: "https://a.example/" + String(repeating: "p", count: 10_000)))
-        #expect(WebAddress.logText(url).count <= WebAddress.maxLogLength + 1)
-    }
 }

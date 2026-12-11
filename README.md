@@ -791,9 +791,8 @@ The focus of the field must come 1 s or less after your tap on the same tile.
 The app records the time of the tap itself. A page that moves the focus to a field with no tap gets no keyboard.
 A tap starts typing mode one time only.
 
-When typing mode starts, the app notes the app in front, asks to come to the front, and makes the panel the key window.
-macOS can refuse the request to come to the front, because a touch from the Edge does not go through the window server.
-The panel then takes the keyboard while the noted app stays the active app.
+When typing mode starts, the app notes the app in front and makes the panel the key window.
+The dashboard does not become the active app. The panel takes the keyboard while the noted app stays the active app.
 
 Typing mode ends at each of these events:
 
@@ -833,6 +832,8 @@ To sign in, search or type in a page, open the tile in a normal window.
 
 What moves:
 
+- The window comes to the front and takes the keyboard, but the dashboard does not become the active app.
+  The menu bar stays with the app in front. A touch from the Edge cannot activate the dashboard, so this is necessary.
 - The live page of the tile on the panel moves into the window. It is the same page, not a copy.
   Media continues, and the page does not load again.
 - While the page is in the window, the tile shows **Open in window**. A tap on the tile brings the window to the front.
@@ -861,6 +862,7 @@ Close:
 
 - When the window closes, the same page goes back into the tile. The page stays where the window left it, and does not load again.
 - When the last window closes, the app that was in front before gets the focus again.
+- While the window has the keyboard, a `keystroke` button sends its keys to the window. Click the other app first.
 - A second selection of the same tile brings its open window to the front.
 - When a layout change removes the tile, or changes its `config` or its `id`, the window closes. The tile then gets a new page.
 
@@ -870,8 +872,6 @@ Other limits:
 - The window identifies itself as Safari, as the tile does.
 - The sign-in stays after a restart, until the site ends it. A new tile `id` gets a new, empty store, so you sign in again.
 - The window refuses downloads, file uploads, the camera, the microphone and other URL schemes.
-- For now, the app logs each main-frame navigation of the window at the info level: the scheme, the host and the path.
-  The log never has the query or the fragment.
 
 ## Security
 
@@ -1053,6 +1053,10 @@ Touch checks, on the Edge, with the Input Monitoring permission:
 - [ ] **Open Web Tile** shows only when the layout has a `core.web` tile with `keepData`. It lists each such tile.
 - [ ] Play music in a `https://music.youtube.com` tile with `autoplay`. Open the tile in a window: the music continues. Close the window: the music continues.
 - [ ] Open the tile in a window. The tile shows **Open in window**. A tap on the tile brings the window to the front.
+- [ ] Cover the window with other app windows. Tap **Open in window** on the Edge. The window comes to the front, and you can type in it. The log shows "A tap on the placeholder" and "A web tile window came to the front".
+- [ ] Click the window with the mouse. It comes to the front and takes the keys. The menu bar stays with the other app.
+- [ ] In the window, Command-V pastes, and Command-W closes the window.
+- [ ] Open a Google sign-in pop-up from the window. You can type in the pop-up.
 - [ ] In the window, type in the search field of the page. The search runs.
 - [ ] Sign in to Google in the window of a `https://music.youtube.com` tile. Write down the result: Google accepts the sign-in, or shows "This browser or app may not be secure". If a pop-up opens, it closes itself after the sign-in.
 - [ ] Close the window. The tile shows the same page, signed in, at the tile zoom. The page does not load again.

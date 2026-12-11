@@ -6,6 +6,10 @@ import WebKit
 
 /// The "Open Web Tile" windows, one for each widget id. The live web view of the panel tile moves into its window,
 /// and back into the tile when the window closes. Unlike the panel, each window can become key, so typing works.
+///
+/// A touch from the Edge does not go through the window server, so macOS refuses `NSApp.activate()`, and a normal
+/// window of an inactive app does not come in front of the windows of the active app. So each window is a
+/// non-activating panel: it comes to the front and becomes key while the other app stays the active app.
 @MainActor final class WebTileWindows: NSObject, WebTileWindowHost {
     private let tiles: LiveWebTiles
     private var controllers: [String: WebTileWindowController] = [:]
@@ -32,21 +36,20 @@ import WebKit
 
     func showWindow(for tile: LiveWebTile) {
         noteFrontApp()
-        // An agent app is not active after a menu click, so without this the window cannot take typing.
-        NSApp.activate()
         let controller = WebTileWindowController(tile: tile, title: titles[tile.widgetID] ?? tile.widgetID) {
             [weak self] controller in self?.windowDidClose(controller)
         }
         controllers[tile.widgetID] = controller
         controller.show()
         EdgeLog.layout.info("A web tile moved into its window")
+        Self.logState("Web tile window open", window: controller.window)
     }
 
     func bringWindowToFront(for tile: LiveWebTile) {
         guard let controller = controllers[tile.widgetID] else { return }
         noteFrontApp()
-        NSApp.activate()
-        controller.window.makeKeyAndOrderFront(nil)
+        controller.raise()
+        Self.logState("Web tile window to the front", window: controller.window)
     }
 
     func closeWindow(for tile: LiveWebTile) {
@@ -68,6 +71,16 @@ import WebKit
         controller.tile.windowClosed()
         EdgeLog.layout.info("A web tile window closed")
         if controllers.isEmpty { giveBackFocus() }
+        Self.logState("Web tile window close", window: nil)
+    }
+
+    /// The same values as the typing mode logs. With no window, `windowKey` tells if any window of the app is key.
+    private static func logState(_ moment: StaticString, window: NSWindow?) {
+        let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "none"
+        let key = window.map(\.isKeyWindow) ?? (NSApp.keyWindow != nil)
+        EdgeLog.layout.info(
+            "\(moment, privacy: .public): appActive=\(NSApp.isActive, privacy: .public) windowKey=\(key, privacy: .public) front=\(front, privacy: .public)"
+        )
     }
 
     /// Keystroke buttons post their keys to the front app, so the dashboard must not stay in front.
@@ -107,7 +120,7 @@ import WebKit
         self.onClose = onClose
         window = EditKeysWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1000, height: 760),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+            styleMask: [.titled, .closable, .miniaturizable, .resizable])
         super.init()
         window.isReleasedWhenClosed = false
         window.title = title
@@ -138,8 +151,14 @@ import WebKit
         content.addSubview(webView)
         observe(webView)
         window.center()
-        window.makeKeyAndOrderFront(nil)
+        raise()
         window.makeFirstResponder(webView)
+    }
+
+    /// `orderFrontRegardless` works also when the app is not active. `makeKeyAndOrderFront` does not.
+    func raise() {
+        window.orderFrontRegardless()
+        window.makeKey()
     }
 
     private func observe(_ webView: WKWebView) {
@@ -316,14 +335,7 @@ import WebKit
         _ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
         decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void
     ) {
-        let allowed = OpenWebTile.windowAllows(navigationAction, config: tile.url)
-        // Temporary: sign-in debug.
-        if navigationAction.targetFrame?.isMainFrame != false {
-            let text = WebAddress.logText(navigationAction.request.url)
-            EdgeLog.layout.info(
-                "Web window: \(allowed ? "allow" : "cancel", privacy: .public) \(text, privacy: .public)")
-        }
-        decisionHandler(allowed ? .allow : .cancel)
+        decisionHandler(OpenWebTile.windowAllows(navigationAction, config: tile.url) ? .allow : .cancel)
     }
 
     func webView(
@@ -353,27 +365,6 @@ import WebKit
         }
     }
 
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        // Temporary: sign-in debug.
-        EdgeLog.layout.info("Web window: finished \(WebAddress.logText(webView.url), privacy: .public)")
-    }
-
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) {
-        logFailure(error, webView: webView)
-    }
-
-    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) {
-        logFailure(error, webView: webView)
-    }
-
-    // Temporary: sign-in debug.
-    private func logFailure(_ error: any Error, webView: WKWebView) {
-        let error = error as NSError
-        let url = error.userInfo[NSURLErrorFailingURLErrorKey] as? URL ?? webView.url
-        EdgeLog.layout.info(
-            "Web window: failed \(error.domain, privacy: .public) \(error.code, privacy: .public) \(WebAddress.logText(url), privacy: .public)")
-    }
-
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         EdgeLog.layout.error("The web content process of a web tile window ended")
         webView.reload()
@@ -391,17 +382,15 @@ import WebKit
         let popUpView = WKWebView(frame: NSRect(x: 0, y: 0, width: 520, height: 680), configuration: configuration)
         popUpView.navigationDelegate = self
         popUpView.uiDelegate = self
-        let popUp = EditKeysWindow(
-            contentRect: popUpView.frame, styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+        let popUp = EditKeysWindow(contentRect: popUpView.frame, styleMask: [.titled, .closable, .resizable])
         popUp.isReleasedWhenClosed = false
         popUp.title = window.title
         popUp.contentView = popUpView
         popUp.delegate = self
         window.addChildWindow(popUp, ordered: .above)
         popUps.append(popUp)
-        popUp.makeKeyAndOrderFront(nil)
-        // Temporary: sign-in debug.
-        EdgeLog.layout.info("Web window: pop-up \(WebAddress.logText(navigationAction.request.url), privacy: .public)")
+        popUp.orderFrontRegardless()
+        popUp.makeKey()
         return popUpView
     }
 
@@ -430,9 +419,23 @@ import WebKit
     }
 }
 
-/// The app is an agent app with no main menu, so no Edit menu gives the edit keys to the first responder.
-/// Without this, Command-V cannot paste a password into a page.
-final class EditKeysWindow: NSWindow {
+/// A titled window that takes the keyboard and does not activate the app, so it works when macOS refuses the
+/// activation. The app is an agent app with no main menu, so no Edit menu gives the edit keys to the first responder.
+/// Without the key equivalents here, Command-V cannot paste a password into a page.
+final class EditKeysWindow: NSPanel {
+    init(contentRect: NSRect, styleMask: NSWindow.StyleMask) {
+        // The style must hold `.nonactivatingPanel` at init: a later change does not reach the window server.
+        super.init(contentRect: contentRect, styleMask: styleMask.union(.nonactivatingPanel), backing: .buffered, defer: false)
+        // A panel hides by default when its app is not active, and this app is almost never active.
+        hidesOnDeactivate = false
+        becomesKeyOnlyIfNeeded = false
+        isFloatingPanel = false
+        // Set the level last: other properties, for example `isFloatingPanel`, change it again.
+        level = .normal
+    }
+
+    override var canBecomeKey: Bool { true }
+
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let action: Selector? =

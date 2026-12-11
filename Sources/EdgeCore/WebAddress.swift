@@ -1,11 +1,9 @@
 import Foundation
 
-/// The address field of the "Open Web Tile" window, and the text of a URL in the log.
+/// The address field of the "Open Web Tile" window.
 public enum WebAddress {
     /// Longer typed text is refused.
     public static let maxTypedLength = 4096
-    /// The log text is cut at this length.
-    public static let maxLogLength = 200
 
     /// The URL for text from the address field. Text with no scheme gets `https://`.
     /// Nil for text with a space, with no host, or with a scheme other than http and https.
@@ -32,22 +30,5 @@ public enum WebAddress {
         else { return false }
         let rest = text[text.index(after: colon)...]
         return !(rest.first?.isASCII == true && rest.first?.isNumber == true)
-    }
-
-    /// The scheme, the host and the path only. The query and the fragment can hold tokens, so they never show.
-    /// A URL with another scheme gives only its scheme, because its body can hold page data.
-    public static func logText(_ url: URL?) -> String {
-        guard let url, let scheme = url.scheme?.lowercased() else { return "none" }
-        let text: String
-        switch scheme {
-        case "https", "http", "file":
-            text = "\(scheme)://\(url.host(percentEncoded: true) ?? "")\(url.path(percentEncoded: true))"
-        case "about":
-            text = "about:\(url.path(percentEncoded: true))"
-        default:
-            text = "\(scheme):"
-        }
-        let cut = BoundedText.cut(text, max: maxLogLength)
-        return cut.count < text.count ? cut + "…" : cut
     }
 }
