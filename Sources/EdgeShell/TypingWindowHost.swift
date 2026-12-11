@@ -107,7 +107,7 @@ import EdgeWidgets
             NSApp.deactivate()
         }
         if let window {
-            Self.giveUpKey(window)
+            giveUpKey(window)
             Self.logState("Typing mode end, after the return", window: window)
         }
     }
@@ -130,19 +130,22 @@ import EdgeWidgets
         }
         guard let window = lastWindow, window.isKeyWindow else { return }
         // Typing mode is off here, so the key status is left over.
-        Self.giveUpKey(window)
+        giveUpKey(window)
         guard window.isKeyWindow else { return }
         Self.logState("Keystroke refused", window: window)
         throw DashboardHasKeyboard()
     }
 
-    /// AppKit does not read `canBecomeKey` again for the key window. An order out takes the key status away, and the
-    /// keyboard goes back to the active app.
-    private static func giveUpKey(_ window: any TypingWindow) {
+    /// AppKit does not read `canBecomeKey` again for the key window. An order out of the dashboard window takes the key
+    /// status away, but the screen goes black for a moment. So an invisible helper panel takes the key status, then
+    /// orders out. No window of the app can become key after it, and the keyboard goes back to the active app.
+    private func giveUpKey(_ window: any TypingWindow) {
         guard window.isKeyWindow, !window.allowsTyping else { return }
-        window.orderOut(nil)
-        window.orderFrontRegardless()
+        keyReleaser.makeKeyAndOrderFront(nil)
+        keyReleaser.orderOut(nil)
     }
+
+    private lazy var keyReleaser = KeyReleasePanel()
 
     private static func logState(_ moment: StaticString, window: NSWindow) {
         let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "none"
@@ -150,6 +153,33 @@ import EdgeWidgets
             "\(moment, privacy: .public): appActive=\(NSApp.isActive, privacy: .public) windowKey=\(window.isKeyWindow, privacy: .public) front=\(front, privacy: .public)"
         )
     }
+}
+
+/// A 1×1 transparent panel off the screen. It becomes key only for a moment, to take the key status from a dashboard
+/// window. It is non-activating, so the active app stays active.
+@MainActor private final class KeyReleasePanel: NSPanel {
+    init() {
+        super.init(
+            contentRect: NSRect(x: -10_000, y: -10_000, width: 1, height: 1),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: true)
+        alphaValue = 0
+        ignoresMouseEvents = true
+        hidesOnDeactivate = false
+        isReleasedWhenClosed = false
+        hasShadow = false
+        // On all Spaces, so that the order front never switches the Space.
+        collectionBehavior = [.canJoinAllSpaces, .transient, .ignoresCycle, .fullScreenAuxiliary]
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("KeyReleasePanel does not support NSCoder.")
+    }
+
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
 }
 
 /// Waits for one `didActivateApplicationNotification` of a process, or for the limit.

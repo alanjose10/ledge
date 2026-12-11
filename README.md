@@ -1058,6 +1058,7 @@ Touch checks, on the Edge, with the Input Monitoring permission:
 - [ ] In the window, Command-V pastes, and Command-W closes the window.
 - [ ] Open a Google sign-in pop-up from the window. You can type in the pop-up.
 - [ ] In the window, type in the search field of the page. The search runs.
+- [ ] In an "Open Web Tile" window, open the YouTube Music search and press Esc. The search closes, and the window stays open. Do the same in a pop-up.
 - [ ] Sign in to Google in the window of a `https://music.youtube.com` tile. Write down the result: Google accepts the sign-in, or shows "This browser or app may not be secure". If a pop-up opens, it closes itself after the sign-in.
 - [ ] Close the window. The tile shows the same page, signed in, at the tile zoom. The page does not load again.
 - [ ] Type an address with no scheme in the address field, and press Return. The page loads with `https://`.
@@ -1088,6 +1089,7 @@ Typing mode checks, on the Edge, with a `core.web` tile on `https://music.youtub
 - [ ] Note the log lines "Typing mode start" and "Typing mode end". They show `appActive`, `windowKey` and the front app.
 - [ ] End typing mode, then tap a song row of the tile. No border shows.
 - [ ] In typing mode, tap the search field of a second web tile with `keyboard: true`. At the end, the first noted app gets the keys again.
+- [ ] End typing mode with Esc, and then with a `keystroke` button. The Edge screen does not flash black.
 - [ ] A touch at each of the four corners hits within a few points of the corner.
 - [ ] Touch works again after you unplug and plug in the Edge.
 - [ ] Touch works again after sleep and wake.

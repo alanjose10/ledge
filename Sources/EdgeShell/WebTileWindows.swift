@@ -436,6 +436,10 @@ final class EditKeysWindow: NSPanel {
 
     override var canBecomeKey: Bool { true }
 
+    /// The page gets Esc first. WebKit then sends a key that the page did not stop up the responder chain, and the
+    /// `NSPanel` default closes the panel on Esc. Only the close button and Command-W close this window.
+    override func cancelOperation(_ sender: Any?) {}
+
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let action: Selector? =
