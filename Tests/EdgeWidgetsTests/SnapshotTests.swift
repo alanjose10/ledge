@@ -108,6 +108,29 @@ private let snapshotDirectory = ProcessInfo.processInfo.environment["EDGE_SNAPSH
                 "today": .object(["high": .number(13), "low": .number(7.2), "rainChance": .number(40)]),
                 "hours": .array(hourly),
             ]))
+        func timed(_ title: String, _ calendar: String, _ color: String, from: TimeInterval, to: TimeInterval) -> JSONValue {
+            .object([
+                "title": .string(title), "calendar": .string(calendar), "color": .string(color),
+                "start": .number(now.timeIntervalSince1970 + from), "end": .number(now.timeIntervalSince1970 + to),
+            ])
+        }
+        try await store.publish(
+            CalendarToday.topic,
+            .object([
+                "allDay": .array([
+                    .object(["title": .string("Holiday"), "calendar": .string("Home"), "color": .string("#FF9F0A")]),
+                    .object(["title": .string("Sam's birthday"), "calendar": .string("Home"), "color": .string("#FF9F0A")]),
+                ]),
+                "events": .array([
+                    timed("Standup", "Work", "#0A84FF", from: -600, to: 900),
+                    timed("Design review", "Work", "#0A84FF", from: 3600, to: 7200),
+                    timed("Lunch with Ana", "Home", "#30D158", from: 10_800, to: 14_400),
+                    timed("Dentist", "Home", "#30D158", from: 18_000, to: 21_600),
+                    timed("Plan the sprint", "Work", "#0A84FF", from: 25_200, to: 28_800),
+                    timed("Pick up parcel", "Home", "#30D158", from: 32_400, to: 34_200),
+                    timed("Book club", "Home", "#BF5AF2", from: 36_000, to: 39_600),
+                ]),
+            ]))
         return store
     }
 

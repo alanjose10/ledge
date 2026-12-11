@@ -22,6 +22,8 @@ public enum WidgetTheme {
     static let orange = Color(red: 1, green: 0.62, blue: 0.04)
     static let red = Color(red: 1, green: 0.27, blue: 0.23)
     static let yellow = Color(red: 1, green: 0.84, blue: 0.04)
+    /// The bar of an event in progress. A fixed color, as the system accent color must not change the dashboard.
+    static let highlight = Color(red: 0.39, green: 0.82, blue: 1)
     static let gray = Color(red: 0.56, green: 0.56, blue: 0.58)
 
     static func tileShape(unit: CGFloat) -> RoundedRectangle {

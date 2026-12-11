@@ -17,4 +17,5 @@
     }
     registry.register(NowPlayingWidget.self)
     registry.register(WeatherWidget.self)
+    registry.register(CalendarWidget.self)
 }

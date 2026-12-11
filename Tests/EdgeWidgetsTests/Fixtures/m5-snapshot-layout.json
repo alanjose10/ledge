@@ -7,7 +7,10 @@
       "widgets": [
         {"id": "weather-1x1", "type": "core.weather", "frame": [0, 0, 1, 1], "config": {"city": "London", "country": "GB"}},
         {"id": "weather-2x1", "type": "core.weather", "frame": [0, 1, 2, 1], "config": {"city": "London", "country": "GB", "units": "fahrenheit"}},
-        {"id": "weather-2x2", "type": "core.weather", "frame": [0, 2, 3, 2], "config": {"city": "London", "country": "GB"}}
+        {"id": "weather-2x2", "type": "core.weather", "frame": [0, 2, 3, 2], "config": {"city": "London", "country": "GB"}},
+        {"id": "calendar-4x4", "type": "core.calendar", "frame": [4, 0, 4, 4], "config": {}},
+        {"id": "calendar-2x2-all", "type": "core.calendar", "frame": [8, 0, 2, 2], "config": {}},
+        {"id": "calendar-2x2-home", "type": "core.calendar", "frame": [10, 0, 3, 2], "config": {"calendars": ["Home"]}}
       ]
     }
   ]
