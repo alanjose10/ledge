@@ -78,6 +78,9 @@ Each widget type supports only some sizes:
 | `claude.sessions` | 4×2, 4×4, 6×4 | none |
 | `core.now-playing` | 3×2, 4×2, 5×2, 6×2, 6×4 | none |
 | `core.web` | 2×1 or larger | `url` (necessary), `refreshSeconds`, `zoom` |
+| `core.weather` | any | `city` (necessary), `country`, `units` |
+| `core.calendar` | 2×2 or larger | `calendars` |
+| `core.timer` | any | `label`, `minutes` |
 
 A grid cell is higher than it is wide. A 1×1 or 2×2 button is drawn as a square in the middle of its cells.
 A grid cell with no widget shows a faint square of the same shape.
@@ -98,8 +101,8 @@ See [Touch](#touch) for the rules of a hold.
 ```
 
 The button actions are in [Actions](#actions). The topic widgets are in [Topic widgets](#topic-widgets).
-The other widgets are in [Claude Code sessions](#claude-code-sessions), [Now playing](#now-playing)
-and [Web widget](#web-widget).
+The other widgets are in [Claude Code sessions](#claude-code-sessions), [Now playing](#now-playing),
+[Web widget](#web-widget), [Weather](#weather), [Calendar](#calendar) and [Timer](#timer).
 
 Example:
 
@@ -220,7 +223,8 @@ In this private mode the app:
 - makes no panel and no menu bar item, so nothing covers a display;
 - shows no simulator window, unless `EDGE_DASHBOARD_SIMULATOR=1`;
 - never changes the login item, and never reads or writes its saved settings;
-- never asks for a permission, and has the now-playing poll off;
+- never asks for a permission, has the now-playing poll off, and sends no weather request;
+- does not read the calendar, so a calendar tile shows `No calendar access`, and sends no timer notification (a timer still works);
 - refuses the `keystroke`, `media`, `shell`, `shortcut`, `open-app` and `open-url` actions with `off in private mode`,
   also inside a `multi`. The socket gets the same error for `media`, and `forbidden` for the other kinds, as always;
 - brings no app to the front when you tap a Claude Code session;
@@ -262,8 +266,11 @@ The app keeps a store of topics. Each topic has a JSON value. Widgets show the v
 - The store holds at most 1000 topics.
 - A value with a TTL (`--ttl <seconds>`) expires after that time. A new publish replaces the value and the TTL.
 - A TTL is at most 315,360,000 s (10 years). If `state.json` has an expiry that is later, the app changes it to 10 years from the start.
-- The `core.` and `claude.` namespaces are reserved for the app. `edgectl` cannot write or delete a topic in them. It gets the error `reserved_topic`. Only `edgectl claude-hook` writes a `claude.` topic. The one exception: `edgectl state delete` can remove a session row, `claude.session.<id>`.
-- The app saves the store in `state.json` in the config folder. The file has mode `0600`. The app writes it at most 1 s after a change, and when it quits.
+- The `core.`, `claude.`, `weather.` and `timer.` prefixes are reserved for the app. `edgectl` cannot write or delete a topic in them. It gets the error `reserved_topic`. Only `edgectl claude-hook` writes a `claude.` topic. The one exception: `edgectl state delete` can remove a session row, `claude.session.<id>`.
+  `edgectl state get`, `list` and `watch` can still read `weather.` and `timer.` topics.
+- The topic `calendar.today` is private. It holds the events of your calendars, so it is in memory only and never goes into `state.json`.
+  `edgectl` cannot get, watch, write or delete it. It gets the error `forbidden`. `state list` and a wide `state watch` pattern skip it.
+- The app saves the store in `state.json` in the config folder (without private topics). The file has mode `0600`. The app writes it at most 1 s after a change, and when it quits.
 - At start, the app loads `state.json` and drops the expired values. If the file is not valid, the app renames it to `state.json.bad` and starts with an empty store. A file with more than 34 levels (the list, the entry and 32 levels of value) is not valid.
 
 ## Topic widgets
@@ -442,6 +449,94 @@ It has no config. The size is at least 2×1.
 A tap goes to the terminal of the first session that needs you, as a tap on its row does. In the other states a tap does nothing.
 The line below has counts only, and no text from a session.
 
+## Weather
+
+`core.weather` shows the weather of one city. It has no script and no account. The data comes from Open-Meteo.
+
+```json
+{ "id": "weather", "type": "core.weather", "frame": [0, 2, 2, 2],
+  "config": { "city": "London", "country": "GB", "units": "fahrenheit" } }
+```
+
+| Field | Meaning |
+|---|---|
+| `city` | Necessary. The name of the city, at most 100 characters. |
+| `country` | Optional. A country name or an ISO code, for a city name that several countries have. |
+| `units` | Optional. `celsius` (the default) or `fahrenheit`. |
+
+The tile has any size. The content grows with the size:
+
+| Size | Content |
+|---|---|
+| 1 column | The icon and the temperature now. |
+| 2 or more columns, 1 row | Also the condition and the high and low of today. |
+| 2 or more columns, 2 or more rows | Also the city, the chance of rain for the rest of today, and the next 6 hours. |
+
+- A service reads the cities from the layout and gets the data each 15 minutes, and at once after a wake.
+  It publishes the data to the topic `weather.<city key>`. Scripts can read this topic. They cannot write it.
+- The city key is the city and the `country`, in lowercase. Each group of other characters becomes one `-`.
+  `New York` gives `weather.new-york`, and `London` with `CA` gives `weather.london-ca`. Tiles with the same key share one topic.
+- The service finds the position of the city one time and keeps it in the topic. Without `country`, it takes the first match.
+- The temperature is in °C in the topic. The tile converts it, so two tiles can show different units for one city.
+- The chance of rain is the highest chance from now to midnight.
+- A failed request keeps the last value. After 20 minutes the tile shows `Updated HH:MM`.
+  After 3 hours, or with no value, it shows `No weather data`. An unknown city shows `City not found`.
+- A tap does nothing.
+- Only the city name (one time, to find the position) and the position (to get the forecast) leave the Mac. See [Security](#security).
+
+## Calendar
+
+`core.calendar` shows the events of macOS Calendar from now to midnight.
+
+```json
+{ "id": "today", "type": "core.calendar", "frame": [12, 0, 4, 4],
+  "config": { "calendars": ["Work", "Home"] } }
+```
+
+- The size is 2×2 or larger.
+- `calendars` is optional. It is a list of calendar titles, and it cannot be empty. Without it, the tile shows all calendars.
+- All-day events are one line at the top, for example `Holiday · Sam's birthday`.
+- Each event has a bar in the color of its calendar, the start and end time, and the title.
+  An event in progress also has a highlight, and it goes away at its end.
+- The tile shows as many events as fit, then `+N more`. With no event, it shows `Nothing left today`.
+- The tile hides an event that you declined and a cancelled event.
+- Without access, or with no data, the tile shows `No calendar access`.
+- A tap does nothing.
+
+The app needs the Calendar permission (full access to events):
+
+- At the first start with a `core.calendar` in the layout, macOS asks for the permission.
+- While the app has no access and the layout has a calendar tile, the menu bar item shows **Grant Calendar Access…**.
+  If you did not decide yet, it asks. If you denied the access, it opens **System Settings > Privacy & Security > Calendars**.
+  Turn on **EdgeDashboard** there.
+- The app reads the calendars at each change and each minute. Nothing from the calendars leaves this Mac.
+- The data is in the private topic `calendar.today`. See [State](#state).
+
+## Timer
+
+`core.timer` is a countdown for a fixed time, for example a focus block.
+
+```json
+{ "id": "focus", "type": "core.timer", "frame": [2, 2, 2, 1],
+  "config": { "label": "Focus", "minutes": 25 } }
+```
+
+| Field | Meaning |
+|---|---|
+| `label` | Optional. The name of the timer, at most 40 characters. The default is `Timer`. |
+| `minutes` | Optional. From 1 to 1440. The default is 25. |
+
+- The tile has any size. A 1×1 tile shows a ring with the time that is left. A larger tile also shows the label and a bar.
+- The `id` of the widget names the timer. It has only `a-z`, `0-9`, `_` and `-`, or the tile is an error tile. Use one tile for each timer.
+- A tap starts the timer, pauses it, and continues it. A tap on a finished timer resets it.
+- A hold of 0.5 s resets the timer at any time. The release after the hold runs nothing.
+- The timer follows the wall clock, so a page change, a sleep and a restart of the app do not stop it.
+  A timer that ends while the app does not run shows as finished, and sends no notification.
+- At the end, the tile pulses until you tap it or hold it. The app also shows one notification with a sound.
+  The app asks for the notification permission at the first start of a timer. Without it, only the tile pulses.
+- A change of `minutes` resets the timer. A timer keeps its state while its widget is in the layout.
+- The app saves the state in the topic `timer.<widget id>`. Scripts can read it. They cannot write it.
+
 ## Actions
 
 A button runs its `action` when you tap it. An action is an object with a `kind`:
@@ -455,6 +550,7 @@ A button runs its `action` when you tap it. An action is an object with a `kind`
 | `shortcut` | `{"kind": "shortcut", "name": "Toggle Mic"}` | Runs a shortcut of the Shortcuts app. |
 | `shell` | `{"kind": "shell", "command": "make deploy", "cwd": "~/code/app"}` | Runs the command with `/bin/zsh -lc`. `cwd` is optional. The app stops the command after 30 s. A non-zero exit code is a failure. |
 | `media` | `{"kind": "media", "command": "toggle"}` | Sends a media command to the music source. `command` is `toggle`, `next` or `previous`. It needs the Accessibility permission. See [Now playing](#now-playing). |
+| `timer` | `{"kind": "timer", "id": "focus", "op": "toggle"}` | Controls a `core.timer` by its widget id. `op` is `toggle` or `reset`. It works only from the layout: the socket gets `forbidden`. An unknown `id` fails with `no timer`. See [Timer](#timer). |
 | `multi` | `{"kind": "multi", "actions": [{"kind": "open-app", "bundleId": "com.apple.Terminal"}, {"kind": "keystroke", "keys": "cmd+t"}], "delayMs": 300}` | Runs the actions in sequence, with `delayMs` (0 to 10000) between them. It stops at the first failure. |
 
 The modifiers of `keys` are `cmd`, `shift`, `opt`, `ctrl` and `fn`. The key is one character, `f1` to `f20`,
@@ -655,18 +751,24 @@ The navigation limits:
 - The socket has mode `0600`, and the config folder has mode `0700`. Only your user can connect.
 - If the config folder is a symlink or is not a folder, the app does not use it. The app then runs with no socket and no `state.json`, and the menu bar item shows the error.
 - The socket accepts at most 64 connections at the same time. The app closes a new connection above that number at once.
-- The socket can run only the `page` and `media` actions. It refuses all other kinds with the error `forbidden`.
+- The socket can run only the `page` and `media` actions. It refuses all other kinds, also `timer`, with the error `forbidden`.
 - `shell` and `keystroke` actions come only from `layout.json`. A process that can write `layout.json` can already run code as your user.
-- The `core.` and `claude.` namespaces are reserved for the app. The socket cannot publish to them or delete from them. Only the `claude-hook` operation writes a `claude.` topic. The one exception: the socket can delete a session row, `claude.session.<id>`.
+- The `core.`, `claude.`, `weather.` and `timer.` prefixes are reserved for the app. The socket cannot publish to them or delete from them. Only the `claude-hook` operation writes a `claude.` topic. The one exception: the socket can delete a session row, `claude.session.<id>`.
 - The app never edits the Claude Code settings. Only eight fields of a hook payload go to the app.
   See [What leaves the hook](#what-leaves-the-hook).
 - The app runs one fixed AppleScript. It reads the tab URLs and titles of Google Chrome and changes nothing.
   No socket request, state value or web page can change the script or start an app.
+- The socket cannot read the private topic `calendar.today`. It is not in `state.json`.
+- The weather service sends requests to Open-Meteo (`geocoding-api.open-meteo.com` and `api.open-meteo.com`).
+  Only the city name (one time) and the position of the city leave the Mac. They go with no account and no key.
+  Private mode sends no request. The app has no other network call of its own.
 - The web widget has no keyboard input and no bridge to the app. A page cannot open a window or a URL in another app.
 
 ## Signature and permissions
 
 A `keystroke` action and the now-playing controls need the Accessibility permission.
+The Calendar tile needs the Calendar permission, and the timer notification needs the Notifications permission.
+See [Calendar and Notifications](#calendar-and-notifications).
 macOS binds this permission to the signature of the app.
 An ad-hoc signature changes at each build, so the app loses the permission after each `make app`.
 To keep the permission, sign the app with a stable identity.
@@ -705,6 +807,16 @@ Touch on the Edge needs the Input Monitoring permission. See [Touch](#touch).
 - After a grant, open the menu bar item. The app then tries again to open the touch device.
 - The stable signature keeps the permission over a build. An ad-hoc build loses it, as for the Accessibility permission.
 
+### Calendar and Notifications
+
+- **Calendar:** `core.calendar` needs full access to events. The app asks at the first start with a calendar tile in the layout.
+  To grant it later, select **Grant Calendar Access…** in the menu bar item. See [Calendar](#calendar).
+- **Notifications:** the timer end notification needs alert and sound. The app asks at the first start of a timer.
+  No menu item exists for it. To change it, use **System Settings > Notifications > EdgeDashboard**.
+  Without the permission, the timer works and only the tile pulses.
+- The stable signature keeps both permissions over a build. An ad-hoc build can lose them.
+- In [private mode](#run-an-isolated-instance), the app asks for neither.
+
 ## The menu bar item
 
 The menu bar item shows a grid symbol. It shows a warning symbol when the layout file has an error.
@@ -713,6 +825,8 @@ The menu has these items:
 - The layout error, if one exists.
 - **Socket not available**, if the socket did not start. `edgectl` then cannot connect.
 - **Grant Accessibility Permission…** opens the Accessibility settings. It shows only when the app does not have the permission and the layout has a `keystroke` action, a `media` action or a `core.now-playing` widget.
+- **Grant Calendar Access…** asks for the Calendar permission when you did not decide yet. If you denied it, it opens the Calendars settings.
+  It shows only when the app does not have full access and the layout has a `core.calendar` widget.
 - **Grant Input Monitoring Permission…** opens the Input Monitoring settings. It shows only when the app does not have the permission.
   It does not show in private mode. See [Touch](#touch).
 - **Reload Layout** loads the layout file again.
@@ -748,6 +862,19 @@ These checks are not yet done.
 - [ ] The panel comes back after you unplug and plug in the display again.
 - [ ] The panel covers the menu bar on the target display.
 - [ ] The active app keeps the focus after a button tap.
+
+Weather, calendar and timer checks, on the Edge:
+
+- [ ] The weather tile shows the right content at 1×1, 2×1 and 2×2, and °F with `"units": "fahrenheit"`.
+- [ ] With no network for 20 minutes, the weather tile shows `Updated HH:MM`. After a wake it refreshes at once.
+- [ ] A new event in Calendar shows in a few seconds. An event in progress has the highlight and goes away at its end. An all-day event shows in the top line.
+- [ ] With `calendars` set to one calendar, the events of other calendars go away.
+- [ ] Remove the Calendar access. The tile shows `No calendar access`, and the menu item shows.
+- [ ] `edgectl state get calendar.today` fails, and `state.json` has no calendar data.
+- [ ] Tap a timer to start, pause and continue it. Hold it to reset it.
+- [ ] After a page change or a restart of the app, the time of a timer is right.
+- [ ] At the end, the timer tile pulses and one notification with a sound shows. Without the permission, only the tile pulses.
+- [ ] Start a 2-minute timer, put a different app in front, and do not touch the dashboard. The notification comes 2 s or less after the end.
 
 Touch checks, on the Edge, with the Input Monitoring permission:
 
