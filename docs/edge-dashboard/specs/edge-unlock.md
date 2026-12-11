@@ -62,6 +62,10 @@ rejected this:
 state. A click turns the state over. The item is always available, also with no target display: the
 state then applies when the panel next shows.
 
+The title stays **Unlock Edge**. The item has a tooltip: "Unlock: the dashboard stays on the Edge
+desktop shown now, and the other Edge desktops are free for apps. Lock: the dashboard covers every
+Edge desktop."
+
 `DisplayManager` owns the state, as it owns the display selection. Its property `unlocked` reads and
 writes the key `unlockEdge` in `UserDefaults`. A write applies the new state to the panel at once.
 `DisplayManager.start()` applies the saved state before the first attach.
@@ -75,15 +79,28 @@ Private mode makes no panel and no menu bar item, so it never reads or writes th
 | State | `collectionBehavior` |
 |---|---|
 | Locked | `[.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]` (as today) |
-| Unlocked | `[.stationary, .ignoresCycle, .fullScreenAuxiliary]` **[call]** |
+| Unlocked | `[.transient, .ignoresCycle, .fullScreenAuxiliary]` **[call]** |
 
-- The unlocked set removes only `.canJoinAllSpaces`. A window without it belongs to one Space
+- The unlocked set removes `.canJoinAllSpaces`. A window without it belongs to one Space
   **[verify]**.
-- `.stationary` stays, so the panel stays out of Mission Control **[verify]**. If `.stationary` keeps
-  the panel on each Space, or shows it in the Space switch, the fallback is `.managed`. That fallback
-  gives a Mission Control tile.
-- The level, the style mask, `canBecomeKey` and `canBecomeMain` do not change. The panel never takes
+- The unlocked set also removes `.stationary`. A stationary window stays in place above the Mission
+  Control view, so the panel covered Mission Control on the Edge (owner check on the Edge). Without
+  it, Mission Control works on the Edge. It shows the Spaces bar and the windows of the Edge. The
+  owner can add a desktop, or drag a covered app to another desktop or display **[verify]**.
+- `.transient` hides the panel in Mission Control. It is the default for a window above the normal
+  level, so the flag only makes the intent clear. The fallback is `.managed`, which gives a Mission
+  Control tile.
+- The level, the style mask, `canBecomeKey` and `canBecomeMain` do not change. Mission Control hides
+  a transient window at each level, so the level stays `.mainMenu + 1` **[verify]**. If Mission
+  Control still shows under the panel, lower the level only while unlocked. The panel never takes
   focus in either state.
+- Locked, the panel still covers Mission Control on the Edge. The owner unlocks to use Mission
+  Control there.
+- Unlock needs at least two desktops on the Edge. To add one, the owner quits the dashboard or
+  unlocks it, then clicks **+** in Mission Control on the Edge.
+- Locking covers each app on the Edge. To get to an app again, the owner switches the Edge to the
+  desktop for the panel, unlocks, and switches to the desktop of the app. Or the owner unlocks and
+  moves the window in Mission Control.
 
 ### 4.3 Which Space
 
@@ -169,7 +186,14 @@ On the Edge, with "Displays have separate Spaces" on and at least two Spaces on 
 - On that desktop, a touch on the Edge does nothing. The log shows `drop`.
 - Press Ctrl-←. The dashboard shows, and a tap on a button works.
 - A keystroke button still sends its keys to the frontmost app.
-- The panel does not show in Mission Control, in both states.
+- Unlocked, with the pointer on the Edge, Mission Control shows the Spaces bar and the windows of
+  the Edge. The panel does not cover it. Drag an app window to another desktop.
+- Locked, the panel does not show as a window in Mission Control.
+- With one desktop on the Edge, unlock, and click **+** in Mission Control on the Edge. A second
+  desktop shows.
+- Put an app on the second desktop, then lock. The panel covers the app. Switch the Edge to the
+  other desktop, unlock, and switch to the desktop of the app. The app shows. Repeat, but move the
+  window in Mission Control.
 - Turn **Unlock Edge** off while the Edge shows the normal desktop. The panel shows at once.
 - Quit and start the app with **Unlock Edge** on. The panel shows on the current Space of the Edge.
 - While unlocked, on the normal desktop: sleep and wake, then unplug and replug the Edge. Note
@@ -191,3 +215,8 @@ On the Edge, with "Displays have separate Spaces" on and at least two Spaces on 
 - 2026-12-11: Builder calls. The unlocked collection behaviour removes only `.canJoinAllSpaces`. The
   visibility for the touch rule comes from the occlusion state. While unlocked, a display change does
   not order a shown panel to the front. These are calls of the builder, for the owner to check.
+- 2026-12-11: Owner check on the Edge. The panel covered Mission Control on the Edge, and a lock
+  covered an app with no way to reach it. The unlocked set drops `.stationary` and adds
+  `.transient`, so Mission Control works on the Edge while unlocked. The level stays. The locked
+  state does not change. The menu item gets a tooltip, and the README tells how to add a desktop and
+  how to reach a covered app.
