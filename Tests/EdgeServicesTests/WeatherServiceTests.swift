@@ -65,7 +65,89 @@ private func makeService(_ store: StateStore, _ fetcher: FakeFetcher) -> Weather
         now: { Date(timeIntervalSince1970: 1_797_000_000 + clock.withLock { $0 += 1; return $0 }) })
 }
 
+/// Holds every request until `release`; later requests pass at once.
+private final class GatedFetcher: WeatherFetching {
+    private struct State {
+        var released = false
+        var waiting: [CheckedContinuation<Void, Never>] = []
+    }
+
+    private let state = Mutex(State())
+
+    var waiting: Int { state.withLock { $0.waiting.count } }
+
+    func release() {
+        let waiting = state.withLock { state in
+            state.released = true
+            defer { state.waiting = [] }
+            return state.waiting
+        }
+        waiting.forEach { $0.resume() }
+    }
+
+    func data(from url: URL) async throws -> Data {
+        await withCheckedContinuation { continuation in
+            let pass = state.withLock { state in
+                if !state.released { state.waiting.append(continuation) }
+                return state.released
+            }
+            if pass { continuation.resume() }
+        }
+        return Data((url.host == "geocoding-api.open-meteo.com" ? geocodingLondon : forecast).utf8)
+    }
+}
+
+/// Polls until `condition` holds or two seconds pass, so no test hangs.
+private func eventually(_ condition: () -> Bool) async {
+    for _ in 0..<200 where !condition() { try? await Task.sleep(for: .milliseconds(10)) }
+}
+
 @Suite struct WeatherServiceTests {
+    // Checks that each wake gets its own retries, also after the retries of an earlier outage ran out.
+    @Test func wakeRestoresRetries() async {
+        let fetcher = FakeFetcher()
+        fetcher.fails = true
+        let service = WeatherService(store: StateStore(), fetcher: fetcher, sleep: { _ in await Task.yield() })
+        await service.apply(cities: [london])
+        await eventually { fetcher.geocodingURLs.count >= 4 }
+        #expect(fetcher.geocodingURLs.count == 4)
+        await service.didWake()
+        await eventually { fetcher.geocodingURLs.count >= 8 }
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(fetcher.geocodingURLs.count == 8)
+        await service.stop()
+    }
+
+    // Checks that a city with a not-found value is not geocoded again by a wake.
+    @Test func notFoundIsNotGeocodedAgain() async {
+        let fetcher = FakeFetcher()
+        fetcher.geocoding = geocodingNone
+        let service = makeService(StateStore(), fetcher)
+        await service.apply(cities: [london])
+        await service.didWake()
+        #expect(fetcher.geocodingURLs.count == 1)
+        // The city leaves and returns: the removal deleted the value, so it geocodes again.
+        await service.apply(cities: [])
+        await service.apply(cities: [london])
+        #expect(fetcher.geocodingURLs.count == 2)
+        await service.stop()
+    }
+
+    // Checks that a value that arrives after the city left the list is not published.
+    @Test func lateValueIsDropped() async {
+        let store = StateStore()
+        let fetcher = GatedFetcher()
+        let service = WeatherService(store: store, fetcher: fetcher, sleep: { _ in try await Task.sleep(for: .seconds(3600)) })
+        let first = Task { await service.apply(cities: [london]) }
+        await eventually { fetcher.waiting > 0 }
+        #expect(fetcher.waiting > 0)
+        await service.apply(cities: [])
+        fetcher.release()
+        await first.value
+        #expect(await store.get(london.topic) == nil)
+        await service.stop()
+    }
+
     // Checks that a new city gets a value with its position, after one geocoding and one forecast request.
     @Test func newCityGetsValue() async throws {
         let store = StateStore()

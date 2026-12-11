@@ -19,6 +19,7 @@ public struct URLSessionWeatherFetcher: WeatherFetching {
         configuration.urlCache = nil
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         configuration.timeoutIntervalForRequest = 15
+        configuration.timeoutIntervalForResource = 15
         session = URLSession(configuration: configuration)
     }
 
@@ -114,11 +115,12 @@ public actor WeatherService {
             }
         }
         EdgeLog.weather.info("Weather cities: \(list.count, privacy: .public) wanted, \(removed, privacy: .public) removed.")
-        for city in list where !known.contains(city.key) { await refresh(city) }
+        for city in list where !known.contains(city.key) { await refresh(city, geocodesNotFound: true) }
     }
 
-    /// The system woke up: refreshes all cities at once.
+    /// The system woke up: refreshes all cities at once. The network may need a moment, so each wake gets its own retries.
     public func didWake() async {
+        failures = [:]
         await refreshAll()
     }
 
@@ -126,8 +128,11 @@ public actor WeatherService {
         for city in cities { await refresh(city) }
     }
 
-    private func refresh(_ city: WeatherCity) async {
+    /// `geocodesNotFound` is true only for a city that is new to the service: the schedule never repeats a failed search.
+    private func refresh(_ city: WeatherCity, geocodesNotFound: Bool = false) async {
         guard !stopped, !running.contains(city.key) else { return }
+        if !geocodesNotFound, await isNotFound(city) { return }
+        guard !running.contains(city.key) else { return }
         running.insert(city.key)
         defer { running.remove(city.key) }
         EdgeLog.weather.debug("Refresh of \(city.city, privacy: .private)")
@@ -173,6 +178,11 @@ public actor WeatherService {
             city: BoundedText.cut(city.city, max: WeatherConfig.maxCityLength), latitude: latitude, longitude: longitude,
             forecast: forecast, updatedAt: now())
         return .value(value, outcome: "ok")
+    }
+
+    private func isNotFound(_ city: WeatherCity) async -> Bool {
+        guard case .object(let object)? = await store.get(city.topic)?.value else { return false }
+        return object["problem"] == .string("not-found")
     }
 
     private func storedPosition(_ city: WeatherCity) async -> (Double, Double)? {
