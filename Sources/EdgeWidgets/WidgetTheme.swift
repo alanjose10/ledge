@@ -25,6 +25,8 @@ public enum WidgetTheme {
     /// The bar of an event in progress. A fixed color, as the system accent color must not change the dashboard.
     static let highlight = Color(red: 0.39, green: 0.82, blue: 1)
     static let gray = Color(red: 0.56, green: 0.56, blue: 0.58)
+    /// The pulse of a finished timer. A fixed color, because the timer config has no color field.
+    static let timerFinished = Color(red: 1, green: 0.62, blue: 0.04)
 
     static func tileShape(unit: CGFloat) -> RoundedRectangle {
         RoundedRectangle(cornerRadius: cornerRadius * unit, style: .continuous)

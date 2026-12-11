@@ -131,6 +131,19 @@ private let snapshotDirectory = ProcessInfo.processInfo.environment["EDGE_SNAPSH
                     timed("Book club", "Home", "#BF5AF2", from: 36_000, to: 39_600),
                 ]),
             ]))
+        let timers: [(String, TimerState)] = [
+            ("focus", .running(duration: 1500, endsAt: now.addingTimeInterval(840))),
+            ("timer-run-1x1", .running(duration: 1500, endsAt: now.addingTimeInterval(840))),
+            ("timer-run-1x2", .running(duration: 7200, endsAt: now.addingTimeInterval(4521))),
+            ("timer-pause-1x1", .paused(duration: 600, left: 300)),
+            ("timer-pause-2x1", .paused(duration: 600, left: 300)),
+            ("timer-pause-2x2", .paused(duration: 3000, left: 1820)),
+            ("timer-done-1x1", .finished(duration: 5400, endedAt: now.addingTimeInterval(-60))),
+            ("timer-done-2x1", .finished(duration: 5400, endedAt: now.addingTimeInterval(-60))),
+        ]
+        for (id, timer) in timers {
+            try await store.publish(Topic("timer." + id)!, try #require(timer.value))
+        }
         return store
     }
 

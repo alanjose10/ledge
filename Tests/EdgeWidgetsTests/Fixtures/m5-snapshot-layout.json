@@ -10,7 +10,17 @@
         {"id": "weather-2x2", "type": "core.weather", "frame": [0, 2, 3, 2], "config": {"city": "London", "country": "GB"}},
         {"id": "calendar-4x4", "type": "core.calendar", "frame": [4, 0, 4, 4], "config": {}},
         {"id": "calendar-2x2-all", "type": "core.calendar", "frame": [8, 0, 2, 2], "config": {}},
-        {"id": "calendar-2x2-home", "type": "core.calendar", "frame": [10, 0, 3, 2], "config": {"calendars": ["Home"]}}
+        {"id": "calendar-2x2-home", "type": "core.calendar", "frame": [10, 0, 3, 2], "config": {"calendars": ["Home"]}},
+        {"id": "timer-run-1x1", "type": "core.timer", "frame": [3, 0, 1, 1], "config": {"label": "Focus"}},
+        {"id": "timer-pause-1x1", "type": "core.timer", "frame": [3, 1, 1, 1], "config": {"label": "Tea", "minutes": 10}},
+        {"id": "timer-idle-1x1", "type": "core.timer", "frame": [3, 2, 1, 1], "config": {}},
+        {"id": "timer-done-1x1", "type": "core.timer", "frame": [3, 3, 1, 1], "config": {"label": "Bread", "minutes": 90}},
+        {"id": "focus", "type": "core.timer", "frame": [13, 0, 2, 1], "config": {"label": "Focus", "minutes": 25}},
+        {"id": "timer-pause-2x1", "type": "core.timer", "frame": [13, 1, 2, 1], "config": {"label": "Tea", "minutes": 10}},
+        {"id": "timer-idle-2x1", "type": "core.timer", "frame": [13, 2, 2, 1], "config": {"label": "Break", "minutes": 5}},
+        {"id": "timer-done-2x1", "type": "core.timer", "frame": [13, 3, 2, 1], "config": {"label": "Bread", "minutes": 90}},
+        {"id": "timer-run-1x2", "type": "core.timer", "frame": [15, 0, 1, 2], "config": {"label": "Long run", "minutes": 120}},
+        {"id": "timer-pause-2x2", "type": "core.timer", "frame": [8, 2, 2, 2], "config": {"label": "Deep work", "minutes": 50}}
       ]
     }
   ]
