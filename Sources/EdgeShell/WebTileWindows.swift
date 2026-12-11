@@ -426,7 +426,8 @@ final class EditKeysWindow: NSPanel {
         level = .normal
     }
 
-    override var canBecomeKey: Bool { true }
+    /// False only during a hand-back of the key status. See `TypingWindowHost.releaseKey()`.
+    override var canBecomeKey: Bool { !KeyHandBack.refusesKey }
 
     /// The page gets Esc first. WebKit then sends a key that the page did not stop up the responder chain, and the
     /// `NSPanel` default closes the panel on Esc. Only the close button and Command-W close this window.

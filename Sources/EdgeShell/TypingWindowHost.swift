@@ -128,7 +128,8 @@ import EdgeWidgets
         }
         guard KeystrokeGate.step(dashboardWindowIsKey: NSApp.keyWindow != nil, afterHandBack: false) == .handBack
         else { return }
-        releaseKey()
+        Self.logKey("Keystroke, before the hand-back")
+        await releaseKey().value
         let kept = NSApp.keyWindow
         guard KeystrokeGate.step(dashboardWindowIsKey: kept != nil, afterHandBack: true) == .refuse, let window = kept
         else { return }
@@ -147,14 +148,30 @@ import EdgeWidgets
         releaseKey()
     }
 
-    /// A test with TextEdit in front showed that an "Open Web Tile" window and its pop-up do not take the key status
-    /// again after the helper orders out. So no window refuses key status during the hand-back.
-    private func releaseKey() {
+    /// When the key helper orders out, AppKit makes the next window of the app key, if that window can become key. In
+    /// a test app with `NSApp.run()`, the "Open Web Tile" window and its pop-up took the key status back each time. So
+    /// they refuse key status from the order front of the helper until one pass of the main queue after its order out.
+    /// The returned task ends after that pass.
+    @discardableResult
+    private func releaseKey() -> Task<Void, Never> {
+        KeyHandBack.begin()
         keyReleaser.makeKeyAndOrderFront(nil)
+        Self.logKey("Hand-back, the helper ordered in")
         keyReleaser.orderOut(nil)
+        Self.logKey("Hand-back, the helper ordered out")
+        return Task { @MainActor in
+            Self.logKey("Hand-back, one pass later")
+            KeyHandBack.end()
+        }
     }
 
     private lazy var keyReleaser = KeyReleasePanel()
+
+    // Temporary, for the next run on the Edge: the class of the key window at each step of the hand-back.
+    private static func logKey(_ moment: StaticString) {
+        let key = NSApp.keyWindow.map { String(describing: type(of: $0)) } ?? "none"
+        EdgeLog.action.debug("\(moment, privacy: .public): keyWindow=\(key, privacy: .public)")
+    }
 
     private static func logState(_ moment: StaticString, window: NSWindow) {
         let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "none"
@@ -162,6 +179,18 @@ import EdgeWidgets
             "\(moment, privacy: .public): appActive=\(NSApp.isActive, privacy: .public) windowKey=\(window.isKeyWindow, privacy: .public) front=\(front, privacy: .private)"
         )
     }
+}
+
+/// Counts the hand-backs that are not complete. While one is open, no "Open Web Tile" window or pop-up can become key.
+/// A count, because the end of typing mode and a keystroke button can each start a hand-back in the same pass.
+@MainActor enum KeyHandBack {
+    private static var open = 0
+
+    static var refusesKey: Bool { open > 0 }
+
+    static func begin() { open += 1 }
+
+    static func end() { open = max(0, open - 1) }
 }
 
 /// A 1×1 transparent panel off the screen. It becomes key only for a moment, to take the key status from a dashboard
