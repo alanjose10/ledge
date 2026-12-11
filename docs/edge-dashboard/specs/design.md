@@ -165,7 +165,7 @@ The dashboard is one borderless `NSPanel` that covers the full `frame` of the ta
 1. The display that the user selected in the menu bar item. The app stores its
    display UUID (from `CGDisplayCreateUUIDFromDisplayID`) in `UserDefaults`. The
    `CGDirectDisplayID` itself is not stable after a reconnect.
-2. A display whose localized name contains `XENEON EDGE` **[verify: actual name]**.
+2. A display whose localized name contains `XENEON EDGE`.
 3. A display whose pixel size is 2560×720.
 4. No target. The app shows no panel. The simulator opens if `Show Simulator` is on; it is on until the user sets it to off.
 
@@ -191,8 +191,8 @@ different ratio, the canvas has the largest size that fits and sits in the cente
 black. Widgets thus have the same proportions on a second display, in the simulator and
 on the Edge.
 
-A widget must not use fixed pixel sizes, because the Edge can run at 1x or in a HiDPI mode
-**[verify]** and the simulator is smaller. The grid gives each widget a `GridMetrics` value:
+A widget must not use fixed pixel sizes, because the Edge can run at 1x (2560×720 points)
+or in a HiDPI mode (1280×360 points), and the simulator is smaller. The grid gives each widget a `GridMetrics` value:
 
 - `cell`: the size of one cell in points.
 - `unit`: the canvas height divided by 720. Fonts, padding and corner radii are
@@ -667,10 +667,9 @@ faint square in the shape of a 1×1 button, which takes no touch.
 
 `TouchService` is the one interface for input from the Edge. In version 1 it has one
 implementation, `PointerInput`, which does nothing: the mouse reaches the panel through
-normal AppKit events. If the Edge arrives before milestone 4 is done, macOS probably treats a
-touch as an absolute pointer. It can map the touch to the main display and not to the
-Edge **[verify]**. Touch can thus be unusable until milestone 4, and the mouse stays the
-input.
+normal AppKit events. macOS treats a touch as an absolute pointer and maps the full Edge
+to the full main display, not to the Edge. Touch is thus unusable until milestone 4, and
+the mouse stays the input.
 
 Gestures that widgets can use: tap, long press, horizontal swipe on the grid for pages,
 and vertical scroll in a widget. Multi-touch is not necessary.
@@ -750,12 +749,22 @@ A handoff document for each milestone goes in `../plans/handoff-m<N>.md`.
 
 ## 16. Open questions
 
-- The display name and IDs of the Edge, its HiDPI modes, and the effect of iCUE. **[verify
-  with hardware]**
-- All of §11.2.
+- The effect of iCUE (§11.2, question 7). iCUE is not installed on the owner's Mac.
 - The product name. "EdgeDashboard" is a placeholder in paths and in the bundle identifier.
 
 ## 17. Decision log
+
+- 2026-12-11: Answers of the touch spike (§11.2), on macOS 27 with an Apple M4 and the Edge connected by USB-C.
+  - Q0: macOS treats a touch as an absolute pointer and maps the full Edge to the full main display. A touch at 52.6 % and 36.6 % of the Edge puts the cursor at the same fractions of the main display.
+  - Q1: The touch controller is a separate USB device, `TouchScreen` by `wch.cn`, vendor ID `0x27C0`, product ID `0x0859`. It has three HID interfaces. A digitizer (usage page `0x0D`, usage `0x04`, report `0x0D`, 54 bytes, 10 contact slots) never sends a report. An absolute mouse (usage page `0x01`, usage `0x02`, report `0x07`, 7 bytes: buttons, X 16 bits, Y 16 bits, wheel) sends all touch input. A vendor interface (usage page `0xFF0A`) is not used. X is 0 to 16383 from left to right, Y is 0 to 9599 from top to bottom. The mouse interface sends one report each 8 ms while a finger touches. A second finger gives no second point and no wheel value, so the input is one point only.
+  - The Device Mode feature (report `0x21`) has no effect. With mode 2 the digitizer stays silent and the mouse interface still sends.
+  - Q2: Yes. `IOHIDManagerOpen` with `kIOHIDOptionsTypeSeizeDevice` succeeds with the Input Monitoring permission only, without root.
+  - Q3: Yes. While the device is seized, the cursor does not move and the app still gets each report. The system releases the seize when the process stops.
+  - Q4: Yes. A synthetic `leftMouseDown` and `leftMouseUp` from `NSEvent.mouseEvent` sent through `NSPanel.sendEvent` fires a SwiftUI `Button` in a non-activating panel that is not key. The panel does not become key and the app does not become active.
+  - Q5: Yes. The same events give `pointerdown` and `click` in a `WKWebView`.
+  - Q6: The display name is `XENEON EDGE`, display vendor `0x0E58`, model `0xED00`. The default mode is 2560×720 points at scale 1, 60 Hz. A HiDPI mode of 1280×360 points on 2560×720 pixels exists. The Edge also has a Corsair control device, `XENEON EDGE` by `CORSAIR`, vendor ID `0x1B1C`, product ID `0x1D0D`, usage page `0xFF1B`, which the app does not use.
+  - Q7: Not answered. iCUE is not installed. The display and the touch work fully without it.
+  - Result: milestone 4 seizes the touch device and sends synthetic mouse events to the panel. The cursor restore fallback is not necessary.
 
 - 2026-12-10: The Claude Code hooks move into a plugin in the repository (§10.5). `edgectl claude-hook --print-settings` is removed. The owner's `~/.claude/settings.json` is a symlink, and it became a file. `edgectl` never wrote it, so the likely cause is the tool that did the hand merge. With the plugin, nobody merges hooks into a settings file.
 - 2026-12-10: New widgets `core.usage`, `claude.pet` and `core.system-graph` (§10.3, §10.7, §10.8). The usage tile gets its value from a feed script outside the app. The app itself reads no token and no session log. `examples/claude-account-usage.py` is the feed of the owner: it reads the Claude Code sign-in token from the keychain, calls the account usage endpoint, which has no documentation, and counts the tokens of the day in the session logs. The owner approved this on 2026-12-10. `examples/claude-usage.sh` is the feed with no token, from the status line data, which has the weekly window only.
