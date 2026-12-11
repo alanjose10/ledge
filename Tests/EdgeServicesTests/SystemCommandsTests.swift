@@ -17,6 +17,9 @@ private func thrownCause(_ executable: String, _ arguments: [String] = [], cwd: 
     }
 }
 
+/// A sleep duration that no other test run uses, so `pgrep` cannot match the process of a parallel run.
+private func uniqueDuration(_ whole: Int) -> String { "\(whole).\(Int.random(in: 100_000...999_999))" }
+
 /// True if a process with the pattern in its command line still runs.
 private func processRuns(matching pattern: String) async throws -> Bool {
     let result = try await commands.run(executable: "/usr/bin/pgrep", arguments: ["-f", pattern], cwd: nil, timeout: .seconds(10))
@@ -47,31 +50,34 @@ private func processRuns(matching pattern: String) async throws -> Bool {
     // Checks a process that never ends (Review Focus 6).
     @Test func timeoutStopsProcess() async throws {
         let start = ContinuousClock.now
-        let cause = await thrownCause("/bin/sleep", ["30.4173"], timeout: .milliseconds(200))
+        let duration = uniqueDuration(30)
+        let cause = await thrownCause("/bin/sleep", [duration], timeout: .milliseconds(200))
         #expect(cause == "timed out")
         #expect(start.duration(to: .now) < .seconds(4))
-        #expect(try await processRuns(matching: "sleep 30.4173") == false)
+        #expect(try await processRuns(matching: "sleep \(duration)") == false)
     }
 
     // Checks a process that ignores SIGTERM: the SIGKILL after the grace time stops it.
     @Test func ignoredTermGetsKill() async throws {
         let start = ContinuousClock.now
-        let cause = await thrownCause("/bin/sh", ["-c", "trap \"\" TERM; exec /bin/sleep 8.6827"], timeout: .milliseconds(200))
+        let duration = uniqueDuration(8)
+        let cause = await thrownCause("/bin/sh", ["-c", "trap \"\" TERM; exec /bin/sleep \(duration)"], timeout: .milliseconds(200))
         #expect(cause == "timed out")
         #expect(start.duration(to: .now) < .seconds(5))
-        #expect(try await processRuns(matching: "sleep 8.6827") == false)
+        #expect(try await processRuns(matching: "sleep \(duration)") == false)
     }
 
     // Checks that a cancelled caller stops the process.
     @Test func cancelStopsProcess() async throws {
         let start = ContinuousClock.now
-        let task = Task { await thrownCause("/bin/sleep", ["30.5291"]) }
-        let started = try await waitUntil { try await processRuns(matching: "sleep 30.5291") }
+        let duration = uniqueDuration(30)
+        let task = Task { await thrownCause("/bin/sleep", [duration]) }
+        let started = try await waitUntil { try await processRuns(matching: "sleep \(duration)") }
         try #require(started, "The process did not start in 2 s.")
         task.cancel()
         #expect(await task.value == "cancelled")
         #expect(start.duration(to: .now) < .seconds(4))
-        #expect(try await processRuns(matching: "sleep 30.5291") == false)
+        #expect(try await processRuns(matching: "sleep \(duration)") == false)
     }
 
     // Checks a missing executable.

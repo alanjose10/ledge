@@ -7,7 +7,9 @@ import EdgeCore
 let waitLimit: Duration = .seconds(2)
 
 /// Checks `condition` each `poll` until it is true or `timeout` ends. Returns the last result.
+/// It runs on the actor of the caller, so a `@MainActor` test can pass a condition that reads main-actor state.
 func waitUntil(
+    isolation: isolated (any Actor)? = #isolation,
     timeout: Duration = waitLimit, poll: Duration = .milliseconds(10), _ condition: () async throws -> Bool
 ) async rethrows -> Bool {
     let clock = ContinuousClock()

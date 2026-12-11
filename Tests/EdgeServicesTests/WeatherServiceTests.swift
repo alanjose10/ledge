@@ -56,7 +56,7 @@ private func queryItems(_ url: URL) -> [String] {
     URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.map(\.name) ?? []
 }
 
-/// A service whose clock moves on at each read and whose sleep waits until the task ends.
+/// A service whose clock moves on at each read and whose sleep waits until the task ends (a fake long pause).
 private func makeService(_ store: StateStore, _ fetcher: FakeFetcher) -> WeatherService {
     let clock = Mutex(0.0)
     return WeatherService(
@@ -97,11 +97,6 @@ private final class GatedFetcher: WeatherFetching {
     }
 }
 
-/// Polls until `condition` holds or two seconds pass, so no test hangs.
-private func eventually(_ condition: () -> Bool) async {
-    for _ in 0..<200 where !condition() { try? await Task.sleep(for: .milliseconds(10)) }
-}
-
 @Suite struct WeatherServiceTests {
     // Checks that a weather request has a fixed User-Agent and Accept-Language, with no app, system or locale data.
     @Test func requestHeadersAreFixed() {
@@ -115,10 +110,11 @@ private func eventually(_ condition: () -> Bool) async {
         fetcher.fails = true
         let service = WeatherService(store: StateStore(), fetcher: fetcher, sleep: { _ in await Task.yield() })
         await service.apply(cities: [london])
-        await eventually { fetcher.geocodingURLs.count >= 4 }
+        _ = await waitUntil { fetcher.geocodingURLs.count >= 4 }
         #expect(fetcher.geocodingURLs.count == 4)
         await service.didWake()
-        await eventually { fetcher.geocodingURLs.count >= 8 }
+        _ = await waitUntil { fetcher.geocodingURLs.count >= 8 }
+        // Absence check: no signal shows that a ninth request will not come, so wait a short time.
         try? await Task.sleep(for: .milliseconds(50))
         #expect(fetcher.geocodingURLs.count == 8)
         await service.stop()
@@ -145,7 +141,7 @@ private func eventually(_ condition: () -> Bool) async {
         let fetcher = GatedFetcher()
         let service = WeatherService(store: store, fetcher: fetcher, sleep: { _ in try await Task.sleep(for: .seconds(3600)) })
         let first = Task { await service.apply(cities: [london]) }
-        await eventually { fetcher.waiting > 0 }
+        _ = await waitUntil { fetcher.waiting > 0 }
         #expect(fetcher.waiting > 0)
         await service.apply(cities: [])
         fetcher.release()

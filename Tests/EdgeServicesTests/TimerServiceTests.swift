@@ -112,10 +112,7 @@ private func store(with state: TimerState, topic: Topic = focus) async throws ->
         try await fixture.service.perform(.toggle, id: "focus")
         fixture.clock.advance(1500)
         fixture.alarm.fire()
-        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
-        while fixture.notifier.labels.isEmpty, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        try #require(await waitUntil { !fixture.notifier.labels.isEmpty }, "The alarm did not notify in 2 s.")
         #expect(fixture.notifier.labels == ["Focus"])
         if case .finished = await fixture.state() {} else { Issue.record("the timer did not finish") }
     }
