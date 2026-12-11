@@ -71,10 +71,10 @@ public struct TouchInterpreter {
             }
             return []
 
-        case .locked(let start):
+        case .locked:
             guard down else {
                 state = .idle
-                return [.release(start)]
+                return [.cancelPress]
             }
             return []
 

@@ -32,16 +32,15 @@ import Testing
         #expect(f.feed(101, 100, down: false) == [.release(CGPoint(x: 100, y: 100))])
     }
 
-    // Checks that a drag after the hold time stays a locked press.
+    // Checks that a drag after the hold time gives only a cancelPress at release, with no page or scroll.
     @Test func holdLocksAgainstDrag() {
         var f = Feeder()
         f.feed(500, 300)
         var out = f.wait(0.6, 500, 300)
         out += f.feed(300, 300)
         out += f.feed(300, 300, down: false)
-        #expect(!out.contains(.cancelPress))
         #expect(!out.contains(.page(.next)))
-        #expect(out == [.release(CGPoint(x: 500, y: 300))])
+        #expect(out == [.cancelPress])
     }
 
     // Checks that a left swipe of 150 points gives next, with one cancelPress.
@@ -196,5 +195,13 @@ import Testing
         f.feed(500, 300)
         _ = f.feed(500, 330)
         #expect(f.feed(500, 330) == [])
+    }
+
+    // Checks that a still release after the hold time gives cancelPress and not a release.
+    @Test func holdThenStillReleaseCancels() {
+        var f = Feeder()
+        f.feed(500, 300)
+        _ = f.wait(0.6, 500, 300)
+        #expect(f.feed(500, 300, down: false) == [.cancelPress])
     }
 }
