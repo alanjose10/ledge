@@ -151,7 +151,8 @@ The dashboard is one borderless `NSPanel` that covers the full `frame` of the ta
 | Requirement | Mechanism |
 |---|---|
 | Not an open app | `LSUIElement = true`. A menu bar item gives the controls. |
-| Same on all Spaces | `collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]` |
+| Same on all Spaces (locked, the default) | `collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]` |
+| One Space of the Edge (unlocked, `edge-unlock.md`) | The menu item **Unlock Edge** removes `.canJoinAllSpaces`. The other Spaces of the Edge are then normal desktops **[verify]**. |
 | Not in Mission Control | `.stationary`, and the window is a panel. |
 | Never takes focus | `.nonactivatingPanel` style mask, and `canBecomeKey` always returns `false` **[call]**. Version 1 thus has no text input on the dashboard, also not in a web widget. A panel that can become key needs a rule for when it gives the key status back; that rule arrives with the feature that needs text input. |
 | First click works | The hosting view returns `true` from `acceptsFirstMouse(for:)`. Without it, a click on a window that is not key is lost. |
@@ -208,7 +209,8 @@ On a canvas of 2560×720 points, `unit` is 1. In the default simulator it is 0.5
 Items: the layout error, if one exists; Grant Input Monitoring Permission… (only when
 the touch device is in use and the permission is not granted); Grant Accessibility
 Permission… (only when the layout needs it); Reload Layout; Open Layout File; Reveal
-Config Folder; Page (submenu); Display (submenu); Show Simulator; Start at Login; Quit.
+Config Folder; Page (submenu); Display (submenu); Unlock Edge (`edge-unlock.md`); Show Simulator;
+Start at Login; Quit.
 Each open of the menu tries the touch seize again, so a grant takes effect with no
 restart.
 
@@ -697,7 +699,8 @@ Gestures: tap, hold (§10.2), a horizontal swipe anywhere on the page for the ne
 previous page, and a vertical drag that scrolls the view under the finger (no momentum).
 The device gives one point only. A touch does nothing while the screen is locked, the
 screen saver shows or the session is not active; the first touch on sleeping displays
-only wakes them. Private mode never opens the touch device.
+only wakes them. While **Unlock Edge** is on and the Edge shows a Space without the panel,
+a touch does nothing (`edge-unlock.md`). Private mode never opens the touch device.
 
 ### 11.2 Spike on the day the hardware arrives
 
@@ -794,6 +797,8 @@ Touch and display:
   main display sleeps.
 - **Long mouse click:** decide whether the mouse gets the touch hold rule of
   `m4-touch.md`.
+- **Touch for other apps:** while **Unlock Edge** is on and the Edge shows another Space,
+  a touch goes to the app there as a real click. Today the app drops it (`edge-unlock.md`).
 
 Distribution (a free and a paid version; the split and its feature gate are decided at
 that time):
@@ -887,3 +892,7 @@ A handoff document for each milestone goes in `../plans/handoff-m<N>.md`.
   the config folder path must not be a symlink; a folder event reloads the layout only
   when `layout.json` changed.
 - 2026-12-11: Stable session names. The row name is the folder of the first `cwd`, and `edgectl` sends the tmux session name (`tmux` field, from `tmux display-message` for `TMUX_PANE`, 150 ms limit, no name on any failure). The row shows `[tmux] project`. `edgectl` now sends eight fields of a hook payload, one environment value (`__CFBundleIdentifier`) and the tmux name.
+- 2026-12-11: Unlock Edge (`edge-unlock.md`). A menu check item, off by default, puts the
+  panel on one Space of the Edge, so the owner can show a normal app there. A touch on a
+  Space without the panel does nothing. The owner rejected a native full-screen window,
+  because it needs the app to be active.
