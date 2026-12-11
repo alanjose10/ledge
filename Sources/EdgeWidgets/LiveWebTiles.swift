@@ -12,7 +12,8 @@ private let liveLog = Logger(subsystem: "io.github.alanjose10.EdgeDashboard", ca
     /// activates the app.
     func showWindow(for tile: LiveWebTile)
     func bringWindowToFront(for tile: LiveWebTile)
-    /// Closes the window of `tile` and takes the web view out of it. The view does not go back to the tile.
+    /// Closes the window of `tile` as its close button does. The window calls `tile.windowClosed()`, which moves
+    /// the view back unless the tile went away.
     func closeWindow(for tile: LiveWebTile)
 }
 
@@ -125,20 +126,20 @@ final class WebTileContainer: NSView {
             host.showWindow(for: self)
         case .bringWindowToFront:
             host.bringWindowToFront(for: self)
-        case .moveToTile, .closeWindow, nil:
+        case .moveToTile, .closeWindow, .closeWindowForReturn, nil:
             return false
         }
         return true
     }
 
-    /// A tap on the placeholder of the tile.
+    /// A tap on the placeholder of the tile. The window closes, and `windowClosed` moves the view back.
     func tapOnTile() {
         let step = placement.tapOnTile()
         let hasHost = owners?.windowHost != nil
         liveLog.info(
             "A tap on the placeholder of a web tile: step=\(String(describing: step), privacy: .public) host=\(hasHost, privacy: .public)"
         )
-        if step == .bringWindowToFront { owners?.windowHost?.bringWindowToFront(for: self) }
+        if step == .closeWindowForReturn { owners?.windowHost?.closeWindow(for: self) }
     }
 
     /// The window closed. The same web view goes back into the tile, with the delegates and the zoom of the tile.

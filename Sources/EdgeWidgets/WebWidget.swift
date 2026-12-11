@@ -311,7 +311,7 @@ private struct WebTile: View {
             .tileBackground(unit: unit)
     }
 
-    /// The live page is in the "Open Web Tile" window. A tap brings that window to the front.
+    /// The live page is in the "Open Web Tile" window. A tap closes the window and brings the page back.
     private var inWindow: some View {
         Button {
             slot.live?.tapOnTile()
@@ -319,7 +319,7 @@ private struct WebTile: View {
             VStack(spacing: 12 * unit) {
                 Image(systemName: "macwindow.on.rectangle")
                     .font(.system(size: 40 * unit, weight: .medium))
-                Text("Open in window")
+                Text("In a window · tap to bring back")
                     .font(.system(size: 24 * unit, weight: .medium))
                     .lineLimit(2)
                     .minimumScaleFactor(0.5)
@@ -332,7 +332,7 @@ private struct WebTile: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
-        .accessibilityLabel("Open in window. Tap to bring the window to the front.")
+        .accessibilityLabel("In a window. Tap to bring the page back into the tile.")
     }
 
     /// The owner must always see that the keyboard goes to the dashboard.

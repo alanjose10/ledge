@@ -69,14 +69,25 @@ import WebKit
         #expect(f.side.events == ["toWindow"])
     }
 
-    // Checks that a second open and a tap on the placeholder only bring the window to the front.
-    @Test func secondOpenAndTapBringWindowToFront() {
+    // Checks that a second open only brings the window to the front.
+    @Test func secondOpenBringsWindowToFront() {
         let f = Fixture()
         f.tile.open()
         #expect(f.tile.open())
-        f.slot.live?.tapOnTile()
-        #expect(f.host.calls == ["show ytm", "front ytm", "front ytm"])
+        #expect(f.host.calls == ["show ytm", "front ytm"])
         #expect(f.side.events == ["toWindow"])
+    }
+
+    // Checks that a tap on the placeholder closes the window and puts the same view back in the tile at its zoom.
+    @Test func tapOnPlaceholderClosesWindowAndReturnsTheView() {
+        let f = Fixture(zoom: 1.5)
+        f.tile.open()
+        f.slot.live?.tapOnTile()
+        #expect(f.host.calls == ["show ytm", "close ytm"])
+        #expect(f.webView.superview === f.container)
+        #expect(f.webView.pageZoom == 1.5)
+        #expect(!f.slot.inWindow)
+        #expect(f.side.events == ["toWindow", "toTile"])
     }
 
     // Checks that a tap on a tile that has its view opens no window.

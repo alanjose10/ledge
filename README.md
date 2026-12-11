@@ -836,7 +836,9 @@ What moves:
   The menu bar stays with the app in front. A touch from the Edge cannot activate the dashboard, so this is necessary.
 - The live page of the tile on the panel moves into the window. It is the same page, not a copy.
   Media continues, and the page does not load again.
-- While the page is in the window, the tile shows **Open in window**. A tap on the tile brings the window to the front.
+- While the page is in the window, the tile shows **In a window · tap to bring back**.
+  A tap on the tile closes the window and puts the same page back in the tile. This is the same as the close button.
+  To bring the window to the front, pick **Open Web Tile** again.
 - In the window, the page zoom is 1. In the tile, the page has the `zoom` of the tile again.
 - The 120 s return to `url` and `refreshSeconds` stop while the page is in the window. They start again when it comes back.
 - Typing mode of the tile does not start while the page is in the window. The window takes typing as a normal window does.
@@ -1052,8 +1054,9 @@ Touch checks, on the Edge, with the Input Monitoring permission:
 - [ ] A `core.web` tile with `keepData` on `https://music.youtube.com`: answer the consent page, restart the app. The consent page does not show again.
 - [ ] **Open Web Tile** shows only when the layout has a `core.web` tile with `keepData`. It lists each such tile.
 - [ ] Play music in a `https://music.youtube.com` tile with `autoplay`. Open the tile in a window: the music continues. Close the window: the music continues.
-- [ ] Open the tile in a window. The tile shows **Open in window**. A tap on the tile brings the window to the front.
-- [ ] Cover the window with other app windows. Tap **Open in window** on the Edge. The window comes to the front, and you can type in it. The log shows "A tap on the placeholder" and "A web tile window came to the front".
+- [ ] Open the tile in a window. The tile shows **In a window · tap to bring back**.
+- [ ] Tap **In a window · tap to bring back** on the Edge. The window closes, the same page shows in the tile at its zoom, and the music continues. The keys go back to the front app. The log shows "A tap on the placeholder" and "A web tile window closed".
+- [ ] Cover the window with other app windows. Pick **Open Web Tile** for the tile again. The window comes to the front, and you can type in it.
 - [ ] Click the window with the mouse. It comes to the front and takes the keys. The menu bar stays with the other app.
 - [ ] In the window, Command-V pastes, and Command-W closes the window.
 - [ ] Open a Google sign-in pop-up from the window. You can type in the pop-up.

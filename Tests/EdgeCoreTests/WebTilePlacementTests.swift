@@ -27,10 +27,12 @@ import Testing
         #expect(placement.state == .inWindow)
     }
 
-    // Checks that a tap on the placeholder brings the window to the front, and a tap on a tile with its view does nothing.
-    @Test func tapOnTileBringsWindowToFrontOnlyWhenMoved() {
+    // Checks that a tap on the placeholder asks for the window close, the close then gives the in-tile state, and a tap on a tile with its view does nothing.
+    @Test func tapOnTileReturnsTheViewOnlyWhenMoved() {
         var moved = inWindow()
-        #expect(moved.tapOnTile() == .bringWindowToFront)
+        #expect(moved.tapOnTile() == .closeWindowForReturn)
+        #expect(moved.windowClosed() == .moveToTile)
+        #expect(moved.state == .inTile)
         var home = WebTilePlacement()
         #expect(home.tapOnTile() == nil)
         #expect(home.state == .inTile)

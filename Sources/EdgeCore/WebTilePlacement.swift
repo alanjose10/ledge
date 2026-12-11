@@ -12,6 +12,8 @@ public struct WebTilePlacement: Sendable, Equatable {
         case moveToWindow, bringWindowToFront, moveToTile
         /// Close the window and do not move the view back.
         case closeWindow
+        /// Close the window as the close button does. `windowClosed` then moves the view back.
+        case closeWindowForReturn
     }
 
     public private(set) var state: State = .inTile
@@ -32,8 +34,9 @@ public struct WebTilePlacement: Sendable, Equatable {
     }
 
     /// A tap on the tile. While the view is in the window, the tile shows a placeholder.
+    /// The state changes when the window closes, so the tap and the close button share one way back.
     public mutating func tapOnTile() -> Step? {
-        state == .inWindow ? .bringWindowToFront : nil
+        state == .inWindow ? .closeWindowForReturn : nil
     }
 
     public mutating func windowClosed() -> Step? {
