@@ -8,16 +8,19 @@ public struct GridView: View {
     private let actions: any ActionDispatching
     private let state: StateStore
     private let apps: (any AppActivating)?
+    private let liveWebTiles: LiveWebTiles?
 
+    /// `liveWebTiles` is for the panel grid only: its web views can move into the "Open Web Tile" window.
     public init(
         model: DashboardModel, registry: WidgetRegistry, actions: any ActionDispatching, state: StateStore,
-        apps: (any AppActivating)? = nil
+        apps: (any AppActivating)? = nil, liveWebTiles: LiveWebTiles? = nil
     ) {
         self.model = model
         self.registry = registry
         self.actions = actions
         self.state = state
         self.apps = apps
+        self.liveWebTiles = liveWebTiles
     }
 
     public var body: some View {
@@ -50,6 +53,7 @@ public struct GridView: View {
                         .allowsHitTesting(entry.shown)
                         .accessibilityHidden(!entry.shown)
                         .environment(\.tileIsShown, entry.shown)
+                        .environment(\.liveWebTiles, liveWebTiles)
                 }
             } else if let error = model.layoutError {
                 Text(error)
@@ -92,6 +96,8 @@ public struct GridView: View {
 extension EnvironmentValues {
     /// False for a tile that stays loaded on a page that does not show.
     @Entry var tileIsShown: Bool = true
+    /// Nil outside the panel grid.
+    @Entry var liveWebTiles: LiveWebTiles? = nil
 }
 
 extension View {

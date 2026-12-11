@@ -282,6 +282,7 @@ private struct WebTile: View {
     @State private var retryToken = 0
     /// The identity of this tile in `WebTyping`. The panel and the simulator show the same widget id.
     @State private var typingToken = WebTyping.shared.newToken()
+    @State private var slot = WebTileSlot()
 
     private struct ViewKey: Hashable {
         let store: WebWidget.DataStoreChoice
@@ -289,22 +290,49 @@ private struct WebTile: View {
     }
 
     var body: some View {
-        WebPageView(config: config, store: store, failed: $failed, retryToken: retryToken, typingToken: typingToken)
+        WebPageView(
+            config: config, widgetID: widgetID, store: store, failed: $failed, retryToken: retryToken,
+            typingToken: typingToken, slot: slot
+        )
             // A web view cannot change its data store or its scripts, so a change of either needs a new view.
             .id(ViewKey(store: store, keyboard: config.keyboard))
-            .allowsHitTesting(!failed)
+            .allowsHitTesting(!failed && !slot.inWindow)
             .overlay {
-                if failed { unavailable }
+                if slot.inWindow {
+                    inWindow
+                } else if failed {
+                    unavailable
+                }
             }
             .clipShape(WidgetTheme.tileShape(unit: unit))
             .overlay {
                 if WebTyping.shared.activeToken == typingToken { typingMark }
             }
             .tileBackground(unit: unit)
-            // A load of the config URL, in the same web view, after a sign-in window for this tile closes.
-            .onReceive(NotificationCenter.default.publisher(for: WebSignIn.reloadNotification)) { note in
-                if WebSignIn.isReload(note, for: widgetID) { retryToken += 1 }
+    }
+
+    /// The live page is in the "Open Web Tile" window. A tap brings that window to the front.
+    private var inWindow: some View {
+        Button {
+            slot.live?.tapOnTile()
+        } label: {
+            VStack(spacing: 12 * unit) {
+                Image(systemName: "macwindow.on.rectangle")
+                    .font(.system(size: 40 * unit, weight: .medium))
+                Text("Open in window")
+                    .font(.system(size: 24 * unit, weight: .medium))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.5)
+                    .multilineTextAlignment(.center)
             }
+            .foregroundStyle(WidgetTheme.secondary)
+            .padding(WidgetTheme.padding * unit)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(WidgetTheme.tileColor)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel("Open in window. Tap to bring the window to the front.")
     }
 
     /// The owner must always see that the keyboard goes to the dashboard.
@@ -363,16 +391,18 @@ private final class WidgetWebView: WKWebView {
 
 private struct WebPageView: NSViewRepresentable {
     let config: WebWidget.Config
+    let widgetID: String
     let store: WebWidget.DataStoreChoice
     let failed: Binding<Bool>
     let retryToken: Int
     let typingToken: Int
+    let slot: WebTileSlot
 
     func makeCoordinator() -> WebPageCoordinator {
         WebPageCoordinator(config: config, failed: failed, retryToken: retryToken, typingToken: typingToken)
     }
 
-    func makeNSView(context: Context) -> WidgetWebView {
+    func makeNSView(context: Context) -> WebTileContainer {
         let configuration = WKWebViewConfiguration()
         // `.default()` is never used: it is shared, so one tile could give its data to another.
         configuration.websiteDataStore =
@@ -393,57 +423,78 @@ private struct WebPageView: NSViewRepresentable {
         view.allowsBackForwardNavigationGestures = false
         view.allowsMagnification = false
         view.allowsLinkPreview = false
-        view.isHidden = !context.environment.tileIsShown
+        let container = WebTileContainer()
+        container.tileShown = context.environment.tileIsShown
+        container.put(view)
         context.coordinator.webView = view
         context.coordinator.loadConfigURL()
         context.coordinator.startRefresh()
         context.coordinator.startHomeWatch()
         context.coordinator.startInputMonitor()
         if config.keyboard { WebTyping.shared.register(context.coordinator.typingToken, view: view) }
-        return view
+        if let owners = context.environment.liveWebTiles {
+            let live = LiveWebTile(
+                widgetID: widgetID, url: config.url, zoom: config.zoom, webView: view, container: container,
+                side: context.coordinator, owners: owners, slot: slot)
+            context.coordinator.live = live
+            owners.register(live)
+        }
+        return container
     }
 
-    func updateNSView(_ view: WidgetWebView, context: Context) {
+    func updateNSView(_ container: WebTileContainer, context: Context) {
         let coordinator = context.coordinator
         coordinator.failed = failed
         // AppKit then leaves the view out of hit tests and accessibility, and WebKit treats it as a background tab.
-        view.isHidden = !context.environment.tileIsShown
+        container.tileShown = context.environment.tileIsShown
         // The end of typing mode changes observed state, so it waits until this view update is over.
-        if view.isHidden, WebTyping.shared.activeToken == coordinator.typingToken {
+        if !container.tileShown, WebTyping.shared.activeToken == coordinator.typingToken {
             let token = coordinator.typingToken
             Task { @MainActor in WebTyping.shared.pageChanged(token) }
         }
-        if coordinator.config != config {
+        // The grid keys each tile by its config, so a config change gives a new tile and a new live web view.
+        // This path is for a direct use of the view, and a moved view does not change.
+        if coordinator.config != config, coordinator.live?.isInWindow != true {
             coordinator.config = config
             coordinator.retryToken = retryToken
             coordinator.landed = nil
-            view.pageZoom = config.zoom
+            coordinator.webView?.pageZoom = config.zoom
             coordinator.loadConfigURL()
             coordinator.startRefresh()
         } else if coordinator.retryToken != retryToken {
             coordinator.retryToken = retryToken
-            coordinator.loadConfigURL()
+            if coordinator.live?.isInWindow != true { coordinator.loadConfigURL() }
         }
     }
 
-    static func dismantleNSView(_ view: WidgetWebView, coordinator: WebPageCoordinator) {
+    static func dismantleNSView(_ container: WebTileContainer, coordinator: WebPageCoordinator) {
         coordinator.stop()
+        guard let view = coordinator.webView else { return }
+        // A view in the window has no tile container, so the live tile drops it and closes the window.
+        coordinator.live?.drop()
+        coordinator.live = nil
         let token = coordinator.typingToken
         Task { @MainActor in WebTyping.shared.unregister(token, view: view) }
         WebTypingScript.uninstall(from: view.configuration.userContentController)
         view.stopLoading()
         view.navigationDelegate = nil
         view.uiDelegate = nil
+        view.removeFromSuperview()
     }
 }
 
 /// Every page request that could open a window, show a system panel or leave the policy gets the "no" answer at once.
-@MainActor private final class WebPageCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+@MainActor private final class WebPageCoordinator: NSObject, LiveWebTileSide, WKScriptMessageHandler {
     var config: WebWidget.Config
     var failed: Binding<Bool>
     var retryToken: Int
     let typingToken: Int
+    /// While the view is in the window, `live` holds it.
     weak var webView: WidgetWebView?
+    /// Nil in the simulator, which has no live web views.
+    var live: LiveWebTile?
+    /// True while the live web view is in the "Open Web Tile" window.
+    private var inWindow = false
     /// Where the last load of the config URL arrived, after its redirects.
     var landed: URL?
     /// The load of the config URL until it commits, fails or the policy refuses it.
@@ -473,7 +524,8 @@ private struct WebPageView: NSViewRepresentable {
     // MARK: WKScriptMessageHandler
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.frameInfo.isMainFrame, message.webView === webView,
+        // In the window, typing is normal key-window typing, so the focus of a field starts no typing mode.
+        guard !inWindow, message.frameInfo.isMainFrame, message.webView === webView,
             let inside = WebTypingScript.isInside(message.body)
         else { return }
         WebTyping.shared.focusChanged(typingToken, inside: inside)
@@ -526,6 +578,27 @@ private struct WebPageView: NSViewRepresentable {
         }
     }
 
+    // MARK: LiveWebTileSide
+
+    func willMoveToWindow() {
+        inWindow = true
+        stopRefresh()
+        homeWatchTask?.cancel()
+        homeWatchTask = nil
+        // This also ends typing mode of the tile, if it is on.
+        if config.keyboard, let webView { WebTyping.shared.unregister(typingToken, view: webView) }
+    }
+
+    func didMoveToTile() {
+        inWindow = false
+        // The window did its own loads, so no load of the config URL is pending, and the idle time starts now.
+        pendingHome = nil
+        homeWatch.noteInput(at: Self.uptime)
+        startRefresh()
+        startHomeWatch()
+        if config.keyboard, let webView { WebTyping.shared.register(typingToken, view: webView) }
+    }
+
     /// Stops the timers and removes the event monitor.
     func stop() {
         stopRefresh()
@@ -536,7 +609,7 @@ private struct WebPageView: NSViewRepresentable {
     }
 
     private func noteInputIfInside(_ event: NSEvent) {
-        guard let webView else { return }
+        guard !inWindow, let webView else { return }
         let point = webView.convert(event.locationInWindow, from: nil)
         if WebWidget.countsAsInput(
             eventWindowNumber: event.windowNumber, viewWindowNumber: webView.window?.windowNumber, point: point,

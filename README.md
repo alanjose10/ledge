@@ -748,7 +748,7 @@ By default, a page plays no sound or video until a tap.
 Set `autoplay` to `true` to let the page start media itself.
 A music player needs this to go from an ad to the song, and from one song to the next.
 The widget gets taps, drags and scrolls. It gets keyboard input only in typing mode, on a tile with `keyboard` set to `true`.
-To sign in to a tile with `keepData`, use **Sign in to Web Tile** in the menu bar item. See [Sign in to a web tile](#sign-in-to-a-web-tile).
+To sign in to a tile with `keepData`, use **Open Web Tile** in the menu bar item. See [Open a web tile in a window](#open-a-web-tile-in-a-window).
 
 A web tile stays loaded when its page does not show.
 Its media continues, and its page does not load again when you come back.
@@ -814,24 +814,58 @@ The app waits until the noted app is in front again, for at most 0.5 s. Then the
 A layout change to `keyboard` gives the tile a new page.
 The simulator window takes the keyboard in typing mode as the panel does.
 
-### Sign in to a web tile
+### Open a web tile in a window
 
-Out of typing mode the panel takes no keyboard input, so you sign in to a page in a separate window.
+Out of typing mode the panel takes no keyboard input.
+To sign in, search or type in a page, open the tile in a normal window.
 
 1. Set `keepData` to `true` on the tile.
-2. In the menu bar item, select **Sign in to Web Tile**, and then the tile.
+2. In the menu bar item, select **Open Web Tile**, and then the tile.
    Each entry shows `<page name> · <widget id> (<host of the url>)`.
-3. Sign in in the window that opens. The window shows the `url` of the tile.
-4. Close the window. The tile then loads `url` again, and it is signed in.
+3. Use the page in the window that opens.
+4. Close the window. The page goes back into the tile.
+
+What moves:
+
+- The live page of the tile on the panel moves into the window. It is the same page, not a copy.
+  Media continues, and the page does not load again.
+- While the page is in the window, the tile shows **Open in window**. A tap on the tile brings the window to the front.
+- In the window, the page zoom is 1. In the tile, the page has the `zoom` of the tile again.
+- The 120 s return to `url` and `refreshSeconds` stop while the page is in the window. They start again when it comes back.
+- Typing mode of the tile does not start while the page is in the window. The window takes typing as a normal window does.
+- The simulator has its own pages. A page in the simulator never moves.
+- When the panel has no page for a tile, its entry shows "not loaded", and you cannot select it.
+
+The toolbar of the window has these items:
+
+- **Back**, **Forward** and **Reload**.
+- The address field. Press Return to load the address. An address with no scheme gets `https://`.
+  The field accepts only `https` and `http` addresses.
+- **Clear Site Data**. It asks for confirmation. Then it removes all cookies and site data of the tile, and loads `url` again.
+  You are then signed out of the sites of the tile.
+
+Pop-ups:
+
+- In the window, a page can open a pop-up, for example a Google sign-in. The pop-up opens in a second window above the first.
+- The pop-up shares the store of the tile, so `window.opener` works.
+- When the page of the pop-up closes itself, the pop-up window closes.
+- A pop-up opens only for an `https`, `http` or `about:blank` address. The tile itself still opens no pop-ups.
+
+Close:
+
+- When the window closes, the same page goes back into the tile. The page stays where the window left it, and does not load again.
+- When the last window closes, the app that was in front before gets the focus again.
+- A second selection of the same tile brings its open window to the front.
+- When a layout change removes the tile, or changes its `config` or its `id`, the window closes. The tile then gets a new page.
+
+Other limits:
 
 - The window uses the store of the tile. The sign-in stays in that store only. No other tile and no Safari profile gets it.
 - The window identifies itself as Safari, as the tile does.
 - The sign-in stays after a restart, until the site ends it. A new tile `id` gets a new, empty store, so you sign in again.
-- The window is a normal window that can take typing. The app comes to the front while the window shows.
-  When the last sign-in window closes, the app that was in front before gets the focus again.
-- A page in the window can open a pop-up. The pop-up page loads in the same window. The window refuses downloads, file uploads, the camera and the microphone.
-- A second selection of the same tile brings its open window to the front.
-- Only the tile of the window loads its page again. The other tiles do not change.
+- The window refuses downloads, file uploads, the camera, the microphone and other URL schemes.
+- For now, the app logs each main-frame navigation of the window at the info level: the scheme, the host and the path.
+  The log never has the query or the fragment.
 
 ## Security
 
@@ -924,7 +958,7 @@ The menu has these items:
 - **Open Layout File** opens `layout.json` in its default app.
 - **Reveal Config Folder** shows the file in the Finder.
 - **Page** selects the page.
-- **Sign in to Web Tile** opens a sign-in window for a `core.web` tile with `keepData`. It shows only when the layout has such a tile. See [Sign in to a web tile](#sign-in-to-a-web-tile).
+- **Open Web Tile** moves the page of a `core.web` tile with `keepData` into a window. It shows only when the layout has such a tile. See [Open a web tile in a window](#open-a-web-tile-in-a-window).
 - **Display** selects the display for the panel. **Automatic** selects a display named `XENEON EDGE`, or else a 2560×720 display. The main display is not available.
 - **Unlock Edge** puts the panel on one Space of the Edge only. See [Unlock the Edge](#unlock-the-edge).
 - **Show Simulator** shows or hides the simulator window.
@@ -1010,12 +1044,18 @@ Touch checks, on the Edge, with the Input Monitoring permission:
 - [ ] A swipe that starts on a web widget changes the page.
 - [ ] A vertical drag scrolls the web widget. The 120 s return to `url` counts the touch as input.
 - [ ] A `core.web` tile with `keepData` on `https://music.youtube.com`: answer the consent page, restart the app. The consent page does not show again.
-- [ ] **Sign in to Web Tile** shows only when the layout has a `core.web` tile with `keepData`. It lists each such tile.
-- [ ] Sign in to Google in the sign-in window of a `https://music.youtube.com` tile. Write down the result: Google accepts the sign-in, or shows "This browser or app may not be secure".
-- [ ] After the sign-in window closes, the tile shows the page signed in. Only that tile loads again.
+- [ ] **Open Web Tile** shows only when the layout has a `core.web` tile with `keepData`. It lists each such tile.
+- [ ] Play music in a `https://music.youtube.com` tile with `autoplay`. Open the tile in a window: the music continues. Close the window: the music continues.
+- [ ] Open the tile in a window. The tile shows **Open in window**. A tap on the tile brings the window to the front.
+- [ ] In the window, type in the search field of the page. The search runs.
+- [ ] Sign in to Google in the window of a `https://music.youtube.com` tile. Write down the result: Google accepts the sign-in, or shows "This browser or app may not be secure". If a pop-up opens, it closes itself after the sign-in.
+- [ ] Close the window. The tile shows the same page, signed in, at the tile zoom. The page does not load again.
+- [ ] Type an address with no scheme in the address field, and press Return. The page loads with `https://`.
+- [ ] Select **Clear Site Data**, and confirm. The page loads again, signed out. Restart the app: it is still signed out.
 - [ ] Restart the app. The tile is still signed in.
-- [ ] After the sign-in window closes, a `keystroke` button sends its keys to the app in front, not to the dashboard.
-- [ ] While the sign-in window shows, a tap on the panel does not make the panel the key window.
+- [ ] After the window closes, a `keystroke` button sends its keys to the app in front, not to the dashboard.
+- [ ] While the window shows, a tap on the panel does not make the panel the key window.
+- [ ] While the window shows, remove the tile from `layout.json`. The window closes.
 - [ ] A `core.web` tile with `autoplay` plays music. Swipe to the next page: the music continues. Swipe back: the page shows as before, with no reload.
 - [ ] On the next page, a tap at the place of the hidden web tile operates the tile that shows, not the web page.
 
