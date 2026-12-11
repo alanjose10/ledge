@@ -271,6 +271,44 @@ private func entry(_ name: String, _ value: JSONValue) -> StateEntry {
             == .claudeHook(event: ClaudeHookEvent(sessionID: "s", eventName: "Stop"), at: now, terminal: "com.mitchellh.ghostty"))
     }
 
+    // Checks that the lookup runs only for a tmux environment and that the request carries a valid name.
+    @Test func tmuxFromEnvironment() {
+        let payload = Data(#"{"session_id":"s","hook_event_name":"Stop"}"#.utf8)
+        let now = Date(timeIntervalSince1970: 1)
+        let event = ClaudeHookEvent(sessionID: "s", eventName: "Stop")
+        let inTmux = ["TMUX": "/tmp/tmux-501/default,1,0", "TMUX_PANE": "%7"]
+        var panes: [String] = []
+        let request = ClaudeHookCLI.request(stdin: payload, now: now, environment: inTmux) { pane in
+            panes.append(pane)
+            return "work\n"
+        }
+        #expect(panes == ["%7"])
+        #expect(request == .claudeHook(event: event, at: now, terminal: nil, tmux: "work"))
+
+        for environment in [[:], ["TMUX": "x"], ["TMUX_PANE": "%7"], ["TMUX": "", "TMUX_PANE": "%7"],
+                            ["TMUX": "x", "TMUX_PANE": "-t"], ["TMUX": "x", "TMUX_PANE": "%7 "], ["TMUX": "x", "TMUX_PANE": "%"]] {
+            var called = false
+            let result = ClaudeHookCLI.request(stdin: payload, now: now, environment: environment) { _ in called = true; return "w" }
+            #expect(!called, "\(environment)")
+            #expect(result == .claudeHook(event: event, at: now, terminal: nil, tmux: nil))
+        }
+        for output in [nil, "", "\n", "a\nb", String(repeating: "x", count: 65)] {
+            let result = ClaudeHookCLI.request(stdin: payload, now: now, environment: inTmux) { _ in output }
+            #expect(result == .claudeHook(event: event, at: now, terminal: nil, tmux: nil), "\(String(describing: output))")
+        }
+        var untouched = false
+        _ = ClaudeHookCLI.request(stdin: Data("nope".utf8), now: now, environment: inTmux) { _ in untouched = true; return "w" }
+        #expect(!untouched)
+    }
+
+    // Checks the tmux program search: the PATH folders first, then the fixed folders, with no relative folder.
+    @Test func tmuxCandidates() {
+        #expect(ClaudeHookCLI.tmuxExecutableCandidates(path: nil)
+            == ["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux", "/usr/bin/tmux"])
+        #expect(ClaudeHookCLI.tmuxExecutableCandidates(path: "/x/bin::rel/bin:/usr/local/bin")
+            == ["/x/bin/tmux", "/usr/local/bin/tmux", "/opt/homebrew/bin/tmux", "/usr/bin/tmux"])
+    }
+
     // Checks the socket path: the environment wins, an empty value counts as not set.
     @Test func socketPathFromEnvironment() throws {
         let home = EdgePaths.configDirectory

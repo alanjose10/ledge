@@ -18,8 +18,8 @@ private func stored(_ state: ClaudeSessionState, pendingTool: String? = nil, mes
 private struct NotPublished: Error { let outcome: ClaudeSessionMapper.Outcome }
 
 /// Applies the event at `t0 + seconds` and fails the test unless the outcome is `.publish`.
-private func apply(_ event: ClaudeHookEvent, _ seconds: Double, terminal: String? = nil, to current: ClaudeSession?) throws -> ClaudeSession {
-    let outcome = ClaudeSessionMapper.apply(event, at: t(seconds), terminal: terminal, to: current)
+private func apply(_ event: ClaudeHookEvent, _ seconds: Double, terminal: String? = nil, tmux: String? = nil, to current: ClaudeSession?) throws -> ClaudeSession {
+    let outcome = ClaudeSessionMapper.apply(event, at: t(seconds), terminal: terminal, tmux: tmux, to: current)
     guard case .publish(let session) = outcome else { throw NotPublished(outcome: outcome) }
     return session
 }
@@ -381,14 +381,14 @@ private func keys(of event: ClaudeHookEvent) throws -> Set<String> {
         let second = try apply(moved, 2, terminal: nil, to: first)
         #expect(second.title == "Fix login")
         #expect(second.cwd == "/a/other")
-        #expect(second.project == "other")
+        #expect(second.project == "proj")
         #expect(second.terminal == "com.example.term")
 
         var noFolder = ev("PostToolUse", tool: "Bash")
         noFolder.cwd = nil
         let third = try apply(noFolder, 3, to: second)
         #expect(third.cwd == "/a/other")
-        #expect(third.project == "other")
+        #expect(third.project == "proj")
 
         let bare = try apply(ClaudeHookEvent(sessionID: "S2", eventName: "SessionStart"), 1, to: nil)
         #expect(bare.cwd == nil)
@@ -420,5 +420,63 @@ private func keys(of event: ClaudeHookEvent) throws -> Set<String> {
         #expect(members["since"] == .number(t(7).timeIntervalSince1970))
         #expect(members["at"] == .number(t(7).timeIntervalSince1970))
         #expect(try EdgeJSON.decoder().decode(ClaudeSession.self, from: data) == session)
+    }
+
+    // Checks that the name comes from the first event with a folder and a later folder only moves `cwd`.
+    @Test func nameKeepsTheFirstFolder() throws {
+        let bare = try apply(ClaudeHookEvent(sessionID: "S", eventName: "SessionStart"), 1, to: nil)
+        #expect(bare.project == "session")
+        var first = ev("UserPromptSubmit")
+        first.cwd = "/a/repo"
+        let named = try apply(first, 2, to: bare)
+        #expect(named.project == "repo")
+        var moved = ev("PreToolUse", tool: "Bash")
+        moved.cwd = "/a/repo/.worktrees/feature"
+        let later = try apply(moved, 3, to: named)
+        #expect(later.cwd == "/a/repo/.worktrees/feature")
+        #expect(later.project == "repo")
+        var empty = ev("PostToolUse", tool: "Bash")
+        empty.cwd = ""
+        #expect(try apply(empty, 4, to: bare).project == "session")
+    }
+
+    // Checks that the tmux name follows the newest event that has one and a missing name keeps the old one.
+    @Test func tmuxNameFollowsTheLatestValue() throws {
+        let first = try apply(ev("UserPromptSubmit"), 1, tmux: "work", to: nil)
+        #expect(first.tmux == "work")
+        #expect(try apply(ev("PostToolUse", tool: "Bash"), 2, to: first).tmux == "work")
+        #expect(try apply(ev("PostToolUse", tool: "Bash"), 3, tmux: "play", to: first).tmux == "play")
+        #expect(try apply(ev("Stop"), 1, to: nil).tmux == nil)
+    }
+
+    // Checks the tmux name rule: 1 to 64 printable characters, no control characters, and a bounded byte size.
+    @Test func tmuxNameValidator() {
+        for good in ["work", "my session", "a", String(repeating: "x", count: 64), "café", "日本語"] {
+            #expect(ClaudeSession.isValidTmuxName(good), "\(good)")
+        }
+        let combining = "a" + String(repeating: "\u{0301}", count: 300)
+        let bad = ["", String(repeating: "x", count: 65), "a\nb", "a\u{1B}[0m", "a\u{7F}", "a\u{85}b", "a\u{2028}b", "\t", combining,
+                   String(repeating: "😀", count: 65)]
+        for text in bad {
+            #expect(!ClaudeSession.isValidTmuxName(text), "\(text.debugDescription)")
+        }
+    }
+
+    // Checks that the tmux output loses one trailing newline and any bad or empty output gives no name.
+    @Test func tmuxNameFromOutput() {
+        #expect(ClaudeSession.tmuxName(fromOutput: "work\n") == "work")
+        #expect(ClaudeSession.tmuxName(fromOutput: "work") == "work")
+        #expect(ClaudeSession.tmuxName(fromOutput: "a\nb\n") == nil)
+        #expect(ClaudeSession.tmuxName(fromOutput: "\n") == nil)
+        #expect(ClaudeSession.tmuxName(fromOutput: "") == nil)
+        #expect(ClaudeSession.tmuxName(fromOutput: String(repeating: "x", count: 65) + "\n") == nil)
+    }
+
+    // Checks the row text: the tmux name goes first in square brackets.
+    @Test func displayName() {
+        #expect(ClaudeSession.displayName(project: "repo", tmux: "work") == "[work] repo")
+        #expect(ClaudeSession.displayName(project: "repo", tmux: nil) == "repo")
+        #expect(ClaudeSession.displayName(project: "repo", tmux: "bad\nname") == "repo")
+        #expect(ClaudeSession.displayName(project: "repo", tmux: "") == "repo")
     }
 }

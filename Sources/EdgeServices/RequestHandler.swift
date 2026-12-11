@@ -73,9 +73,9 @@ public struct EdgeRequestHandler: RequestHandling {
             return .ok
         case .layoutProblems:
             return .problems(await layoutProblems())
-        case .claudeHook(let event, let at, let terminal):
+        case .claudeHook(let event, let at, let terminal, let tmux):
             // A hook has no use for an error, so every outcome is ok.
-            await claude.handle(event, at: at, terminal: terminal)
+            await claude.handle(event, at: at, terminal: terminal, tmux: tmux)
             return .ok
         }
     }
