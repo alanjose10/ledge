@@ -38,7 +38,7 @@ The owner tested each step on the Edge on 2026-12-11. Each row below has the fin
 | A swipe to another page does not stop the music, and a swipe back does not reload | Passed |
 | Google sign-in in the window | Passed on a later try |
 | The tile is signed in after the window closes | Passed |
-| The tile stays signed in after an app restart | Open (not reported) |
+| The tile stays signed in after an app restart | Passed |
 | The consent page does not show again after a restart | Open (not reported) |
 | Chrome in front: type in the search field of the tile, then hold a `keystroke` button. The `x` goes to Chrome, and later keys go to Chrome | Passed |
 | Esc ends typing mode with no black flash, and the music goes on | Passed |
