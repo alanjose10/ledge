@@ -1,6 +1,6 @@
 # Edge Dashboard, Milestone 5: Day at a Glance — Design
 
-Status: Built 2026-12-11; owner hardware checks pending. Approved by the owner, 2026-12-11. This document is the design of milestone 5 in §14 of
+Status: Merged 2026-12-11 (PR #8). Owner hardware checks passed; the full day and midnight checks are open. Approved by the owner, 2026-12-11. This document is the design of milestone 5 in §14 of
 `design.md`. Its source is the talk with the owner on 2026-12-11. Items that the lead
 decided without the owner have the mark **[call]**. Items that need a check on the real
 system have the mark **[verify]**.
@@ -418,3 +418,4 @@ the Edge.
 - 2026-12-11: A later apply of the timer roster (a reload) sends the notification for an end that is 10 s late or less. Only the first apply after a start stays silent (5.5). A missed alarm is worse than a late one.
 - 2026-12-11: The timer service keeps the App Nap activity while a timer runs (3). The `[verify]` stays open for the owner check.
 - 2026-12-11: Milestone 5 is built. The deviations are in `../plans/m5-deviations.md`.
+- 2026-12-11: App Nap ruling. The 2-minute background check passed with the activity held. The activity stays.

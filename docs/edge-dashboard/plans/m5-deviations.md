@@ -47,20 +47,22 @@ None of these changes a result. A final fix wave can take them.
 
 ## Hardware checks
 
-The owner runs these checks on the Edge (spec §7). Each result is pending.
+The owner ran these checks on the Edge (spec §7). Results of 2026-12-11. Merged as PR #8 (`0d3cfe4`).
 
 | Check | Result |
 |---|---|
-| Weather tile at 1×1, 2×1 and 2×2, and °F with `"units": "fahrenheit"` | Pending. The first three tiles were seen on the Edge during Task 5 (owner: "looks nice"). The full check is open. |
-| No network for 20 minutes shows "Updated HH:MM"; a wake refreshes at once | Pending |
-| A new event in Calendar shows in a few seconds; an event in progress has the highlight bar and goes away at its end; an all-day event shows in the top line | Pending |
-| `calendars` set to one calendar hides the events of the others | Pending |
-| Calendar access removed: "No calendar access" shows, and the menu item shows | Pending |
-| `edgectl state get calendar.today` fails, and `state.json` has no calendar data | Pending |
-| Timer: a tap starts, pauses and continues; a hold resets | Pending |
-| Timer time is correct after a page change and after a restart of the app | Pending |
-| Timer end: the tile pulses and one notification with a sound shows; without the permission only the tile pulses | Pending |
-| A 2-minute timer with another app in front: the notification comes in 2 s or less after the end | Pending |
-| The 1×1 timer ring (owner look) | Pending |
-| Settings URL for the Calendars pane `[verify]`; grant of access while the app runs `[verify]` | Pending |
-| A full work day with the three tiles (the done rule of milestone 5) | Pending |
+| Weather tile at 1×1, 2×1 and 2×2, and °F with `"units": "fahrenheit"` | Partly passed, 2026-12-11. The owner saw the three tiles (large, 2×1 °F, 1×1): "looks nice". Open: the explicit °F and 2×2 check. |
+| No network for 20 minutes shows "Updated HH:MM"; a wake refreshes at once | Open. Run it at the full-day check. |
+| A new event in Calendar shows in a few seconds; an event in progress has the highlight bar and goes away at its end; an all-day event shows in the top line | Passed, 2026-12-11 (prompt and events). Open: the highlight bar, the end of an event and the all-day line. |
+| `calendars` set to one calendar hides the events of the others | Open. No result. |
+| Calendar access removed: "No calendar access" shows, and the menu item shows | Open. No result. |
+| `edgectl state get calendar.today` fails, and `state.json` has no calendar data | Open. No result. |
+| Timer: a tap starts, pauses and continues; a hold resets | Passed, 2026-12-11 (tap, pause, hold reset). |
+| Timer time is correct after a page change and after a restart of the app | Passed for a restart, 2026-12-11: one running timer came back with the same `endsAt`. Open: the page change. |
+| Timer end: the tile pulses and one notification with a sound shows; without the permission only the tile pulses | Passed, 2026-12-11: the end notification and its permission. Open: the case without permission. |
+| A 2-minute timer with another app in front: the notification comes in 2 s or less after the end | Passed, 2026-12-11: the timer ended on time in the background (App Nap). |
+| The 1×1 timer ring (owner look) | Open. No result. |
+| Settings URL for the Calendars pane `[verify]`; grant of access while the app runs `[verify]` | Open. No result. |
+| A full work day with the three tiles (the done rule of milestone 5) | Open. Not run (spec §8). |
+
+Open after the merge: the full work day, one night through midnight, and the weather offline and wake check.
