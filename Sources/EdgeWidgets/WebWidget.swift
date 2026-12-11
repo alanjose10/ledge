@@ -19,14 +19,17 @@ public enum WebWidget: BuiltInWidget {
         /// When present, the widget loads `url` again at this interval, in seconds.
         public var refreshSeconds: Double?
         public var zoom: Double
+        /// When true, the page can start media with no tap.
+        public var autoplay: Bool
 
-        public init(url: URL, refreshSeconds: Double? = nil, zoom: Double = 1) {
+        public init(url: URL, refreshSeconds: Double? = nil, zoom: Double = 1, autoplay: Bool = false) {
             self.url = url
             self.refreshSeconds = refreshSeconds
             self.zoom = zoom
+            self.autoplay = autoplay
         }
 
-        private enum Key: String, CodingKey { case url, refreshSeconds, zoom }
+        private enum Key: String, CodingKey { case url, refreshSeconds, zoom, autoplay }
 
         public init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: Key.self)
@@ -46,7 +49,13 @@ public enum WebWidget: BuiltInWidget {
             guard WebWidget.zoomRange.contains(zoom) else {
                 throw DecodingError.dataCorruptedError(forKey: .zoom, in: c, debugDescription: "zoom must be from 0.25 to 4")
             }
+            autoplay = try c.decodeIfPresent(Bool.self, forKey: .autoplay) ?? false
         }
+    }
+
+    /// A music player must start the next song or the song after an ad with no tap, so it needs `[]`.
+    static func mediaTypesRequiringUserAction(autoplay: Bool) -> WKAudiovisualMediaTypes {
+        autoplay ? [] : .all
     }
 
     static let fallbackSafariVersion = "18.0"
@@ -284,7 +293,7 @@ private struct WebPageView: NSViewRepresentable {
         // The panel is never key, so no sign-in can happen in the tile; a persistent store would only keep site data.
         configuration.websiteDataStore = .nonPersistent()
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
-        configuration.mediaTypesRequiringUserActionForPlayback = .all
+        configuration.mediaTypesRequiringUserActionForPlayback = WebWidget.mediaTypesRequiringUserAction(autoplay: config.autoplay)
         configuration.applicationNameForUserAgent = WebWidget.userAgentApplicationName
         let view = WidgetWebView(frame: .zero, configuration: configuration)
         view.navigationDelegate = context.coordinator

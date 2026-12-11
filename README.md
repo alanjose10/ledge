@@ -78,7 +78,7 @@ Each widget type supports only some sizes:
 | `core.status-list` | 3×2 or larger | `topic` (necessary), `placeholder` |
 | `claude.sessions` | 4×2, 4×4, 6×4 | none |
 | `core.now-playing` | 3×2, 4×2, 5×2, 6×2, 6×4 | none |
-| `core.web` | 2×1 or larger | `url` (necessary), `refreshSeconds`, `zoom` |
+| `core.web` | 2×1 or larger | `url` (necessary), `refreshSeconds`, `zoom`, `autoplay` |
 | `core.weather` | any | `city` (necessary), `country`, `units` |
 | `core.calendar` | 2×2 or larger | `calendars` |
 | `core.timer` | any | `label`, `minutes` |
@@ -738,8 +738,12 @@ The `core.web` widget shows a web page in a tile.
 | `url` | `https://`, `http://` or `file://` | The page. A web URL needs a host. A file URL must be a local file. |
 | `refreshSeconds` | 5 to 86400 | Optional. The widget loads `url` again at this interval. |
 | `zoom` | 0.25 to 4 | Optional. The page zoom. The default is 1. |
+| `autoplay` | `true` or `false` | Optional. The default is `false`. `true` lets the page start media with no tap. |
 
 The tile identifies itself as Safari, so pages that check the browser load.
+By default, a page plays no sound or video until a tap.
+Set `autoplay` to `true` to let the page start media itself.
+A music player needs this to go from an ad to the song, and from one song to the next.
 The widget gets taps, drags and scrolls, but no keyboard input. Thus you cannot type in the page or log in.
 
 The navigation limits:

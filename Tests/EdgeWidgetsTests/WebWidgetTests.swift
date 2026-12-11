@@ -38,6 +38,26 @@ private func tick(_ watch: inout WebWidget.HomeWatch, at now: TimeInterval, _ cu
         #expect(WebWidget.applicationName(safariVersion: "1234567890123456") != fallback)
     }
 
+    // The autoplay field is false when absent, and true when set.
+    @Test func configAutoplayDefaultsToFalse() throws {
+        #expect(try config(#"{"url":"https://a.b"}"#).autoplay == false)
+        #expect(try config(#"{"url":"https://a.b","autoplay":true}"#).autoplay == true)
+        #expect(try config(#"{"url":"https://a.b","autoplay":false}"#).autoplay == false)
+    }
+
+    // An autoplay value of the wrong type fails the decode.
+    @Test func configRejectsBadAutoplayType() {
+        for json in [#"{"url":"https://a.b","autoplay":"yes"}"#, #"{"url":"https://a.b","autoplay":1}"#] {
+            #expect(throws: DecodingError.self, "\(json)") { try config(json) }
+        }
+    }
+
+    // Without autoplay the page needs a tap for all media. With autoplay it needs none.
+    @Test func autoplayMapsToMediaPlaybackTypes() {
+        #expect(WebWidget.mediaTypesRequiringUserAction(autoplay: false) == .all)
+        #expect(WebWidget.mediaTypesRequiringUserAction(autoplay: true) == [])
+    }
+
     // A web or file URL decodes, with zoom 1 and no refresh as the defaults.
     @Test func configDecodes() throws {
         let plain = try config(#"{"url":"https://example.com/x"}"#)
