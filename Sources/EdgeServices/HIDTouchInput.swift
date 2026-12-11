@@ -55,7 +55,9 @@ public final class HIDTouchInput: TouchService {
         let context = Unmanaged.passRetained(self).toOpaque()
         IOHIDManagerRegisterDeviceMatchingCallback(manager, deviceMatched, context)
         IOHIDManagerRegisterDeviceRemovalCallback(manager, deviceRemoved, context)
-        IOHIDManagerScheduleWithRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
+        // The common modes include event tracking. A view in a mouse-tracking loop waits for the
+        // mouse up, and only this callback can deliver it.
+        IOHIDManagerScheduleWithRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
         let result = IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeSeizeDevice))
         EdgeLog.touch.info("seize result=\(Self.hex(result), privacy: .public)")
         guard result == kIOReturnSuccess else {
@@ -77,7 +79,7 @@ public final class HIDTouchInput: TouchService {
 
     private func close(_ manager: IOHIDManager) {
         IOHIDManagerClose(manager, IOOptionBits(kIOHIDOptionsTypeNone))
-        IOHIDManagerUnscheduleFromRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
+        IOHIDManagerUnscheduleFromRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
         for buffer in buffers.values { buffer.deallocate() }
         buffers.removeAll()
     }
