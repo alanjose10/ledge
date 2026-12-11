@@ -66,8 +66,8 @@ public enum OpenMeteo {
             "latitude": "\(latitude)",
             "longitude": "\(longitude)",
             "current": "temperature_2m,weather_code,is_day",
-            "hourly": "temperature_2m,weather_code,is_day",
-            "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+            "hourly": "temperature_2m,weather_code,is_day,precipitation_probability",
+            "daily": "temperature_2m_max,temperature_2m_min",
             "timezone": "auto",
             "forecast_days": "2",
             "timeformat": "unixtime",
@@ -112,8 +112,26 @@ public enum OpenMeteo {
             temperature: temperature, code: code, isDay: isDay != 0,
             high: first(daily?["temperature_2m_max"]),
             low: first(daily?["temperature_2m_min"]),
-            rainChance: integer((daily?["precipitation_probability_max"] as? [Any])?.first),
+            rainChance: restOfTodayRainChance(root, now: now),
             hours: hours(root["hourly"] as? [String: Any], after: now))
+    }
+
+    /// The largest hourly chance from the current hour to the next local midnight, in the reply's time zone.
+    private static func restOfTodayRainChance(_ root: [String: Any], now: Date) -> Int? {
+        guard let hourly = root["hourly"] as? [String: Any], let times = hourly["time"] as? [Any],
+              let chances = hourly["precipitation_probability"] as? [Any] else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        if let name = root["timezone"] as? String, let zone = TimeZone(identifier: name) { calendar.timeZone = zone }
+        else { calendar.timeZone = .current }
+        let midnight = CalendarToday.nextMidnight(after: now, calendar: calendar)
+        var best: Int?
+        for index in times.indices where index < chances.count {
+            guard let time = number(times[index]), let chance = integer(chances[index]) else { continue }
+            let start = Date(timeIntervalSince1970: time)
+            guard start.addingTimeInterval(3600) > now, start < midnight else { continue }
+            best = max(best ?? chance, chance)
+        }
+        return best
     }
 
     // `at > now` is the next full hour even in a zone with a 30-minute offset.

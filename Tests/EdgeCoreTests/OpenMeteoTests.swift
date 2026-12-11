@@ -35,8 +35,8 @@ import Testing
         #expect(value(forecast, "latitude") == "51.51")
         #expect(value(forecast, "longitude") == "-0.13")
         #expect(value(forecast, "current") == "temperature_2m,weather_code,is_day")
-        #expect(value(forecast, "hourly") == "temperature_2m,weather_code,is_day")
-        #expect(value(forecast, "daily") == "temperature_2m_max,temperature_2m_min,precipitation_probability_max")
+        #expect(value(forecast, "hourly") == "temperature_2m,weather_code,is_day,precipitation_probability")
+        #expect(value(forecast, "daily") == "temperature_2m_max,temperature_2m_min")
         #expect(value(forecast, "timezone") == "auto")
         #expect(value(forecast, "forecast_days") == "2")
         #expect(value(forecast, "timeformat") == "unixtime")
@@ -79,6 +79,60 @@ import Testing
         #expect(late.hours.allSatisfy { $0.at > firstHour.addingTimeInterval(90 * 60) })
     }
 
+    // Fixture hours: 03 is 88 (past), 05 is 60, 09 is 35, 12 is null, 15 is 55, and the next day is 99.
+    @Test func rainChanceCoversTheRestOfToday() throws {
+        let data = try fixture("forecast")
+        func rain(_ now: Date) throws -> Int? { try #require(OpenMeteo.parseForecast(data, now: now)).rainChance }
+        // The current hour counts, an earlier higher hour and the next day do not.
+        #expect(try rain(firstHour.addingTimeInterval(5.5 * 3600)) == 60)
+        // At the full hour the 05:00 hour is over, so the 15:00 hour is the largest.
+        #expect(try rain(firstHour.addingTimeInterval(6 * 3600)) == 55)
+        // After 15:00 only hours at the base value remain.
+        #expect(try rain(firstHour.addingTimeInterval(16 * 3600)) == 10)
+        // At 23:30 the last hour of today is 10, not the 99 after midnight.
+        #expect(try rain(firstHour.addingTimeInterval(23.5 * 3600)) == 10)
+    }
+
+    @Test func rainChanceSkipsNullAndEmptyRanges() throws {
+        func rain(_ probabilities: String, now: Date) throws -> Int? {
+            let reply = #"""
+            {"timezone":"UTC","current":{"temperature_2m":1,"weather_code":3,"is_day":1},
+             "hourly":{"time":[1796950800,1796954400,1796958000],"precipitation_probability":\#(probabilities)}}
+            """#
+            return try #require(OpenMeteo.parseForecast(Data(reply.utf8), now: now)).rainChance
+        }
+        let now = firstHour.addingTimeInterval(3600)
+        // A null hour is skipped.
+        #expect(try rain("[null,30,null]", now: now) == 30)
+        // Only null hours give no value.
+        #expect(try rain("[null,null,null]", now: now) == nil)
+        // A value out of range is absent, not a trap.
+        #expect(try rain("[1e30,null,null]", now: now) == nil)
+        // No hours left in the day gives no value.
+        #expect(try rain("[50,50,50]", now: firstHour.addingTimeInterval(24 * 3600 + 60)) == nil)
+    }
+
+    @Test func rainChanceUsesTheLocalMidnightOnClockChangeDays() throws {
+        func rain(zone: String, dayStart: Int, hours: Int, values: [Int], now: Int) throws -> Int? {
+            let times = (0..<hours).map { "\(dayStart + $0 * 3600)" }.joined(separator: ",")
+            let reply = #"""
+            {"timezone":"\#(zone)","current":{"temperature_2m":1,"weather_code":3,"is_day":1},
+             "hourly":{"time":[\#(times)],"precipitation_probability":\#(values)}}
+            """#
+            return try #require(OpenMeteo.parseForecast(
+                Data(reply.utf8), now: Date(timeIntervalSince1970: TimeInterval(now)))).rainChance
+        }
+        // Spring forward in London: the day has 23 hours, so the 23:00 UTC hour (00:00 BST) is tomorrow.
+        var spring = [Int](repeating: 5, count: 25)
+        spring[23] = 99
+        #expect(try rain(zone: "Europe/London", dayStart: 1_806_192_000, hours: 25, values: spring, now: 1_806_192_000 + 600) == 5)
+        // Fall back in London: the day has 25 hours, so the 24th hour after the start is still today.
+        var fall = [Int](repeating: 5, count: 26)
+        fall[24] = 77
+        fall[25] = 99
+        #expect(try rain(zone: "Europe/London", dayStart: 1_824_940_800 - 3600, hours: 26, values: fall, now: 1_824_940_800 - 3600 + 600) == 77)
+    }
+
     @Test func forecastAbsentFields() throws {
         let now = firstHour
         #expect(OpenMeteo.parseForecast(Data(#"{"hourly":{}}"#.utf8), now: now) == nil)
@@ -95,8 +149,8 @@ import Testing
         #expect(OpenMeteo.parseForecast(badCode, now: firstHour) == nil)
         let reply = #"""
         {"current":{"temperature_2m":1,"weather_code":3,"is_day":1},
-         "daily":{"precipitation_probability_max":[1e30]},
-         "hourly":{"time":[1796950800,1796954400],"temperature_2m":[1,2],"weather_code":[1e30,5],"is_day":[1,1]}}
+         "daily":{"temperature_2m_max":[1]},
+         "hourly":{"time":[1796950800,1796954400],"temperature_2m":[1,2],"weather_code":[1e30,5],"is_day":[1,1],"precipitation_probability":[1e30,null]}}
         """#
         let forecast = try #require(OpenMeteo.parseForecast(Data(reply.utf8), now: firstHour))
         #expect(forecast.rainChance == nil)

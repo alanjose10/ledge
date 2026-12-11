@@ -24,7 +24,8 @@
   "time": "unixtime",
   "temperature_2m": "°C",
   "weather_code": "wmo code",
-  "is_day": ""
+  "is_day": "",
+  "precipitation_probability": "%"
  },
  "hourly": {
   "time": [
@@ -154,13 +155,44 @@
    0,
    0,
    0
+  ],
+  "precipitation_probability": [
+   10,
+   10,
+   10,
+   88,
+   10,
+   60,
+   10,
+   10,
+   10,
+   35,
+   10,
+   10,
+   null,
+   10,
+   10,
+   55,
+   10,
+   10,
+   10,
+   10,
+   10,
+   10,
+   10,
+   10,
+   99,
+   99,
+   99,
+   99,
+   99,
+   99
   ]
  },
  "daily_units": {
   "time": "unixtime",
   "temperature_2m_max": "°C",
-  "temperature_2m_min": "°C",
-  "precipitation_probability_max": "%"
+  "temperature_2m_min": "°C"
  },
  "daily": {
   "time": [
@@ -174,10 +206,6 @@
   "temperature_2m_min": [
    2.4,
    1.6
-  ],
-  "precipitation_probability_max": [
-   null,
-   null
   ]
  }
 }
