@@ -5,17 +5,6 @@ import EdgeCore
 
 private func topic(_ name: String) -> Topic { Topic(name)! }
 
-/// Checks `condition` each 10 ms until it is true or `timeout` ends. Returns the last result.
-private func waitUntil(timeout: Duration = .seconds(2), _ condition: () async throws -> Bool) async rethrows -> Bool {
-    let clock = ContinuousClock()
-    let deadline = clock.now + timeout
-    while clock.now < deadline {
-        if try await condition() { return true }
-        try? await Task.sleep(for: .milliseconds(10))
-    }
-    return try await condition()
-}
-
 /// Gives changes from `stream` until `count` arrive or `timeout` ends.
 private func collect(_ stream: AsyncStream<StateChange>, count: Int, timeout: Duration) async -> [StateChange] {
     await withTaskGroup(of: [StateChange].self) { group in
@@ -84,6 +73,7 @@ private final class Folder {
         #expect(service.fileURL == folder.stateFile)
         await service.start()
         #expect(await service.store.list(prefix: nil).isEmpty)
+        // No event shows that no write comes, so the test waits 4 write delays.
         try await Task.sleep(for: .milliseconds(200))
         #expect(!folder.exists(folder.stateFile))
         await service.stop()
@@ -195,6 +185,7 @@ private final class Folder {
         let service = folder.makeService()
         await service.start()
         try await service.store.publish(topic("a.late"), .null, ttl: 30)
+        // No event shows the long expiry sleep, so the test waits for it before the earlier TTL.
         try await Task.sleep(for: .milliseconds(50))
         let stream = await service.store.subscribe(.exact(topic("a.soon")))
         try await service.store.publish(topic("a.soon"), .null, ttl: 0.2)
@@ -212,8 +203,8 @@ private final class Folder {
         for index in 0..<50 {
             try await service.store.publish(topic("a.t\(index)"), .number(Double(index)))
         }
-        try await Task.sleep(for: .milliseconds(300))
-        #expect(folder.savedEntries()?.count == 50)
+        let saved = await waitUntil { folder.savedEntries()?.count == 50 }
+        #expect(saved, "The file did not hold the 50 entries in 2 s.")
         await service.stop()
     }
 
@@ -225,6 +216,7 @@ private final class Folder {
         try Data(text.utf8).write(to: folder.stateFile)
         let service = folder.makeService()
         await service.start()
+        // No event shows that the expiry task removes nothing, so the test gives it 100 ms to run.
         try await Task.sleep(for: .milliseconds(100))
         let bound = Date().addingTimeInterval(StateStore.maxTTL)
         let entries = await service.store.list(prefix: nil)

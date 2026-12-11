@@ -96,6 +96,7 @@ private final class FakeBackend: NowPlayingBackend {
 private struct OtherError: Error {}
 
 private let t0 = Date(timeIntervalSince1970: 1_000_000)
+/// A time limit of 50 ms, so that a hung backend call times out fast.
 private let shortSleep: NowPlayingService.Sleep = { _ in try await Task.sleep(for: .milliseconds(50)) }
 
 private func track(_ title: String, playing: Bool? = nil, position: Double? = nil, at: Date? = t0) -> BackendResult {
@@ -109,13 +110,10 @@ private func current(_ store: StateStore) async throws -> NowPlayingInfo? {
     return try entry.value.decode(NowPlayingInfo.self)
 }
 
-/// Starts the poll and waits until the first refresh published the topic.
-private func startAndWaitForTopic(_ service: NowPlayingService, _ store: StateStore) async throws {
-    await service.start()
-    let start = ContinuousClock.now
-    while await store.get(NowPlayingService.topic) == nil, ContinuousClock.now - start < .seconds(2) {
-        try await Task.sleep(for: .milliseconds(5))
-    }
+/// Waits until `backend` holds at least `count` hung calls. Fails the test after `waitLimit`.
+private func waitForHang(_ backend: FakeBackend, count: Int = 1, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+    let hung = await waitUntil(poll: .milliseconds(5)) { backend.hanging >= count }
+    try #require(hung, "\(count) backend calls did not hang in 2 s.", sourceLocation: sourceLocation)
 }
 
 private func cause(_ body: () async throws -> Void) async -> String? {
@@ -283,11 +281,7 @@ private func cause(_ body: () async throws -> Void) async -> String? {
         let store = StateStore()
         let backend = FakeBackend(track("Song"))
         let service = NowPlayingService(store: store, backends: [backend], interval: .seconds(3600))
-        await service.start()
-        let start = ContinuousClock.now
-        while await store.get(NowPlayingService.topic) == nil, ContinuousClock.now - start < .seconds(1) {
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        try await startAndWaitForTopic(service, store)
         let queries = backend.queries
 
         try await service.send(.next)
@@ -381,7 +375,7 @@ private func cause(_ body: () async throws -> Void) async -> String? {
         try await startAndWaitForTopic(service, store)
         let before = backend.queries
         let inFlight = Task { await service.refresh() }
-        while backend.queries == before { try await Task.sleep(for: .milliseconds(2)) }
+        try #require(await waitUntil(poll: .milliseconds(2)) { backend.queries > before }, "The refresh did not query in 2 s.")
         // The query in flight reads the result after its delay; only a refresh after the request is sure to see the tab.
         backend.resultAfterRequest = track("Song")
         try await service.send(.toggle)
@@ -400,7 +394,7 @@ private func cause(_ body: () async throws -> Void) async -> String? {
         try await startAndWaitForTopic(service, store)
         let queries = backend.queries
         let send = Task { try await service.send(.next) }
-        while backend.commands.isEmpty { try await Task.sleep(for: .milliseconds(2)) }
+        try #require(await waitUntil(poll: .milliseconds(2)) { !backend.commands.isEmpty }, "The command did not go out in 2 s.")
         await service.stop()
         try await send.value
         #expect(backend.queries == queries)
@@ -473,7 +467,7 @@ private func cause(_ body: () async throws -> Void) async -> String? {
         try await startAndWaitForTopic(service, store)
         let before = backend.queries
         let inFlight = Task { await service.refresh() }
-        while backend.queries == before { try await Task.sleep(for: .milliseconds(2)) }
+        try #require(await waitUntil(poll: .milliseconds(2)) { backend.queries > before }, "The refresh did not query in 2 s.")
         await service.stop()
         #expect(await store.get(NowPlayingService.topic) == nil)
         await inFlight.value
@@ -501,7 +495,7 @@ private func cause(_ body: () async throws -> Void) async -> String? {
         backend.queryHangs = false
         try await service.send(.toggle)
         #expect(backend.commands == [.toggle])
-        while backend.hanging == 0 { try await Task.sleep(for: .milliseconds(5)) }
+        try await waitForHang(backend)
         backend.release()
 
         // A denied query replaces the info at once.
@@ -520,7 +514,7 @@ private func cause(_ body: () async throws -> Void) async -> String? {
         await service.refresh()
 
         let first = Task { try await service.send(.toggle) }
-        while backend.hanging == 0 { try await Task.sleep(for: .milliseconds(5)) }
+        try await waitForHang(backend)
         #expect(await cause { try await service.send(.next) } == "busy")
         #expect(backend.commands == [.toggle])
 
@@ -528,7 +522,7 @@ private func cause(_ body: () async throws -> Void) async -> String? {
         try await first.value
         // The flag cleared after the first send.
         let second = Task { try await service.send(.next) }
-        while backend.hanging == 0 { try await Task.sleep(for: .milliseconds(5)) }
+        try await waitForHang(backend)
         backend.release()
         try await second.value
         #expect(backend.commands == [.toggle, .next])
@@ -554,7 +548,8 @@ private func cause(_ body: () async throws -> Void) async -> String? {
         #expect(await cause { try await sendService.send(.next) } == "timed out")
         #expect(sendHangs.commands == [.toggle, .next])
 
-        while queryHangs.hanging < 2 || sendHangs.hanging < 2 { try await Task.sleep(for: .milliseconds(5)) }
+        try await waitForHang(queryHangs, count: 2)
+        try await waitForHang(sendHangs, count: 2)
         queryHangs.release()
         sendHangs.release()
     }
@@ -564,7 +559,7 @@ private func cause(_ body: () async throws -> Void) async -> String? {
         let backend = FakeBackend(track("Song"), queryHangs: true)
         let service = NowPlayingService(store: StateStore(), backends: [backend], limit: .seconds(30))
         await service.start()
-        while backend.hanging == 0 { try await Task.sleep(for: .milliseconds(5)) }
+        try await waitForHang(backend)
         let start = ContinuousClock.now
         await service.stop()
         #expect(ContinuousClock.now - start < .seconds(1))
@@ -578,7 +573,7 @@ private func cause(_ body: () async throws -> Void) async -> String? {
             await backend.query()
         }
         #expect(value == nil)
-        while backend.hanging == 0 { try await Task.sleep(for: .milliseconds(5)) }
+        try await waitForHang(backend)
         backend.release()
     }
 
@@ -589,16 +584,11 @@ private func cause(_ body: () async throws -> Void) async -> String? {
         let backend = FakeBackend(.notRunning)
         let service = NowPlayingService(store: store, backends: [backend], interval: .milliseconds(20))
         await service.start()
-        let start = ContinuousClock.now
-        while backend.queries == 0, ContinuousClock.now - start < .seconds(1) {
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        try #require(await waitUntil(poll: .milliseconds(5)) { backend.queries > 0 }, "The poll did not query in 2 s.")
         #expect(await store.get(NowPlayingService.topic) == nil)
 
         backend.result = track("Song")
-        while await store.get(NowPlayingService.topic) == nil, ContinuousClock.now - start < .seconds(2) {
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        _ = await waitUntil(poll: .milliseconds(5)) { await store.get(NowPlayingService.topic) != nil }
         #expect(try await current(store)?.title == "Song")
         await service.stop()
         #expect(await store.get(NowPlayingService.topic) == nil)
@@ -612,19 +602,21 @@ private func cause(_ body: () async throws -> Void) async -> String? {
         await service.start()
         await service.start()
         backend.result = track("Song")
-        let start = ContinuousClock.now
-        while await store.get(NowPlayingService.topic) == nil, ContinuousClock.now - start < .seconds(1) {
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        _ = await waitUntil(timeout: .seconds(1)) { await store.get(NowPlayingService.topic) != nil }
         #expect(try await current(store)?.title == "Song")
 
-        // One loop queries about once each 50 ms; two loops would query about twice as often.
+        // One loop queries at most once in each 50 ms, plus 1; two loops would query about twice as often.
+        // No event shows a second loop, so the test counts the queries in 200 ms. The bound uses the real time.
+        let clock = ContinuousClock()
         let before = backend.queries
-        try await Task.sleep(for: .milliseconds(500))
-        #expect(backend.queries - before <= 13)
+        let started = clock.now
+        try await Task.sleep(for: .milliseconds(200))
+        let cycles = Int((clock.now - started) / .milliseconds(50))
+        #expect(backend.queries - before <= cycles + 2)
 
         await service.stop()
         let stopped = backend.queries
+        // No event shows that no query comes after stop, so the test waits 4 intervals.
         try await Task.sleep(for: .milliseconds(200))
         #expect(backend.queries == stopped)
     }

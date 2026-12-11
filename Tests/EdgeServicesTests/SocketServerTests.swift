@@ -330,11 +330,10 @@ private func json(_ text: String) throws -> JSONValue {
 
         // After one of the 64 closes, a new client gets a ping reply.
         open.removeFirst().close()
-        let deadline = Date().addingTimeInterval(2)
         var reply: Reply?
-        while reply == nil, Date() < deadline {
+        _ = waitUntilBlocking(poll: .milliseconds(20)) {
             reply = try? SocketClient(path: path, timeout: 1).request(.ping)
-            if reply == nil { usleep(20_000) }
+            return reply != nil
         }
         #expect(reply == .version(1))
         #expect(open.count == 63)
@@ -360,6 +359,7 @@ private func json(_ text: String) throws -> JSONValue {
         for index in 0..<20 {
             #expect(try publisher.request(.publish(topic: "stall.t\(index)", value: value, ttl: nil)) == .ok)
         }
+        // No event shows that the write to A blocks, so the test gives the server 200 ms to fill the buffer.
         Thread.sleep(forTimeInterval: 0.2)
 
         // Stop returns in less than 2 s, below the 5 s write timeout.

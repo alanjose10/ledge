@@ -208,6 +208,7 @@ private func makeTemporaryDirectory() throws -> String {
     @Test func readTimeoutCanChange() throws {
         let server = try TestServer { descriptor in
             guard let line = readLine(descriptor), case .success(let envelope) = WireCodec.decodeRequest(line) else { return }
+            // The reply comes after the 0.2 s initial timeout. This shows that setReadTimeout(0) removes the limit.
             Thread.sleep(forTimeInterval: 0.6)
             writeAll(descriptor, WireCodec.encode(.version(1), id: envelope.id))
             waitForClose(descriptor)

@@ -281,7 +281,8 @@ private let example = URL(string: "https://example.com")!
         let runner = makeRunner(keys: FakeKeys(log: log))
         let chord = try KeyChord(parsing: "a")
         let task = Task { await runner.run(.multi(actions: [.keystroke(chord), .keystroke(chord)], delayMs: 5000), origin: .layout) }
-        try await Task.sleep(for: .milliseconds(100))
+        let inDelay = await waitUntil { log.labels == ["keys"] }
+        try #require(inDelay, "The first keystroke did not go out in 2 s.")
         task.cancel()
         #expect(failure(await task.value) == .failed("cancelled"))
         #expect(log.labels == ["keys"])

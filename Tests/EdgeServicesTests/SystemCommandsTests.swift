@@ -66,7 +66,8 @@ private func processRuns(matching pattern: String) async throws -> Bool {
     @Test func cancelStopsProcess() async throws {
         let start = ContinuousClock.now
         let task = Task { await thrownCause("/bin/sleep", ["30.5291"]) }
-        try await Task.sleep(for: .milliseconds(200))
+        let started = try await waitUntil { try await processRuns(matching: "sleep 30.5291") }
+        try #require(started, "The process did not start in 2 s.")
         task.cancel()
         #expect(await task.value == "cancelled")
         #expect(start.duration(to: .now) < .seconds(4))
