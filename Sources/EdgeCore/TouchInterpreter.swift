@@ -6,6 +6,13 @@ public enum TouchTuning {
     public static let holdSeconds: TimeInterval = 0.5
     public static let swipeDistance: CGFloat = 120
     public static let axisRatio: CGFloat = 1.5
+    /// The device sends a report about every 8 ms while the finger is down, also when it is still.
+    public static let releaseGapSeconds: TimeInterval = 0.1
+
+    /// A longer gap between two samples of a touch means that the release was lost.
+    public static func isLostRelease(gap: TimeInterval) -> Bool {
+        gap > releaseGapSeconds
+    }
 }
 
 public enum ScrollPhase: Sendable, Equatable {
@@ -48,6 +55,11 @@ public struct TouchInterpreter {
         case .pressing(let start, let startTime):
             guard down else {
                 state = .idle
+                // A fast flick can end past the slop with no sample in between.
+                if distance(from: start, to: point) > TouchTuning.slop * unit {
+                    let horizontal = abs(point.x - start.x) >= TouchTuning.axisRatio * abs(point.y - start.y)
+                    return [.cancelPress] + (horizontal ? swipeOutput(start: start, end: point) : [])
+                }
                 return [.release(start)]
             }
             if distance(from: start, to: point) > TouchTuning.slop * unit {
@@ -76,11 +88,7 @@ public struct TouchInterpreter {
         case .swiping(let start):
             guard down else {
                 state = .idle
-                let dx = point.x - start.x
-                let swipe = TouchTuning.swipeDistance * unit
-                if dx <= -swipe { return [.page(.next)] }
-                if dx >= swipe { return [.page(.previous)] }
-                return []
+                return swipeOutput(start: start, end: point)
             }
             return []
 
@@ -114,6 +122,14 @@ public struct TouchInterpreter {
         if dx >= TouchTuning.axisRatio * dy {
             state = .swiping(start: start)
         }
+        return []
+    }
+
+    private func swipeOutput(start: CGPoint, end: CGPoint) -> [TouchOutput] {
+        let dx = end.x - start.x
+        let swipe = TouchTuning.swipeDistance * unit
+        if dx <= -swipe { return [.page(.next)] }
+        if dx >= swipe { return [.page(.previous)] }
         return []
     }
 

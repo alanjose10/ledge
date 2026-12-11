@@ -412,7 +412,7 @@ private struct ButtonTile: View {
     }
 }
 
-/// The look of a tile, shared by the plain button and the button with a hold action.
+/// The pressed and pulse look of a tile.
 private struct TileLook: ViewModifier {
     let base: Color
     let unit: CGFloat

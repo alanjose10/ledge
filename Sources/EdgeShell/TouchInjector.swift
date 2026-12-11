@@ -20,6 +20,8 @@ import IOKit.pwr_mgt
     private var panelOnEdge = false
     /// The down state of the last sample, so that a drop is logged once for each touch.
     private var fingerDown = false
+    /// The time of the last sample, to find a lost release.
+    private var lastSampleTime: TimeInterval?
     /// Set when a screen change cuts a touch. The rest of that touch is ignored, so it cannot start a new press.
     private var ignoresUntilRelease = false
     /// The last delivered point on the screen, with a top-left origin. Scroll events go there.
@@ -77,6 +79,16 @@ import IOKit.pwr_mgt
     }
 
     private func handle(_ sample: TouchSample) {
+        // The device repeats reports while the finger is down. A long gap means the release was lost, for
+        // example in a sleep, so the old touch ends here and this sample starts a new one.
+        if sample.down, fingerDown, let last = lastSampleTime, TouchTuning.isLostRelease(gap: sample.time - last) {
+            EdgeLog.touch.info("lost release")
+            send(interpreter.reset())
+            gate = freshGate()
+            ignoresUntilRelease = false
+            fingerDown = false
+        }
+        lastSampleTime = sample.time
         let isNewTouch = sample.down && !fingerDown
         fingerDown = sample.down
         if ignoresUntilRelease {
@@ -170,7 +182,7 @@ import IOKit.pwr_mgt
         target.scrollWheel(with: scroll)
     }
 
-    /// The one path for each event. `postEvent` puts it in the queue, where the local event monitors see it.
+    /// The path for mouse events. `postEvent` puts them in the queue, where the local event monitors see them.
     private func post(_ event: NSEvent) {
         NSApp.postEvent(event, atStart: false)
     }

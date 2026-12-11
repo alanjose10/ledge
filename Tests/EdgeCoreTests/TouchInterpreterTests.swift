@@ -137,4 +137,64 @@ import Testing
         f.feed(100, 100)
         #expect(f.feed(106, 100) == [.cancelPress])
     }
+
+    // Checks that a gap of 0.09 s is not a lost release and 0.11 s is.
+    @Test func lostReleaseGap() {
+        #expect(!TouchTuning.isLostRelease(gap: 0.09))
+        #expect(TouchTuning.isLostRelease(gap: 0.11))
+    }
+
+    // Checks that a release past the slop and past the swipe distance gives cancelPress and a page.
+    @Test func fastFlickReleaseGivesPage() {
+        var f = Feeder()
+        f.feed(1000, 300)
+        #expect(f.feed(850, 302, down: false) == [.cancelPress, .page(.next)])
+    }
+
+    // Checks that a release past the slop but short of a swipe gives only cancelPress.
+    @Test func shortFlickReleaseOnlyCancels() {
+        var f = Feeder()
+        f.feed(1000, 300)
+        #expect(f.feed(960, 300, down: false) == [.cancelPress])
+    }
+
+    // Checks that a vertical release past the slop gives only cancelPress.
+    @Test func verticalFlickReleaseOnlyCancels() {
+        var f = Feeder()
+        f.feed(1000, 300)
+        #expect(f.feed(1000, 500, down: false) == [.cancelPress])
+    }
+
+    // Checks that reset after the hold time gives cancelPress and leaves the interpreter idle.
+    @Test func resetFromLockedCancelsPress() {
+        var f = Feeder()
+        f.feed(500, 300)
+        _ = f.wait(0.6, 500, 300)
+        #expect(f.interpreter.reset() == [.cancelPress])
+        #expect(f.interpreter.reset() == [])
+    }
+
+    // Checks that a swipe of exactly 120 points is a swipe.
+    @Test func swipeOfExactDistanceIsSwipe() {
+        var f = Feeder()
+        f.feed(1000, 300)
+        _ = f.feed(900, 300)
+        #expect(f.feed(880, 300, down: false) == [.page(.next)])
+    }
+
+    // Checks that a swipe of exactly 120 points times the unit is a swipe.
+    @Test func swipeOfExactDistanceScalesWithUnit() {
+        var f = Feeder(unit: 2)
+        f.feed(1000, 300)
+        _ = f.feed(800, 300)
+        #expect(f.feed(760, 300, down: false) == [.page(.next)])
+    }
+
+    // Checks that a scroll sample with no vertical change gives no output.
+    @Test func scrollSampleWithZeroDyGivesNothing() {
+        var f = Feeder()
+        f.feed(500, 300)
+        _ = f.feed(500, 330)
+        #expect(f.feed(500, 330) == [])
+    }
 }

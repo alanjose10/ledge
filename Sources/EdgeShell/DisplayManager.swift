@@ -59,7 +59,8 @@ import EdgeServices
         if let target, let screen = screens.first(where: { Self.info(for: $0)?.uuid == target.uuid }) {
             EdgeLog.display.info("target name=\(target.name, privacy: .public)")
             self.screen = screen
-            // Before the panel moves, so that the injector ends a gesture in the old frame.
+            // Before the panel moves, so that the injector ends a gesture with the old frame. `postEvent` is
+            // asynchronous, so the events it queues can still arrive after the move.
             touchInjector?.screenChanged(screen)
             panel.attach(to: screen)
         } else {
