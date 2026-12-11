@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 
 /// A titled panel at the normal window level that shows the dashboard at half size, for work without the touch display.
-/// It never activates the app and never becomes key, so a tap in it acts as a tap in the dashboard panel does.
-final class SimulatorWindow: NSPanel {
+/// It becomes key only in typing mode, as the dashboard panel does, so a tap in it acts as a tap in the panel does.
+final class SimulatorWindow: NSPanel, TypingWindow {
     init(content: some View) {
         super.init(
             contentRect: NSRect(x: 0, y: 0, width: 1280, height: 360),
@@ -26,6 +26,9 @@ final class SimulatorWindow: NSPanel {
         fatalError("SimulatorWindow does not support NSCoder.")
     }
 
-    override var canBecomeKey: Bool { false }
+    /// True only in typing mode of a web tile with `keyboard: true`. See `TypingWindowHost`.
+    var allowsTyping = false
+
+    override var canBecomeKey: Bool { allowsTyping }
     override var canBecomeMain: Bool { false }
 }

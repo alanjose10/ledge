@@ -37,6 +37,18 @@ private func web(_ config: JSONValue) -> PlacedWidget {
         }
     }
 
+    // Only a real web tile stays loaded on a page that does not show; the private-mode tile and other types do not.
+    @Test func onlyRealWebTileStaysLoadedOffPage() {
+        let real = WidgetRegistry()
+        registerBuiltIns(real)
+        let off = WidgetRegistry()
+        registerBuiltIns(off, loadsWebPages: false)
+        #expect(real.keepsLoaded(type: WebWidget.type))
+        #expect(!off.keepsLoaded(type: WebWidget.type))
+        #expect(!real.keepsLoaded(type: ClockWidget.type))
+        #expect(!real.keepsLoaded(type: "core.none"))
+    }
+
     // Checks the fixed text of the tile.
     @Test func offText() {
         #expect(WebWidget.offText == "Web pages are off in private mode.")

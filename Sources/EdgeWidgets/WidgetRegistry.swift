@@ -41,11 +41,14 @@ public struct WidgetDescriptor: Sendable {
     /// Nil means that only `make` finds a bad config.
     public let checkConfig: (@Sendable (JSONValue) throws -> Void)?
     public let make: @MainActor @Sendable (WidgetContext) throws -> AnyView
+    /// When true, the view of the widget stays in the view tree, hidden, while another page shows.
+    public let keepsLoaded: Bool
 
     public init(
         type: String, displayName: String, sizeRule: SizeRule,
         checkID: (@Sendable (String) throws -> Void)? = nil,
         checkConfig: (@Sendable (JSONValue) throws -> Void)? = nil,
+        keepsLoaded: Bool = false,
         make: @escaping @MainActor @Sendable (WidgetContext) throws -> AnyView
     ) {
         self.type = type
@@ -53,6 +56,7 @@ public struct WidgetDescriptor: Sendable {
         self.sizeRule = sizeRule
         self.checkID = checkID
         self.checkConfig = checkConfig
+        self.keepsLoaded = keepsLoaded
         self.make = make
     }
 }
@@ -63,6 +67,8 @@ public protocol BuiltInWidget: Sendable {
     static var type: String { get }
     static var displayName: String { get }
     static var sizeRule: SizeRule { get }
+    /// True when the view must live on while another page shows. The default is false.
+    static var keepsLoaded: Bool { get }
     /// Throws when the widget id is not valid for this type. The default accepts each id.
     static func checkID(_ id: String) throws
     @MainActor static func body(config: Config, context: WidgetContext) -> Body
@@ -70,6 +76,7 @@ public protocol BuiltInWidget: Sendable {
 
 extension BuiltInWidget {
     public static func checkID(_ id: String) throws {}
+    public static var keepsLoaded: Bool { false }
 }
 
 @MainActor public final class WidgetRegistry {
@@ -86,10 +93,15 @@ extension BuiltInWidget {
         register(WidgetDescriptor(
             type: W.type, displayName: W.displayName, sizeRule: W.sizeRule,
             checkID: { try W.checkID($0) },
-            checkConfig: { _ = try $0.decode(W.Config.self) }
+            checkConfig: { _ = try $0.decode(W.Config.self) },
+            keepsLoaded: W.keepsLoaded
         ) { context in
             AnyView(W.body(config: try context.config.decode(W.Config.self), context: context))
         })
+    }
+
+    public func keepsLoaded(type: String) -> Bool {
+        descriptors[type]?.keepsLoaded ?? false
     }
 
     public func sizeRule(for type: String) -> SizeRule? {

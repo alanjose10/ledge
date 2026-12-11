@@ -28,6 +28,8 @@ import EdgeWidgets
     var touchService: (any TouchService)?
     /// Nil in private mode, or before the app makes the service.
     var calendar: CalendarService?
+    /// The live web views of the panel tiles, and their windows. Nil when the app makes no panel.
+    var webTiles: (tiles: LiveWebTiles, windows: WebTileWindows)?
 
     init(
         model: DashboardModel, displayManager: DisplayManager, defaults: UserDefaults = .standard,
@@ -101,6 +103,16 @@ import EdgeWidgets
         pages.isEnabled = model.layout != nil
         menu.addItem(pages)
 
+        // Read each time the menu opens, so the list follows a reload of the layout and the load of each tile.
+        if let webTiles {
+            let entries = OpenWebTile.entries(in: model.layout, loaded: webTiles.tiles.loadedIDs)
+            if !entries.isEmpty {
+                let open = NSMenuItem(title: "Open Web Tile", action: nil, keyEquivalent: "")
+                open.submenu = openWebTileMenu(entries)
+                menu.addItem(open)
+            }
+        }
+
         let displays = NSMenuItem(title: "Display", action: nil, keyEquivalent: "")
         displays.submenu = displayMenu()
         menu.addItem(displays)
@@ -141,6 +153,17 @@ import EdgeWidgets
             entry.tag = index
             entry.state = index == model.pageIndex ? .on : .off
             submenu.addItem(entry)
+        }
+        return submenu
+    }
+
+    private func openWebTileMenu(_ entries: [OpenWebTileEntry]) -> NSMenu {
+        let submenu = NSMenu()
+        submenu.autoenablesItems = false
+        for entry in entries {
+            let item = item(entry.title, #selector(openWebTile(_:)), enabled: entry.isLoaded)
+            item.representedObject = WebTileEntryBox(entry)
+            submenu.addItem(item)
         }
         return submenu
     }
@@ -218,6 +241,11 @@ import EdgeWidgets
         try? model.switchPage(.index(sender.tag))
     }
 
+    @objc private func openWebTile(_ sender: NSMenuItem) {
+        guard let box = sender.representedObject as? WebTileEntryBox else { return }
+        webTiles?.windows.open(box.entry)
+    }
+
     @objc private func selectDisplay(_ sender: NSMenuItem) {
         displayManager.selectedUUID = sender.representedObject as? String
     }
@@ -236,4 +264,10 @@ import EdgeWidgets
         defaults.set(shown, forKey: Self.showSimulatorKey)
         setSimulatorShown(shown)
     }
+}
+
+/// `representedObject` needs an object, and the entry is a struct.
+private final class WebTileEntryBox: NSObject {
+    let entry: OpenWebTileEntry
+    init(_ entry: OpenWebTileEntry) { self.entry = entry }
 }

@@ -8,16 +8,19 @@ public struct GridView: View {
     private let actions: any ActionDispatching
     private let state: StateStore
     private let apps: (any AppActivating)?
+    private let liveWebTiles: LiveWebTiles?
 
+    /// `liveWebTiles` is for the panel grid only: its web views can move into the "Open Web Tile" window.
     public init(
         model: DashboardModel, registry: WidgetRegistry, actions: any ActionDispatching, state: StateStore,
-        apps: (any AppActivating)? = nil
+        apps: (any AppActivating)? = nil, liveWebTiles: LiveWebTiles? = nil
     ) {
         self.model = model
         self.registry = registry
         self.actions = actions
         self.state = state
         self.apps = apps
+        self.liveWebTiles = liveWebTiles
     }
 
     public var body: some View {
@@ -40,9 +43,17 @@ public struct GridView: View {
                     EmptyCell(unit: metrics.unit)
                         .placed(in: metrics.rect(for: cell))
                 }
-                ForEach(widgets, id: \.identity) { widget in
-                    widgetView(widget, metrics: metrics)
-                        .placed(in: metrics.rect(for: widget.spec.frame))
+                // One flat list keyed by identity: a page change only flips `shown`, so a kept view is never rebuilt.
+                ForEach(layout.renderedWidgets(pageIndex: model.pageIndex, keepsLoaded: registry.keepsLoaded(type:)),
+                    id: \.widget.viewIdentity
+                ) { entry in
+                    widgetView(entry.widget, metrics: metrics)
+                        .placed(in: metrics.rect(for: entry.widget.spec.frame))
+                        .opacity(entry.shown ? 1 : 0)
+                        .allowsHitTesting(entry.shown)
+                        .accessibilityHidden(!entry.shown)
+                        .environment(\.tileIsShown, entry.shown)
+                        .environment(\.liveWebTiles, liveWebTiles)
                 }
             } else if let error = model.layoutError {
                 Text(error)
@@ -82,17 +93,11 @@ public struct GridView: View {
     }
 }
 
-/// The view identity of a widget instance: an instance keeps its view state while these stay the same (§7.4).
-private struct WidgetIdentity: Hashable {
-    let id: String
-    let type: String
-    let config: JSONValue
-}
-
-extension PlacedWidget {
-    fileprivate var identity: WidgetIdentity {
-        WidgetIdentity(id: spec.id, type: spec.type, config: spec.config)
-    }
+extension EnvironmentValues {
+    /// False for a tile that stays loaded on a page that does not show.
+    @Entry var tileIsShown: Bool = true
+    /// Nil outside the panel grid.
+    @Entry var liveWebTiles: LiveWebTiles? = nil
 }
 
 extension View {
