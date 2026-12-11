@@ -26,6 +26,8 @@ import EdgeWidgets
     var socketAvailable = true
     /// Nil in private mode, which never uses the touch device.
     var touchService: (any TouchService)?
+    /// Nil in private mode, or before the app makes the service.
+    var calendar: CalendarService?
 
     init(
         model: DashboardModel, displayManager: DisplayManager, defaults: UserDefaults = .standard,
@@ -193,7 +195,15 @@ import EdgeWidgets
     }
 
     @objc private func openCalendarSettings() {
-        NSWorkspace.shared.open(CalendarPermission.settingsURL)
+        // Before a decision the app is not in the Calendars pane, so the settings page would lead nowhere.
+        if CalendarPermission.status == .notDetermined {
+            Task { [calendar] in
+                _ = await CalendarPermission.request()
+                await calendar?.refresh()
+            }
+        } else {
+            NSWorkspace.shared.open(CalendarPermission.settingsURL)
+        }
     }
 
     @objc private func selectPage(_ sender: NSMenuItem) {

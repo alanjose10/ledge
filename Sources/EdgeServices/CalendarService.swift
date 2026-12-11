@@ -15,7 +15,14 @@ import Foundation
 }
 
 @MainActor final class EventKitCalendarSource: CalendarEventSource {
-    private var store = EKEventStore()
+    /// Made at the first read, so a layout with no calendar tile makes no EventKit store.
+    private var cachedStore: EKEventStore?
+    private var store: EKEventStore {
+        if let cachedStore { return cachedStore }
+        let made = EKEventStore()
+        cachedStore = made
+        return made
+    }
 
     var status: CalendarPermission.Status { CalendarPermission.status }
     var changeNotification: Notification.Name { .EKEventStoreChanged }
@@ -37,7 +44,7 @@ import Foundation
     }
 
     func renew() {
-        store = EKEventStore()
+        cachedStore = EKEventStore()
     }
 }
 
@@ -57,6 +64,9 @@ import Foundation
     /// The status at the last refresh, or when the source made its store. A store made before a grant reads no events.
     private var storeStatus: CalendarPermission.Status
     private var lastValue: JSONValue?
+    /// A burst of change notifications gives one refresh in flight and at most one queued.
+    private var changeRefreshing = false
+    private var changePending = false
     /// Each publish waits for the one before it, so the store always ends with the last value.
     private var publishing: Task<Void, Never>?
 
@@ -84,8 +94,7 @@ import Foundation
             forName: source.changeNotification, object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self else { return }
-                Task { await self.refresh() }
+                self?.changeNotified()
             }
         }
         let interval = self.interval
@@ -95,14 +104,36 @@ import Foundation
                 _ = await source.requestFullAccess()
             }
             while !Task.isCancelled {
-                guard let self else { return }
-                await self.refresh()
+                // The strong reference ends with the `if`, so the service can end during the sleep.
+                let alive: Bool
+                if let service = self {
+                    await service.refresh()
+                    alive = true
+                } else {
+                    alive = false
+                }
+                guard alive else { return }
                 do {
                     try await Task.sleep(for: interval)
                 } catch {
                     return
                 }
             }
+        }
+    }
+
+    private func changeNotified() {
+        if changeRefreshing {
+            changePending = true
+            return
+        }
+        changeRefreshing = true
+        Task {
+            repeat {
+                changePending = false
+                await refresh()
+            } while changePending
+            changeRefreshing = false
         }
     }
 

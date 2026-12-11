@@ -196,6 +196,7 @@ private final class LayoutProblemBox: Sendable {
                 statusItem.layoutStore = layoutStore
                 statusItem.canReload = layoutStarted
                 statusItem.socketAvailable = socketAvailable
+                statusItem.calendar = self.calendar
                 self.statusItem = statusItem
             }
             displayManager.start()

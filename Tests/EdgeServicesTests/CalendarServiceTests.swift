@@ -173,6 +173,23 @@ private func item(_ title: String, _ start: Date, _ end: Date) -> CalendarItem {
         service.stop()
     }
 
+    // Checks that a burst of change notifications makes at most 2 reads: one in flight and one queued.
+    @Test func changeBurstIsCoalesced() async throws {
+        let store = StateStore()
+        let source = FakeSource(status: .fullAccess)
+        let service = makeService(store, source)
+        service.start()
+        #expect(try await eventually { await store.get(CalendarToday.topic) != nil })
+        let before = source.ranges.count
+        source.items = [item("Standup", date(11), date(12))]
+        for _ in 0..<10 { NotificationCenter.default.post(name: source.changeNotification, object: nil) }
+        let expected = CalendarToday.value(CalendarToday.select(source.items, now: date(10), calendar: london))
+        #expect(try await eventually { await store.get(CalendarToday.topic)?.value == expected })
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(source.ranges.count - before <= 2)
+        service.stop()
+    }
+
     // Checks that a wake refreshes the topic at once.
     @Test func wakeRefreshes() async throws {
         let store = StateStore()
