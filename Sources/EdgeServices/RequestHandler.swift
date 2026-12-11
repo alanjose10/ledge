@@ -55,10 +55,11 @@ public struct EdgeRequestHandler: RequestHandling {
             }
         case .get(let name):
             guard let topic = Topic(name) else { return Self.failure(.invalidTopic, "invalid topic") }
+            if StateStore.isPrivate(topic) { return Self.failure(.forbidden, "private topic") }
             guard let entry = await store.get(topic) else { return Self.failure(.notFound, "topic not found") }
             return .entry(entry)
         case .list(let prefix):
-            return .entries(await store.list(prefix: prefix))
+            return .entries(await store.list(prefix: prefix, includePrivate: false))
         case .subscribe:
             return Self.failure(.badRequest, "subscribe needs a stream")
         case .action(let value):
@@ -84,12 +85,18 @@ public struct EdgeRequestHandler: RequestHandling {
         guard let pattern = TopicPattern(pattern) else {
             return .failure(ProtocolError(code: .invalidTopic, message: "invalid pattern"))
         }
-        return .success(await store.subscribe(pattern))
+        if StateStore.isPrivate(pattern) {
+            return .failure(ProtocolError(code: .forbidden, message: "private topic"))
+        }
+        return .success(await store.subscribe(pattern, includePrivate: false))
     }
 
     private func writableTopic(_ name: String, deleting: Bool) -> Result<Topic, ProtocolError> {
         guard let topic = Topic(name) else {
             return .failure(ProtocolError(code: .invalidTopic, message: "invalid topic"))
+        }
+        if StateStore.isPrivate(topic) {
+            return .failure(ProtocolError(code: .forbidden, message: "private topic"))
         }
         if name == "core" || name.hasPrefix("core.") {
             return .failure(ProtocolError(code: .reservedTopic, message: "core topics are read-only"))
@@ -100,6 +107,9 @@ public struct EdgeRequestHandler: RequestHandling {
         if deleting, name.hasPrefix("claude.session.") { return .success(topic) }
         if name == "claude" || name.hasPrefix("claude.") {
             return .failure(ProtocolError(code: .reservedTopic, message: "claude topics are read-only"))
+        }
+        for host in ["weather", "timer"] where name == host || name.hasPrefix(host + ".") {
+            return .failure(ProtocolError(code: .reservedTopic, message: "\(host) topics are read-only"))
         }
         return .success(topic)
     }

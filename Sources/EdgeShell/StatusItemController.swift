@@ -26,6 +26,8 @@ import EdgeWidgets
     var socketAvailable = true
     /// Nil in private mode, which never uses the touch device.
     var touchService: (any TouchService)?
+    /// Nil in private mode, or before the app makes the service.
+    var calendar: CalendarService?
 
     init(
         model: DashboardModel, displayManager: DisplayManager, defaults: UserDefaults = .standard,
@@ -75,6 +77,12 @@ import EdgeWidgets
                 menu.addItem(item("Grant Input Monitoring Permission…", #selector(openInputMonitoringSettings)))
                 menu.addItem(.separator())
             }
+        }
+
+        // Checked each time the menu opens, so the item goes away after a grant in System Settings.
+        if CalendarPermission.status != .fullAccess, CalendarToday.isWanted(by: model.layout) {
+            menu.addItem(item("Grant Calendar Access…", #selector(openCalendarSettings)))
+            menu.addItem(.separator())
         }
 
         // Checked each time the menu opens, so the item goes away after the user grants the permission.
@@ -191,6 +199,18 @@ import EdgeWidgets
 
     @objc private func openInputMonitoringSettings() {
         NSWorkspace.shared.open(InputMonitoringPermission.settingsURL)
+    }
+
+    @objc private func openCalendarSettings() {
+        // Before a decision the app is not in the Calendars pane, so the settings page would lead nowhere.
+        if CalendarPermission.status == .notDetermined {
+            Task { [calendar] in
+                _ = await CalendarPermission.request()
+                await calendar?.refresh()
+            }
+        } else {
+            NSWorkspace.shared.open(CalendarPermission.settingsURL)
+        }
     }
 
     @objc private func selectPage(_ sender: NSMenuItem) {

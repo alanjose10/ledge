@@ -7,9 +7,11 @@ private func makeHandler(
     store: StateStore = StateStore(),
     workspace: RecordingWorkspace = RecordingWorkspace(),
     pages: RecordingPages? = nil,
-    reload: @escaping @Sendable () -> Void = {}
+    reload: @escaping @Sendable () -> Void = {},
+    timers: FakeTimers = FakeTimers()
 ) -> EdgeRequestHandler {
-    let runner = ActionRunner(workspace: workspace, keys: FakeKeys(), commands: FakeCommands(), media: FakeMedia(), pages: { pages })
+    let runner = ActionRunner(
+        workspace: workspace, keys: FakeKeys(), commands: FakeCommands(), media: FakeMedia(), pages: { pages }, timers: timers)
     return EdgeRequestHandler(store: store, runner: runner, reload: reload, claude: ClaudeSessionService(store: store))
 }
 
@@ -189,5 +191,85 @@ private func action(_ text: String) throws -> JSONValue {
             Issue.record("a good pattern gave an error")
             return
         }
+    }
+
+    // Checks that the socket cannot read, write, delete or watch a private topic.
+    @Test func privateTopicRefused() async {
+        let handler = makeHandler()
+        let refused = ProtocolError(code: .forbidden, message: "private topic")
+        #expect(await handler.handle(.get(topic: "calendar.today")) == .failure(refused))
+        #expect(await handler.handle(.publish(topic: "calendar.today", value: .null, ttl: nil)) == .failure(refused))
+        #expect(await handler.handle(.delete(topic: "calendar.today")) == .failure(refused))
+        for pattern in ["calendar.today", "calendar.*"] {
+            guard case .failure(let error) = await handler.subscribe(pattern: pattern) else {
+                Issue.record("a private pattern gave a stream")
+                continue
+            }
+            #expect(error == refused)
+        }
+    }
+
+    // Checks that list and the wide subscription hide private entries and still show others.
+    @Test func privateTopicHidden() async throws {
+        let store = StateStore()
+        let handler = makeHandler(store: store)
+        try await store.publish(Topic("calendar.today")!, .number(1))
+        try await store.publish(Topic("other")!, .number(2))
+        guard case .entries(let entries) = await handler.handle(.list(prefix: nil)) else {
+            Issue.record("list gave no entries")
+            return
+        }
+        #expect(entries.map(\.topic.name) == ["other"])
+        guard case .success(let stream) = await handler.subscribe(pattern: "*") else {
+            Issue.record("no stream")
+            return
+        }
+        try await store.publish(Topic("calendar.next")!, .number(3))
+        try await store.publish(Topic("other2")!, .number(4))
+        let seen = await withTaskGroup(of: [String].self) { group in
+            group.addTask {
+                var names: [String] = []
+                for await change in stream {
+                    if case .set(let entry) = change { names.append(entry.topic.name) }
+                    if names.count == 2 { break }
+                }
+                return names
+            }
+            group.addTask {
+                try? await Task.sleep(for: .seconds(2))
+                return []
+            }
+            let first = await group.next() ?? []
+            group.cancelAll()
+            return first
+        }
+        #expect(seen == ["other", "other2"])
+    }
+
+    // Checks that weather and timer topics are read-only for publish and delete, and open for get.
+    @Test func hostTopicsReadOnly() async throws {
+        let store = StateStore()
+        let handler = makeHandler(store: store)
+        let weather = ProtocolError(code: .reservedTopic, message: "weather topics are read-only")
+        let timer = ProtocolError(code: .reservedTopic, message: "timer topics are read-only")
+        #expect(await handler.handle(.publish(topic: "weather.london", value: .null, ttl: nil)) == .failure(weather))
+        #expect(await handler.handle(.delete(topic: "weather.london")) == .failure(weather))
+        #expect(await handler.handle(.publish(topic: "timer.focus", value: .null, ttl: nil)) == .failure(timer))
+        #expect(await handler.handle(.delete(topic: "timer.focus")) == .failure(timer))
+        try await store.publish(Topic("weather.london")!, .number(5))
+        guard case .entry(let entry) = await handler.handle(.get(topic: "weather.london")) else {
+            Issue.record("get of a weather topic gave no entry")
+            return
+        }
+        #expect(entry.value == .number(5))
+    }
+
+    // Checks that the socket cannot run a timer action, and the timer service gets no call.
+    @Test func timerActionForbidden() async throws {
+        let timers = FakeTimers()
+        let handler = makeHandler(timers: timers)
+        let reply = await handler.handle(.action(try action(#"{"kind":"timer","id":"focus","op":"toggle"}"#)))
+        #expect(failureCode(reply) == .forbidden)
+        #expect(timers.calls.isEmpty)
     }
 }

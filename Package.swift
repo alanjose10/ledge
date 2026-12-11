@@ -12,6 +12,6 @@ let package = Package(
         .executableTarget(name: "edgectl", dependencies: ["EdgeCore"]),
         .testTarget(name: "EdgeCoreTests", dependencies: ["EdgeCore"], resources: [.copy("Fixtures")]),
         .testTarget(name: "EdgeServicesTests", dependencies: ["EdgeServices", "EdgeCore"]),
-        .testTarget(name: "EdgeWidgetsTests", dependencies: ["EdgeWidgets", "EdgeCore"]),
+        .testTarget(name: "EdgeWidgetsTests", dependencies: ["EdgeWidgets", "EdgeCore"], exclude: ["Fixtures"]),
     ]
 )

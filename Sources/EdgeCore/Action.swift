@@ -16,6 +16,8 @@ public enum Action: Sendable, Hashable, Decodable {
     case shell(command: String, cwd: String?)
     case media(MediaCommand)
     indirect case multi(actions: [Action], delayMs: Int)
+    /// Layout only: the socket must not run it.
+    case timer(id: String, op: TimerOp)
     /// A kind that this build has no executor for. It keeps a layout from a later version loadable.
     case unsupported(kind: String)
 
@@ -29,12 +31,13 @@ public enum Action: Sendable, Hashable, Decodable {
         case .shell: "shell"
         case .media: "media"
         case .multi: "multi"
+        case .timer: "timer"
         case .unsupported(let kind): kind
         }
     }
 
     private enum Key: String, CodingKey {
-        case kind, bundleId, path, url, name, index, to, keys, command, cwd, actions, delayMs
+        case kind, bundleId, path, url, name, index, to, keys, command, cwd, actions, delayMs, id, op
     }
 
     public init(from decoder: any Decoder) throws {
@@ -112,6 +115,16 @@ public enum Action: Sendable, Hashable, Decodable {
                     forKey: .delayMs, in: c, debugDescription: "multi delayMs must be 0 to 10000")
             }
             self = .multi(actions: actions, delayMs: delayMs)
+        case "timer":
+            let id = try c.decode(String.self, forKey: .id)
+            guard !id.isEmpty else {
+                throw DecodingError.dataCorruptedError(forKey: .id, in: c, debugDescription: "timer needs an id")
+            }
+            guard let op = TimerOp(rawValue: try c.decode(String.self, forKey: .op)) else {
+                throw DecodingError.dataCorruptedError(
+                    forKey: .op, in: c, debugDescription: "timer op must be toggle or reset")
+            }
+            self = .timer(id: id, op: op)
         default:
             self = .unsupported(kind: kind)
         }

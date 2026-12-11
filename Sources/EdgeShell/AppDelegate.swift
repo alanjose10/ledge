@@ -29,6 +29,19 @@ private final class LayoutProblemBox: Sendable {
     private var nowPlaying: NowPlayingService?
     /// The task that starts the poll. The quit path waits for it, so that `stop` cannot run before `start`.
     private var nowPlayingStart: Task<Void, Never>?
+    /// Nil in private mode, which makes no network request, and when the app did not start the service.
+    private var weather: WeatherService?
+    private var weatherStart: Task<Void, Never>?
+    /// Each layout change waits for the one before it, so the cities apply in order.
+    private var weatherApply: Task<Void, Never>?
+    /// Nil in private mode. It starts at the first layout with a calendar tile.
+    private var calendar: CalendarService?
+    /// Runs in both modes. Private mode gives it a notifier that shows no prompt.
+    private var timers: TimerService?
+    /// Each layout change waits for the one before it, so the timers apply in order.
+    private var timerApply: Task<Void, Never>?
+    private var wakeObserver: (any NSObjectProtocol)?
+    private var clockObserver: (any NSObjectProtocol)?
     private var instanceLock: InstanceLock?
     private var signalSources: [any DispatchSourceSignal] = []
 
@@ -106,7 +119,11 @@ private final class LayoutProblemBox: Sendable {
         // Private mode makes no system workspace and no command runner, so no action can open an app, a URL or a process.
         let workspace: any WorkspaceOpening = mode.actsOnSession ? SystemWorkspace() : PrivateModeWorkspace()
         let commands: any CommandRunning = mode.actsOnSession ? SystemCommands() : PrivateModeCommands()
-        let runner = ActionRunner(workspace: workspace, keys: keys, commands: commands, media: media, pages: { model })
+        let notifier: any TimerNotifying = mode.sendsNotifications ? UserNotificationTimerNotifier() : SilentTimerNotifier()
+        let timers = TimerService(store: store, notifier: notifier)
+        self.timers = timers
+        let runner = ActionRunner(
+            workspace: workspace, keys: keys, commands: commands, media: media, pages: { model }, timers: timers)
         let claude = ClaudeSessionService(store: store)
         let problemBox = layoutProblems
         let handler = EdgeRequestHandler(
@@ -141,6 +158,19 @@ private final class LayoutProblemBox: Sendable {
             nowPlayingStart = Task { await nowPlaying.start() }
         }
 
+        if folderReady, mode.fetchesWeather {
+            let weather = WeatherService(store: store)
+            self.weather = weather
+            weatherStart = Task { await weather.start() }
+        }
+        // The topic is private and in memory only, so the service needs no config folder.
+        if mode.readsCalendar {
+            calendar = CalendarService(store: store)
+        }
+        // The timers run in each mode, so the observers do too.
+        observeWake()
+        observeClockChange()
+
         if let stateService { Task { await stateService.start() } }
         var layoutStarted = false
         do {
@@ -148,6 +178,10 @@ private final class LayoutProblemBox: Sendable {
             try layoutStore.start { [weak self] snapshot in
                 model.apply(layout: snapshot.layout, error: snapshot.error)
                 self?.updateLayoutProblems(layout: snapshot.layout, error: snapshot.error, registry: registry)
+                self?.applyWeather(cities: WeatherCities.list(snapshot.layout))
+                self?.applyTimers(TimerRoster.entries(snapshot.layout))
+                // The start asks for access only here, so the prompt shows only for a layout with a calendar tile.
+                if CalendarToday.isWanted(by: snapshot.layout) { self?.calendar?.start() }
                 self?.statusItem?.refresh()
             }
             layoutStarted = true
@@ -174,6 +208,7 @@ private final class LayoutProblemBox: Sendable {
                 statusItem.layoutStore = layoutStore
                 statusItem.canReload = layoutStarted
                 statusItem.socketAvailable = socketAvailable
+                statusItem.calendar = self.calendar
                 self.statusItem = statusItem
             }
             displayManager.start()
@@ -218,6 +253,52 @@ private final class LayoutProblemBox: Sendable {
         }
     }
 
+    private func applyWeather(cities: [WeatherCity]?) {
+        guard let weather else { return }
+        let previous = weatherApply
+        weatherApply = Task {
+            await previous?.value
+            await weather.apply(cities: cities)
+        }
+    }
+
+    private func applyTimers(_ entries: [String: TimerEntry]?) {
+        guard let timers else { return }
+        let previous = timerApply
+        timerApply = Task {
+            await previous?.value
+            await timers.apply(timers: entries)
+        }
+    }
+
+    /// The one observer of the system wake. A service that needs a refresh after a wake joins `systemDidWake`.
+    private func observeWake() {
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.systemDidWake() }
+        }
+    }
+
+    /// A clock change can move a timer end into the past, so the timers check at once and set their alarm again.
+    private func observeClockChange() {
+        clockObserver = NotificationCenter.default.addObserver(
+            forName: .NSSystemClockDidChange, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let timers = self?.timers else { return }
+                Task { await timers.check() }
+            }
+        }
+    }
+
+    private func systemDidWake() {
+        if let weather { Task { await weather.didWake() } }
+        if let calendar { Task { await calendar.didWake() } }
+        // A timer can end during the sleep, and the clock can change.
+        if let timers { Task { await timers.check() } }
+    }
+
     /// Keeps the list for the socket, and logs the count. The widget ids go to the debug log only.
     private func updateLayoutProblems(layout: ValidatedLayout?, error: LayoutFileError?, registry: WidgetRegistry) {
         let problems = LayoutProblem.list(layout: layout, error: error) { registry.problem(for: $0) }
@@ -229,7 +310,8 @@ private final class LayoutProblemBox: Sendable {
         }
     }
 
-    /// Stops the socket server and the now-playing poll, saves the state, then releases the instance lock.
+    /// Stops the socket server, the now-playing poll, the weather and the calendar service, saves the state, then releases
+    /// the instance lock.
     /// A second instance quits at once.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard !isSecondInstance, let stateService else {
@@ -247,11 +329,25 @@ private final class LayoutProblemBox: Sendable {
         let startTask = nowPlayingStart
         self.nowPlaying = nil
         nowPlayingStart = nil
+        let weather = self.weather
+        let weatherStartTask = weatherStart
+        self.weather = nil
+        weatherStart = nil
+        weatherApply = nil
+        timerApply = nil
+        calendar?.stop()
+        calendar = nil
+        if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
+        wakeObserver = nil
+        if let clockObserver { NotificationCenter.default.removeObserver(clockObserver) }
+        clockObserver = nil
         Task {
             // A stop before the start would find no poll task, and the start would then begin a poll after the quit.
             await startTask?.value
             // Before the state service stops, so that the save includes the deleted now-playing topic.
             await nowPlaying?.stop()
+            await weatherStartTask?.value
+            await weather?.stop()
             await stateService.stop()
             replyToTerminate()
         }
