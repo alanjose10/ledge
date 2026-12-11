@@ -28,6 +28,8 @@ import IOKit.pwr_mgt
     /// The part of the scroll movement that the integer deltas did not send yet. A slow drag moves less than a
     /// point for each sample, so without it the content stalls.
     private var scrollRemainder: CGFloat = 0
+    /// The view under the finger when the scroll began. Each event of that scroll goes to it.
+    private weak var scrollTarget: NSView?
 
     init(service: any TouchService, panel: DashboardPanel, pages: any PageSwitching, conditions: SessionConditionsMonitor) {
         self.service = service
@@ -118,7 +120,7 @@ import IOKit.pwr_mgt
                 postMouse(.leftMouseUp, at: CGPoint(x: -10000, y: -10000))
             case .scroll(let dy, let phase):
                 if phase == .began { EdgeLog.touch.info("scroll") }
-                postScroll(dy: dy, phase: phase)
+                sendScroll(dy: dy, phase: phase)
             case .page(let target):
                 EdgeLog.touch.info("page \(String(describing: target), privacy: .public)")
                 try? pages.switchPage(target)
@@ -136,8 +138,13 @@ import IOKit.pwr_mgt
         post(event)
     }
 
-    private func postScroll(dy: CGFloat, phase: ScrollPhase) {
-        if phase == .began { scrollRemainder = 0 }
+    private func sendScroll(dy: CGFloat, phase: ScrollPhase) {
+        if phase == .began {
+            scrollRemainder = 0
+            scrollTarget = panel.contentView?.hitTest(TouchMapping.windowPoint(lastPoint, height: panel.frame.height))
+        }
+        defer { if phase == .ended { scrollTarget = nil } }
+        guard let target = scrollTarget else { return }
         let total = dy + scrollRemainder
         let delta = total.rounded()
         scrollRemainder = phase == .ended ? 0 : total - delta
@@ -152,10 +159,6 @@ import IOKit.pwr_mgt
         case .ended: 4
         }
         event.setIntegerValueField(.scrollWheelEventScrollPhase, value: phaseValue)
-        // AppKit reads the window of the new NSEvent from these fields.
-        event.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(panel.windowNumber))
-        event.setIntegerValueField(
-            .mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(panel.windowNumber))
         if let screen, let primary = NSScreen.screens.first {
             // The first screen is the primary display, the origin of both coordinate systems. `NSScreen.main` is
             // the screen of the key window.
@@ -163,7 +166,8 @@ import IOKit.pwr_mgt
                 lastPoint, screenFrame: screen.frame, primaryHeight: primary.frame.height)
         }
         guard let scroll = NSEvent(cgEvent: event) else { return }
-        post(scroll)
+        // Not `post(_:)`: the event has no window, so AppKit routes it to the window under the real cursor.
+        target.scrollWheel(with: scroll)
     }
 
     /// The one path for each event. `postEvent` puts it in the queue, where the local event monitors see it.
