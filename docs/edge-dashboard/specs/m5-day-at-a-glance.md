@@ -332,8 +332,8 @@ titles, calendar names or the city above the debug level.
   a restart after the end time, a change of `minutes`, and a widget with a layout problem.
 - The bounds of the value parser of each tile: absent fields, wrong types, long lists and
   long text.
-- `Action` decode of `timer`; the socket gets `forbidden` for it, and for `publish` and
-  `delete` under `weather.` and `timer.`.
+- `Action` decode of `timer`; the socket gets `forbidden` for it. The socket gets
+  `reserved_topic` for `publish` and `delete` under `weather.` and `timer.`, as under `claude.`.
 - `SnapshotTests.sampleState` gets sample `weather.<city key>`, `calendar.today` and
   `timer.<widget id>` values.
 - EventKit, notifications and network requests get manual checks only.
@@ -404,3 +404,9 @@ the Edge.
   `country` field, the timer rule for layout changes, the end in a sleep, and no declined
   or cancelled events.
 - 2026-12-11: The owner approved this design.
+- 2026-12-11: Plan check, calls of the lead. `publish` and `delete` under `weather.` and
+  `timer.` give `reserved_topic`, as under `claude.`, so scripts see one code for each host
+  prefix. Private topics give `forbidden` with `private topic`. The socket `timer` action
+  stays `forbidden`. A timer end found more than 10 s late sends no notification. A widget
+  descriptor gets a `checkID` check, so the error tile and `edgectl layout problems` agree
+  on a bad timer id.
