@@ -30,8 +30,9 @@ public enum Request: Sendable, Equatable {
     case reload
     /// Read-only: the problems of the loaded layout.
     case layoutProblems
-    /// `at` is when `edgectl` read the hook; `terminal` passes `ClaudeSession.isValidTerminal`.
-    case claudeHook(event: ClaudeHookEvent, at: Date, terminal: String?)
+    /// `at` is when `edgectl` read the hook; `terminal` passes `ClaudeSession.isValidTerminal`;
+    /// `tmux` passes `ClaudeSession.isValidTmuxName`.
+    case claudeHook(event: ClaudeHookEvent, at: Date, terminal: String?, tmux: String? = nil)
 }
 
 public struct RequestEnvelope: Sendable, Equatable {
@@ -83,12 +84,13 @@ public enum WireCodec {
             object["action"] = action
         case .reload: object["op"] = .string("reload")
         case .layoutProblems: object["op"] = .string("layout-problems")
-        case .claudeHook(let event, let at, let terminal):
+        case .claudeHook(let event, let at, let terminal, let tmux):
             object["op"] = .string("claude-hook")
             // The event holds strings only, so the encode cannot fail; null makes the server refuse the line.
             object["event"] = (try? EdgeJSON.decoder().decode(JSONValue.self, from: EdgeJSON.encoder().encode(event))) ?? .null
             object["at"] = .number(at.timeIntervalSince1970)
             if let terminal { object["terminal"] = .string(terminal) }
+            if let tmux { object["tmux"] = .string(tmux) }
         }
         object["id"] = id
         return line(.object(object))
@@ -214,7 +216,9 @@ public enum WireCodec {
         guard seconds.isFinite else { throw wrongType("at") }
         let terminal = try string(object, "terminal")
         if let terminal, !ClaudeSession.isValidTerminal(terminal) { throw wrongType("terminal") }
-        return .claudeHook(event: event, at: Date(timeIntervalSince1970: seconds), terminal: terminal)
+        let tmux = try string(object, "tmux")
+        if let tmux, !ClaudeSession.isValidTmuxName(tmux) { throw wrongType("tmux") }
+        return .claudeHook(event: event, at: Date(timeIntervalSince1970: seconds), terminal: terminal, tmux: tmux)
     }
 
     private static func missing(_ field: String) -> ProtocolError {

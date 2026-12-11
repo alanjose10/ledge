@@ -93,6 +93,21 @@ import Testing
             == .claudeHook(event: ClaudeHookEvent(sessionID: "s", eventName: "Stop"), at: Date(timeIntervalSince1970: 5), terminal: nil))
     }
 
+    // A claude-hook request carries a valid tmux name, and a bad tmux name gives bad_request.
+    @Test func claudeHookTmux() throws {
+        let event = ClaudeHookEvent(sessionID: "s", eventName: "Stop")
+        let request = Request.claudeHook(event: event, at: Date(timeIntervalSince1970: 5), terminal: nil, tmux: "work")
+        let line = WireCodec.encode(request, id: .number(1))
+        #expect(try parse(line)["tmux"] == .string("work"))
+        #expect(try WireCodec.decodeRequest(line).get().request == request)
+        let base = #"{"op":"claude-hook","event":{"session_id":"s","hook_event_name":"Stop"},"at":5,"tmux":"#
+        for bad in [#""""#, #""a\nb""#, #"5"#, "\"" + String(repeating: "x", count: 65) + "\""] {
+            #expect(decodeFailure(base + bad + "}")?.code == .badRequest, "\(bad)")
+        }
+        #expect(try WireCodec.decodeRequest(Data((base + "null}").utf8)).get().request
+            == .claudeHook(event: event, at: Date(timeIntervalSince1970: 5), terminal: nil, tmux: nil))
+    }
+
     // A claude-hook request with no event, a bad event, a bad `at` or a bad terminal gives bad_request.
     @Test func claudeHookBadRequests() {
         let event = #"{"session_id":"s","hook_event_name":"Stop"}"#

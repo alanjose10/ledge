@@ -38,7 +38,7 @@ public actor ClaudeSessionService {
     var tombstoneCount: Int { tombstones.table.withLock { $0.count } }
 
     /// Applies one event. Errors are logged and never reach the caller: a hook has no use for an error.
-    public func handle(_ event: ClaudeHookEvent, at: Date, terminal: String?) async {
+    public func handle(_ event: ClaudeHookEvent, at: Date, terminal: String?, tmux: String?) async {
         guard let topic = ClaudeSessionMapper.topic(forSessionID: event.sessionID) else { return }
         let current = now()
         let at = min(at, current.addingTimeInterval(Self.maxFutureSkew))
@@ -47,7 +47,7 @@ public actor ClaudeSessionService {
             try await store.update(topic) { entry in
                 // The lock never calls the store, and the store never takes the lock except here.
                 tombstones.table.withLock { table in
-                    Self.decide(event, topic: topic, at: at, terminal: terminal, now: current, entry: entry, tombstones: &table)
+                    Self.decide(event, topic: topic, at: at, terminal: terminal, tmux: tmux, now: current, entry: entry, tombstones: &table)
                 }
             }
         } catch let error as StateError {
@@ -59,7 +59,7 @@ public actor ClaudeSessionService {
 
     /// The decision for one event. `at` is already clamped. Runs inside the store with the tombstone lock held.
     static func decide(
-        _ event: ClaudeHookEvent, topic: Topic, at: Date, terminal: String?, now: Date, entry: StateEntry?,
+        _ event: ClaudeHookEvent, topic: Topic, at: Date, terminal: String?, tmux: String?, now: Date, entry: StateEntry?,
         tombstones: inout [Topic: Tombstone]
     ) -> StateUpdate {
         let oldest = now.addingTimeInterval(-tombstoneLifetime)
@@ -70,7 +70,7 @@ public actor ClaudeSessionService {
         // writer), counts as absent.
         let latest = now.addingTimeInterval(maxFutureSkew)
         let stored = entry.flatMap { try? $0.value.decode(ClaudeSession.self) }.flatMap { $0.at > latest ? nil : $0 }
-        switch ClaudeSessionMapper.apply(event, at: at, terminal: terminal, to: stored) {
+        switch ClaudeSessionMapper.apply(event, at: at, terminal: terminal, tmux: tmux, to: stored) {
         case .publish(let session):
             guard let data = try? EdgeJSON.encoder().encode(session),
                   let value = try? EdgeJSON.decoder().decode(JSONValue.self, from: data) else {

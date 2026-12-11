@@ -78,12 +78,37 @@ func runClaudeHook() -> Never {
     guard arguments == ["claude-hook"], let payload = readStdin(limit: ClaudeHookCLI.maxStdinBytes) else { _exit(0) }
     let environment = ProcessInfo.processInfo.environment
     // A home that is not usable sends nothing: the hook must not reach the default folder by mistake.
-    if let request = ClaudeHookCLI.request(stdin: payload, now: Date(), environment: environment),
-       case .success(let path) = EdgePaths.clientSocketPath(environment: environment),
-       let client = try? SocketClient(path: path, timeout: ClaudeHookCLI.timeout) {
+    // The connect comes first, so with no app the hook never spawns tmux.
+    if case .success(let path) = EdgePaths.clientSocketPath(environment: environment),
+       let client = try? SocketClient(path: path, timeout: ClaudeHookCLI.timeout),
+       let request = ClaudeHookCLI.request(
+           stdin: payload, now: Date(), environment: environment,
+           tmuxLookup: { tmuxSessionOutput(pane: $0, path: environment["PATH"]) }) {
         _ = try? client.request(request)
     }
     _exit(0)
+}
+
+/// The raw output of `tmux display-message` for the pane, or nil on any failure or after `tmuxTimeout`.
+func tmuxSessionOutput(pane: String, path: String?) -> String? {
+    guard let executable = ClaudeHookCLI.tmuxExecutableCandidates(path: path)
+        .first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else { return nil }
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: executable)
+    process.arguments = ["display-message", "-p", "-t", pane, "#S"]
+    let pipe = Pipe()
+    process.standardOutput = pipe
+    process.standardError = FileHandle.nullDevice
+    process.standardInput = FileHandle.nullDevice
+    let finished = DispatchSemaphore(value: 0)
+    process.terminationHandler = { _ in finished.signal() }
+    guard (try? process.run()) != nil else { return nil }
+    guard finished.wait(timeout: .now() + ClaudeHookCLI.tmuxTimeout) == .success else {
+        process.terminate()
+        return nil
+    }
+    guard process.terminationStatus == 0 else { return nil }
+    return String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)
 }
 
 /// All of stdin, or nil if it holds more than `limit` bytes or a read fails.

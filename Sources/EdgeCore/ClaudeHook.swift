@@ -81,10 +81,13 @@ public struct ClaudeSession: Sendable, Equatable, Codable {
     public var message: String?
     public var pendingTool: String?
     public var terminal: String?
+    /// The name of the tmux session that held the pane at the last event that had one.
+    public var tmux: String?
 
     public init(
         sessionId: String, cwd: String? = nil, project: String, title: String? = nil, state: ClaudeSessionState,
-        since: Date, at: Date, message: String? = nil, pendingTool: String? = nil, terminal: String? = nil
+        since: Date, at: Date, message: String? = nil, pendingTool: String? = nil, terminal: String? = nil,
+        tmux: String? = nil
     ) {
         self.sessionId = sessionId
         self.cwd = cwd
@@ -96,6 +99,7 @@ public struct ClaudeSession: Sendable, Equatable, Codable {
         self.message = message
         self.pendingTool = pendingTool
         self.terminal = terminal
+        self.tmux = tmux
     }
 
     /// False for the bundle identifier of the dashboard itself: a forged row, or a session that a `shell` button
@@ -104,6 +108,31 @@ public struct ClaudeSession: Sendable, Equatable, Codable {
         // No regard to case, so that the system lookup cannot match a case form that this rule lets through.
         guard let ownBundleID else { return true }
         return terminal.caseInsensitiveCompare(ownBundleID) != .orderedSame
+    }
+
+    /// A tmux session name is 1 to 64 characters with no control, format or separator characters. The byte bound
+    /// stops one character of many combining scalars.
+    public static func isValidTmuxName(_ value: String) -> Bool {
+        guard (1...64).contains(value.count), value.utf8.count <= 256 else { return false }
+        return value.unicodeScalars.allSatisfy { scalar in
+            switch scalar.properties.generalCategory {
+            case .control, .format, .lineSeparator, .paragraphSeparator, .surrogate, .privateUse, .unassigned: false
+            default: true
+            }
+        }
+    }
+
+    /// The name in the output of `tmux display-message -p`: one line, with the final newline removed and a long name cut to 64 characters.
+    public static func tmuxName(fromOutput output: String) -> String? {
+        let line = output.hasSuffix("\n") ? String(output.dropLast()) : output
+        let name = BoundedText.cut(line, max: 64)
+        return isValidTmuxName(name) ? name : nil
+    }
+
+    /// The text of a row: `[tmux] project`, or `project` when the tmux name is absent or not valid.
+    public static func displayName(project: String, tmux: String?) -> String {
+        guard let tmux, isValidTmuxName(tmux) else { return project }
+        return "[\(tmux)] \(project)"
     }
 
     /// A terminal is a bundle identifier: 1 to 255 characters of `A-Za-z0-9.-`. These are ASCII, so the
@@ -189,7 +218,7 @@ public enum ClaudeSessionMapper {
         }
     }
 
-    public static func apply(_ event: ClaudeHookEvent, at: Date, terminal: String?, to stored: ClaudeSession?) -> Outcome {
+    public static func apply(_ event: ClaudeHookEvent, at: Date, terminal: String?, tmux: String? = nil, to stored: ClaudeSession?) -> Outcome {
         // Two ids can share one topic: the row of the other id counts as absent, and this id cannot delete it.
         let ownsRow = stored.map { $0.sessionId == event.sessionID } ?? true
         let current = ownsRow ? stored : nil
@@ -225,11 +254,13 @@ public enum ClaudeSessionMapper {
         }
 
         if let cwd = event.cwd, !cwd.isEmpty {
+            // The first folder names the row, so a move into a worktree or subfolder keeps the name.
+            if session.cwd == nil { session.project = project(for: cwd) }
             session.cwd = cwd
-            session.project = project(for: cwd)
         }
         if let title = event.sessionTitle { session.title = title }
         if let terminal { session.terminal = terminal }
+        if let tmux { session.tmux = tmux }
         return .publish(session)
     }
 
