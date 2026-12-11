@@ -747,6 +747,7 @@ Each milestone ends with a usable app.
 | 2 | State and actions | `StateStore`, `SocketServer`, `edgectl`. All action kinds and the origin rule. Generic topic widgets and the button `stateTopic`. | `edgectl publish` changes a widget. A keystroke button operates the frontmost app. |
 | 3 | Claude Code, music, web | `claude-hook`, `ClaudeSessionMapper`, `claude.sessions`. `NowPlayingService` with the Chrome backend, `core.now-playing`. `core.web`. Start at login. | The owner uses the dashboard for a full work day. |
 | 4 | Touch | The spike of §11.2, then direct HID input (`m4-touch.md`): seize, gestures, injection into the panel, the gate for the locked screen, `holdAction`. | Done 2026-12-11: each hardware check passes. |
+| 5 | Day at a glance | Weather, calendar and timer tiles (`m5-day-at-a-glance.md`). | The three tiles run for a full work day on the Edge. |
 
 ### 14.1 Later improvements
 
@@ -756,10 +757,10 @@ Widgets and actions:
 
 - **Weather:** a built-in tile. The source is Open-Meteo (free, no account, no key).
   WeatherKit is an option when a paid developer account exists.
-- **Calendar:** the next events, with one tap to join the call link of the next meeting.
+- **Calendar call links:** one tap to join the call link of the next meeting. The
+  calendar tile itself is milestone 5 (`m5-day-at-a-glance.md`).
 - **Timer:** a countdown that starts with one tap, for a focus block, a break or the end
   of a meeting.
-- **Shortcuts:** a button action that runs a macOS Shortcut by name.
 - **Call controls:** mute the microphone and turn the camera on or off. The tile shows the
   real state.
 - **Sliders:** system volume and display brightness, set with a finger drag.
@@ -822,6 +823,7 @@ A handoff document for each milestone goes in `../plans/handoff-m<N>.md`.
 
 ## 17. Decision log
 
+- 2026-12-11: Milestone 5 is "Day at a glance": built-in weather, calendar and timer tiles (`m5-day-at-a-glance.md`). Shortcuts leaves §14.1, because the `shortcut` action exists already (§9.2).
 - 2026-12-11: The owner set the list of later improvements (§14.1). Edit mode is dropped; the config file stays the one way to edit. Distribution with a free and a paid version is a later goal; the split waits until then.
 - 2026-12-11: The simulator opens at start only when there is no target display. With the Edge connected it was noise; it stays for an unplugged Edge and for private mode.
 - 2026-12-11: Milestone 4 as built (`m4-touch.md`, `plans/m4-deviations.md`). Touch scroll goes straight to the view under the finger, because a scroll event made from a `CGEvent` has no window and AppKit sends it to the window under the real cursor. A hold on a button with no `holdAction` runs nothing. Momentum scroll is a later improvement.
