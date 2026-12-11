@@ -9,6 +9,8 @@ public enum WebWidget: BuiltInWidget {
     public static let type = "core.web"
     public static let displayName = "Web page"
     public static let sizeRule = SizeRule.atLeast(GridSize(columns: 2, rows: 1))
+    /// A new web view loads the page again and stops its media, so the view lives on while another page shows.
+    public static let keepsLoaded = true
 
     static let refreshRange: ClosedRange<Double> = 5...86_400
     static let zoomRange: ClosedRange<Double> = 0.25...4
@@ -197,9 +199,12 @@ public enum WebWidget: BuiltInWidget {
         }
     }
 
-    /// True when an event is in the window of the web view and inside its bounds. `point` is in view coordinates.
-    static func countsAsInput(eventWindowNumber: Int, viewWindowNumber: Int?, point: CGPoint, bounds: CGRect) -> Bool {
-        guard let viewWindowNumber, eventWindowNumber == viewWindowNumber else { return false }
+    /// True when an event is in the window of a web view that shows, and inside its bounds. `point` is in view
+    /// coordinates. The web view of a page that does not show is hidden, at the same place as the tiles that show.
+    static func countsAsInput(
+        eventWindowNumber: Int, viewWindowNumber: Int?, point: CGPoint, bounds: CGRect, viewHidden: Bool
+    ) -> Bool {
+        guard !viewHidden, let viewWindowNumber, eventWindowNumber == viewWindowNumber else { return false }
         return bounds.contains(point)
     }
 
@@ -345,6 +350,7 @@ private struct WebPageView: NSViewRepresentable {
         view.allowsBackForwardNavigationGestures = false
         view.allowsMagnification = false
         view.allowsLinkPreview = false
+        view.isHidden = !context.environment.tileIsShown
         context.coordinator.webView = view
         context.coordinator.loadConfigURL()
         context.coordinator.startRefresh()
@@ -356,6 +362,8 @@ private struct WebPageView: NSViewRepresentable {
     func updateNSView(_ view: WidgetWebView, context: Context) {
         let coordinator = context.coordinator
         coordinator.failed = failed
+        // AppKit then leaves the view out of hit tests and accessibility, and WebKit treats it as a background tab.
+        view.isHidden = !context.environment.tileIsShown
         if coordinator.config != config {
             coordinator.config = config
             coordinator.retryToken = retryToken
@@ -469,7 +477,7 @@ private struct WebPageView: NSViewRepresentable {
         let point = webView.convert(event.locationInWindow, from: nil)
         if WebWidget.countsAsInput(
             eventWindowNumber: event.windowNumber, viewWindowNumber: webView.window?.windowNumber, point: point,
-            bounds: webView.bounds)
+            bounds: webView.bounds, viewHidden: webView.isHiddenOrHasHiddenAncestor)
         {
             homeWatch.noteInput(at: Self.uptime)
         }

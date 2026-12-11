@@ -747,6 +747,12 @@ Set `autoplay` to `true` to let the page start media itself.
 A music player needs this to go from an ad to the song, and from one song to the next.
 The widget gets taps, drags and scrolls, but no keyboard input. Thus you cannot type in the page or log in.
 
+A web tile stays loaded when its page does not show.
+Its media continues, and its page does not load again when you come back.
+The tile then gets no touch, and the 120 s return to `url` and `refreshSeconds` continue.
+WebKit treats the hidden page as a background tab, so it can slow the timers of the page.
+A layout change to the `config` or the `id` of a tile gives the tile a new page.
+
 The navigation limits:
 
 - A link in the page can go to any `https` or `http` page.
@@ -940,6 +946,8 @@ Touch checks, on the Edge, with the Input Monitoring permission:
 - [ ] A swipe that starts on a web widget changes the page.
 - [ ] A vertical drag scrolls the web widget. The 120 s return to `url` counts the touch as input.
 - [ ] A `core.web` tile with `keepData` on `https://music.youtube.com`: answer the consent page, restart the app. The consent page does not show again.
+- [ ] A `core.web` tile with `autoplay` plays music. Swipe to the next page: the music continues. Swipe back: the page shows as before, with no reload.
+- [ ] On the next page, a tap at the place of the hidden web tile operates the tile that shows, not the web page.
 - [ ] A touch at each of the four corners hits within a few points of the corner.
 - [ ] Touch works again after you unplug and plug in the Edge.
 - [ ] Touch works again after sleep and wake.

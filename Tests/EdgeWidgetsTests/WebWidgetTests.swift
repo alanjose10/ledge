@@ -297,14 +297,24 @@ private func tick(_ watch: inout WebWidget.HomeWatch, at now: TimeInterval, _ cu
     // An event counts as input only in the window of the web view and inside its bounds.
     @Test func inputMustBeInsideTheWebView() {
         let bounds = CGRect(x: 0, y: 0, width: 400, height: 200)
-        #expect(WebWidget.countsAsInput(eventWindowNumber: 7, viewWindowNumber: 7, point: CGPoint(x: 10, y: 10), bounds: bounds))
-        #expect(WebWidget.countsAsInput(eventWindowNumber: 7, viewWindowNumber: 7, point: .zero, bounds: bounds))
-        #expect(!WebWidget.countsAsInput(eventWindowNumber: 7, viewWindowNumber: 7, point: CGPoint(x: 400, y: 10), bounds: bounds))
-        #expect(!WebWidget.countsAsInput(eventWindowNumber: 7, viewWindowNumber: 7, point: CGPoint(x: -1, y: 10), bounds: bounds))
-        #expect(!WebWidget.countsAsInput(eventWindowNumber: 7, viewWindowNumber: 7, point: CGPoint(x: 10, y: 250), bounds: bounds))
-        #expect(!WebWidget.countsAsInput(eventWindowNumber: 8, viewWindowNumber: 7, point: CGPoint(x: 10, y: 10), bounds: bounds))
-        #expect(!WebWidget.countsAsInput(eventWindowNumber: 7, viewWindowNumber: nil, point: CGPoint(x: 10, y: 10), bounds: bounds))
-        #expect(!WebWidget.countsAsInput(eventWindowNumber: 7, viewWindowNumber: 7, point: .zero, bounds: .zero))
+        #expect(WebWidget.countsAsInput(eventWindowNumber: 7, viewWindowNumber: 7, point: CGPoint(x: 10, y: 10), bounds: bounds, viewHidden: false))
+        #expect(WebWidget.countsAsInput(eventWindowNumber: 7, viewWindowNumber: 7, point: .zero, bounds: bounds, viewHidden: false))
+        #expect(!WebWidget.countsAsInput(eventWindowNumber: 7, viewWindowNumber: 7, point: CGPoint(x: 400, y: 10), bounds: bounds, viewHidden: false))
+        #expect(!WebWidget.countsAsInput(eventWindowNumber: 7, viewWindowNumber: 7, point: CGPoint(x: -1, y: 10), bounds: bounds, viewHidden: false))
+        #expect(!WebWidget.countsAsInput(eventWindowNumber: 7, viewWindowNumber: 7, point: CGPoint(x: 10, y: 250), bounds: bounds, viewHidden: false))
+        #expect(!WebWidget.countsAsInput(eventWindowNumber: 8, viewWindowNumber: 7, point: CGPoint(x: 10, y: 10), bounds: bounds, viewHidden: false))
+        #expect(!WebWidget.countsAsInput(eventWindowNumber: 7, viewWindowNumber: nil, point: CGPoint(x: 10, y: 10), bounds: bounds, viewHidden: false))
+        #expect(!WebWidget.countsAsInput(eventWindowNumber: 7, viewWindowNumber: 7, point: .zero, bounds: .zero, viewHidden: false))
+    }
+
+    // A web view of a page that does not show is hidden, so a tap on the same spot of another page is not its input.
+    @Test func inputDoesNotCountForAHiddenWebView() {
+        let bounds = CGRect(x: 0, y: 0, width: 400, height: 200)
+        let point = CGPoint(x: 10, y: 10)
+        #expect(WebWidget.countsAsInput(
+            eventWindowNumber: 7, viewWindowNumber: 7, point: point, bounds: bounds, viewHidden: false))
+        #expect(!WebWidget.countsAsInput(
+            eventWindowNumber: 7, viewWindowNumber: 7, point: point, bounds: bounds, viewHidden: true))
     }
 
     // A refused main-frame load or redirect of the config URL shows the error; a refused tap does not.
