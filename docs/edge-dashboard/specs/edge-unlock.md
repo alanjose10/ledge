@@ -82,16 +82,16 @@ Private mode makes no panel and no menu bar item, so it never reads or writes th
 | Unlocked | `[.transient, .ignoresCycle, .fullScreenAuxiliary]` **[call]** |
 
 - The unlocked set removes `.canJoinAllSpaces`. A window without it belongs to one Space
-  **[verify]**.
+  (verified 2026-12-11).
 - The unlocked set also removes `.stationary`. A stationary window stays in place above the Mission
   Control view, so the panel covered Mission Control on the Edge (owner check on the Edge). Without
   it, Mission Control works on the Edge. It shows the Spaces bar and the windows of the Edge. The
-  owner can add a desktop, or drag a covered app to another desktop or display **[verify]**.
+  owner can add a desktop, or drag a covered app to another desktop or display (verified 2026-12-11).
 - `.transient` hides the panel in Mission Control. It is the default for a window above the normal
   level, so the flag only makes the intent clear. The fallback is `.managed`, which gives a Mission
   Control tile.
 - The level, the style mask, `canBecomeKey` and `canBecomeMain` do not change. Mission Control hides
-  a transient window at each level, so the level stays `.mainMenu + 1` **[verify]**. If Mission
+  a transient window at each level, so the level stays `.mainMenu + 1` (verified 2026-12-11). If Mission
   Control still shows under the panel, lower the level only while unlocked. The panel never takes
   focus in either state.
 - Locked, the panel still covers Mission Control on the Edge. The owner unlocks to use Mission
@@ -106,9 +106,9 @@ Private mode makes no panel and no menu bar item, so it never reads or writes th
 
 - Change to unlocked, with the panel shown: the panel orders out and orders in again. A window that
   orders in without `.canJoinAllSpaces` goes on the current Space of its display. Thus the panel goes
-  on the Space that the Edge shows now **[verify]**.
+  on the Space that the Edge shows now (verified 2026-12-11).
 - Start with the state unlocked: the first attach orders the panel in, so it goes on the current Space
-  of the Edge **[verify]**.
+  of the Edge (verified 2026-12-11).
 - Change to locked: the panel gets `.canJoinAllSpaces` and orders to the front. It then shows on each
   Space at once.
 
@@ -148,11 +148,11 @@ of today.
 - `edgeUnlocked` comes from the collection behaviour of the panel.
 - `panelSpaceVisible` comes from `panel.occlusionState.contains(.visible)` **[call]**. The window
   server sets the occlusion state for each window, on each display. A full-screen panel at level
-  `.mainMenu + 1` is visible only when the Edge shows its Space **[verify]**.
+  `.mainMenu + 1` is visible only when the Edge shows its Space (verified 2026-12-11).
 - The rejected source is `NSWindow.isOnActiveSpace`. With separate Spaces for each display, it is
   not clear whether "active Space" means the Space of the Edge or the Space of the display with the
-  focus **[verify]**. The injector logs both values at each new touch while unlocked, so the hardware
-  check can compare them.
+  focus. The hardware check confirmed `occlusionState`, so the app does not use this source. The
+  injector logs `space visible` only when the value changes.
 
 The app reads the state at each touch, so it needs no observer for
 `NSWorkspace.activeSpaceDidChangeNotification`.
@@ -220,3 +220,4 @@ On the Edge, with "Displays have separate Spaces" on and at least two Spaces on 
   `.transient`, so Mission Control works on the Edge while unlocked. The level stays. The locked
   state does not change. The menu item gets a tooltip, and the README tells how to add a desktop and
   how to reach a covered app.
+- 2026-12-11: The hardware check passed. The signal for the touch rule is `occlusionState`.
