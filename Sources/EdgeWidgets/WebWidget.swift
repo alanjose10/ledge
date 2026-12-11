@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import EdgeCore
 import os
 import SwiftUI
@@ -21,15 +22,20 @@ public enum WebWidget: BuiltInWidget {
         public var zoom: Double
         /// When true, the page can start media with no tap.
         public var autoplay: Bool
+        /// When true, the tile keeps cookies and site data across restarts, in a store of its own.
+        public var keepData: Bool
 
-        public init(url: URL, refreshSeconds: Double? = nil, zoom: Double = 1, autoplay: Bool = false) {
+        public init(
+            url: URL, refreshSeconds: Double? = nil, zoom: Double = 1, autoplay: Bool = false, keepData: Bool = false
+        ) {
             self.url = url
             self.refreshSeconds = refreshSeconds
             self.zoom = zoom
             self.autoplay = autoplay
+            self.keepData = keepData
         }
 
-        private enum Key: String, CodingKey { case url, refreshSeconds, zoom, autoplay }
+        private enum Key: String, CodingKey { case url, refreshSeconds, zoom, autoplay, keepData }
 
         public init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: Key.self)
@@ -50,7 +56,36 @@ public enum WebWidget: BuiltInWidget {
                 throw DecodingError.dataCorruptedError(forKey: .zoom, in: c, debugDescription: "zoom must be from 0.25 to 4")
             }
             autoplay = try c.decodeIfPresent(Bool.self, forKey: .autoplay) ?? false
+            keepData = try c.decodeIfPresent(Bool.self, forKey: .keepData) ?? false
         }
+    }
+
+    enum DataStoreChoice: Hashable {
+        case nonPersistent
+        case persistent(UUID)
+    }
+
+    /// Never change this value: each change gives each `keepData` tile a new, empty store.
+    static let storeNamespace = UUID(uuidString: "d0c4ac09-b3c8-4c76-99e1-f5a39680c30e")!
+
+    /// A version 5 UUID (RFC 4122): SHA-1 of the namespace bytes and the UTF-8 name.
+    static func nameBasedUUID(namespace: UUID, name: String) -> UUID {
+        var hash = Insecure.SHA1()
+        withUnsafeBytes(of: namespace.uuid) { hash.update(bufferPointer: $0) }
+        hash.update(data: Data(name.utf8))
+        var bytes = Array(hash.finalize().prefix(16))
+        bytes[6] = (bytes[6] & 0x0F) | 0x50
+        bytes[8] = (bytes[8] & 0x3F) | 0x80
+        return bytes.withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }
+    }
+
+    /// The same widget id gives the same store after a restart, and two ids never share a store.
+    static func storeUUID(widgetID: String) -> UUID {
+        nameBasedUUID(namespace: storeNamespace, name: widgetID)
+    }
+
+    static func dataStore(config: Config, widgetID: String) -> DataStoreChoice {
+        config.keepData ? .persistent(storeUUID(widgetID: widgetID)) : .nonPersistent
     }
 
     /// A music player must start the next song or the song after an ad with no tap, so it needs `[]`.
@@ -202,7 +237,7 @@ public enum WebWidget: BuiltInWidget {
     }
 
     @MainActor public static func body(config: Config, context: WidgetContext) -> some View {
-        WebTile(config: config, unit: context.metrics.unit)
+        WebTile(config: config, store: dataStore(config: config, widgetID: context.instanceID), unit: context.metrics.unit)
     }
 
     static let offText = "Web pages are off in private mode."
@@ -227,13 +262,16 @@ private let layoutLog = Logger(subsystem: "io.github.alanjose10.EdgeDashboard", 
 
 private struct WebTile: View {
     let config: WebWidget.Config
+    let store: WebWidget.DataStoreChoice
     let unit: CGFloat
 
     @State private var failed = false
     @State private var retryToken = 0
 
     var body: some View {
-        WebPageView(config: config, failed: $failed, retryToken: retryToken)
+        WebPageView(config: config, store: store, failed: $failed, retryToken: retryToken)
+            // A web view cannot change its data store, so a new store needs a new view.
+            .id(store)
             .allowsHitTesting(!failed)
             .overlay {
                 if failed { unavailable }
@@ -281,6 +319,7 @@ private final class WidgetWebView: WKWebView {
 
 private struct WebPageView: NSViewRepresentable {
     let config: WebWidget.Config
+    let store: WebWidget.DataStoreChoice
     let failed: Binding<Bool>
     let retryToken: Int
 
@@ -290,8 +329,12 @@ private struct WebPageView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> WidgetWebView {
         let configuration = WKWebViewConfiguration()
-        // The panel is never key, so no sign-in can happen in the tile; a persistent store would only keep site data.
-        configuration.websiteDataStore = .nonPersistent()
+        // `.default()` is never used: it is shared, so one tile could give its data to another.
+        configuration.websiteDataStore =
+            switch store {
+            case .nonPersistent: .nonPersistent()
+            case .persistent(let id): WKWebsiteDataStore(forIdentifier: id)
+            }
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         configuration.mediaTypesRequiringUserActionForPlayback = WebWidget.mediaTypesRequiringUserAction(autoplay: config.autoplay)
         configuration.applicationNameForUserAgent = WebWidget.userAgentApplicationName

@@ -78,7 +78,7 @@ Each widget type supports only some sizes:
 | `core.status-list` | 3×2 or larger | `topic` (necessary), `placeholder` |
 | `claude.sessions` | 4×2, 4×4, 6×4 | none |
 | `core.now-playing` | 3×2, 4×2, 5×2, 6×2, 6×4 | none |
-| `core.web` | 2×1 or larger | `url` (necessary), `refreshSeconds`, `zoom`, `autoplay` |
+| `core.web` | 2×1 or larger | `url` (necessary), `refreshSeconds`, `zoom`, `autoplay`, `keepData` |
 | `core.weather` | any | `city` (necessary), `country`, `units` |
 | `core.calendar` | 2×2 or larger | `calendars` |
 | `core.timer` | any | `label`, `minutes` |
@@ -739,6 +739,7 @@ The `core.web` widget shows a web page in a tile.
 | `refreshSeconds` | 5 to 86400 | Optional. The widget loads `url` again at this interval. |
 | `zoom` | 0.25 to 4 | Optional. The page zoom. The default is 1. |
 | `autoplay` | `true` or `false` | Optional. The default is `false`. `true` lets the page start media with no tap. |
+| `keepData` | `true` or `false` | Optional. The default is `false`. `true` keeps the cookies and site data of the tile after a restart. |
 
 The tile identifies itself as Safari, so pages that check the browser load.
 By default, a page plays no sound or video until a tap.
@@ -753,7 +754,16 @@ The navigation limits:
 - A link that opens a new window does nothing. The widget refuses downloads, pop-ups, page dialogs and other URL schemes.
 - After 120 s with no input, a tile on a different host goes back to `url`.
 - The page has no context menu.
-- The widget keeps no site data: no cookies and no cache stay after the app stops.
+- By default, the widget keeps no site data: no cookies and no cache stay after the app stops.
+- With `keepData`, the tile keeps its cookies and site data after a restart, in a store of its own.
+  For example, a consent page that you answer one time does not show again.
+- No two tiles share a store. The `id` of the tile selects its store, so a new `id` gets a new, empty store.
+
+WebKit keeps each store in a folder with a UUID name:
+`~/Library/WebKit/io.github.alanjose10.EdgeDashboard/WebsiteDataStore/<UUID>/`.
+The UUID comes from the tile `id`.
+The app does not remove a store when you remove its tile or change its `id`.
+To remove the site data of all tiles, stop the app, and then remove the `WebsiteDataStore` folder.
 - When the `url` page does not load, the tile shows "Page not available" and a **Retry** button.
 
 ## Security
@@ -929,6 +939,7 @@ Touch checks, on the Edge, with the Input Monitoring permission:
 - [ ] A swipe that starts on a button does not fire it, and changes the page.
 - [ ] A swipe that starts on a web widget changes the page.
 - [ ] A vertical drag scrolls the web widget. The 120 s return to `url` counts the touch as input.
+- [ ] A `core.web` tile with `keepData` on `https://music.youtube.com`: answer the consent page, restart the app. The consent page does not show again.
 - [ ] A touch at each of the four corners hits within a few points of the corner.
 - [ ] Touch works again after you unplug and plug in the Edge.
 - [ ] Touch works again after sleep and wake.
