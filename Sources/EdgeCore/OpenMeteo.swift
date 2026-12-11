@@ -53,7 +53,7 @@ public struct Forecast: Sendable, Equatable {
 
 /// Open-Meteo requests and replies. Pure: the service does the network call.
 public enum OpenMeteo {
-    public static let maxHours = 24
+    static let maxHours = 24
 
     public static func geocodingURL(city: String) -> URL {
         url("https://geocoding-api.open-meteo.com/v1/search", [
@@ -105,14 +105,14 @@ public enum OpenMeteo {
         guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               let current = root["current"] as? [String: Any],
               let temperature = number(current["temperature_2m"]),
-              let code = number(current["weather_code"]),
+              let code = integer(current["weather_code"]),
               let isDay = number(current["is_day"]) else { return nil }
         let daily = root["daily"] as? [String: Any]
         return Forecast(
-            temperature: temperature, code: Int(code), isDay: isDay != 0,
+            temperature: temperature, code: code, isDay: isDay != 0,
             high: first(daily?["temperature_2m_max"]),
             low: first(daily?["temperature_2m_min"]),
-            rainChance: first(daily?["precipitation_probability_max"]).map { Int($0.rounded()) },
+            rainChance: integer((daily?["precipitation_probability_max"] as? [Any])?.first),
             hours: hours(root["hourly"] as? [String: Any], after: now))
     }
 
@@ -125,11 +125,11 @@ public enum OpenMeteo {
         var result: [WeatherHour] = []
         for index in times.indices {
             guard let time = number(times[index]), index < temperatures.count, index < codes.count, index < days.count,
-                  let temperature = number(temperatures[index]), let code = number(codes[index]),
+                  let temperature = number(temperatures[index]), let code = integer(codes[index]),
                   let isDay = number(days[index]) else { continue }
             let at = Date(timeIntervalSince1970: time)
             guard at > now else { continue }
-            result.append(WeatherHour(at: at, temperature: temperature, code: Int(code), isDay: isDay != 0))
+            result.append(WeatherHour(at: at, temperature: temperature, code: code, isDay: isDay != 0))
             if result.count == maxHours { break }
         }
         return result
@@ -138,6 +138,11 @@ public enum OpenMeteo {
     private static func number(_ any: Any?) -> Double? {
         guard let number = any as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
         return number.doubleValue
+    }
+
+    /// Rounds, and treats a value outside the Int range as absent: `Int(_:)` would trap on a bad reply.
+    private static func integer(_ any: Any?) -> Int? {
+        number(any).flatMap { Int(exactly: $0.rounded()) }
     }
 
     private static func first(_ any: Any?) -> Double? {

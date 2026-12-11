@@ -90,6 +90,19 @@ import Testing
         #expect(bare.isDay)
     }
 
+    @Test func outOfRangeNumbersAreAbsent() throws {
+        let badCode = Data(#"{"current":{"temperature_2m":1,"weather_code":1e30,"is_day":1}}"#.utf8)
+        #expect(OpenMeteo.parseForecast(badCode, now: firstHour) == nil)
+        let reply = #"""
+        {"current":{"temperature_2m":1,"weather_code":3,"is_day":1},
+         "daily":{"precipitation_probability_max":[1e30]},
+         "hourly":{"time":[1796950800,1796954400],"temperature_2m":[1,2],"weather_code":[1e30,5],"is_day":[1,1]}}
+        """#
+        let forecast = try #require(OpenMeteo.parseForecast(Data(reply.utf8), now: firstHour))
+        #expect(forecast.rainChance == nil)
+        #expect(forecast.hours.map(\.code) == [5])
+    }
+
     @Test func valueShape() throws {
         let forecast = Forecast(
             temperature: 11.4, code: 3, isDay: true, high: 13, low: nil, rainChance: nil,
