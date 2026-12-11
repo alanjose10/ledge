@@ -73,4 +73,43 @@ import Testing
         gate.conditions.screenLocked = false
         #expect(gate.decide(down: true) == .deliver)
     }
+
+    // Checks that an unlocked Edge drops a touch while it shows a Space without the panel.
+    @Test func unlockedDropsOnOtherSpace() {
+        var gate = gate { $0.edgeUnlocked = true; $0.panelSpaceVisible = false }
+        #expect(gate.decide(down: true) == .drop)
+        #expect(gate.decide(down: false) == .drop)
+    }
+
+    // Checks that an unlocked Edge delivers a touch while it shows the panel Space.
+    @Test func unlockedDeliversOnPanelSpace() {
+        var gate = gate { $0.edgeUnlocked = true; $0.panelSpaceVisible = true }
+        #expect(gate.decide(down: true) == .deliver)
+    }
+
+    // Checks that a locked Edge ignores the Space input, so the locked state keeps the old behaviour.
+    @Test func lockedIgnoresSpace() {
+        var gate = gate { $0.edgeUnlocked = false; $0.panelSpaceVisible = false }
+        #expect(gate.decide(down: true) == .deliver)
+    }
+
+    // Checks that sleep wins over a hidden panel Space: the first touch wakes the displays.
+    @Test func asleepWinsOverOtherSpace() {
+        var gate = gate { $0.edgeUnlocked = true; $0.panelSpaceVisible = false; $0.displaysAsleep = true }
+        #expect(gate.decide(down: true) == .wakeAndDrop)
+    }
+
+    // Checks that a Space switch in a touch keeps the decision of its first sample, both ways.
+    @Test func spaceSwitchInTouchKeepsDecision() {
+        var gate = gate { $0.edgeUnlocked = true }
+        #expect(gate.decide(down: true) == .deliver)
+        gate.conditions.panelSpaceVisible = false
+        #expect(gate.decide(down: true) == .deliver)
+        #expect(gate.decide(down: false) == .deliver)
+        #expect(gate.decide(down: true) == .drop)
+        gate.conditions.panelSpaceVisible = true
+        #expect(gate.decide(down: true) == .drop)
+        #expect(gate.decide(down: false) == .drop)
+        #expect(gate.decide(down: true) == .deliver)
+    }
 }

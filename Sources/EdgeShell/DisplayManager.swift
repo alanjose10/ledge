@@ -5,6 +5,7 @@ import EdgeServices
 /// Puts the panel on the target display, and follows display changes.
 @MainActor final class DisplayManager {
     static let savedDisplayKey = "targetDisplayUUID"
+    static let unlockedKey = "unlockEdge"
 
     private let panel: DashboardPanel
     private let defaults: UserDefaults
@@ -38,8 +39,25 @@ import EdgeServices
         }
     }
 
+    /// True when the panel is on one Space of the Edge only ("Unlock Edge"). Off by default.
+    var unlocked: Bool {
+        get { defaults.bool(forKey: Self.unlockedKey) }
+        set {
+            defaults.set(newValue, forKey: Self.unlockedKey)
+            applyUnlocked()
+        }
+    }
+
+    private func applyUnlocked() {
+        let unlocked = self.unlocked
+        EdgeLog.display.info("unlocked=\(unlocked, privacy: .public)")
+        panel.setJoinsAllSpaces(!unlocked)
+    }
+
     func start() {
         guard observer == nil else { return }
+        // Before the first attach, so that an unlocked panel orders in on the current Space only.
+        applyUnlocked()
         observer = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
         ) { [weak self] _ in

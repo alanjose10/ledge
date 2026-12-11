@@ -97,6 +97,10 @@ import EdgeWidgets
         displays.submenu = displayMenu()
         menu.addItem(displays)
 
+        let unlock = item("Unlock Edge", #selector(toggleUnlocked))
+        unlock.state = displayManager.unlocked ? .on : .off
+        menu.addItem(unlock)
+
         let simulator = item("Show Simulator", #selector(toggleSimulator))
         simulator.state = isSimulatorShown() ? .on : .off
         menu.addItem(simulator)
@@ -193,6 +197,10 @@ import EdgeWidgets
 
     @objc private func selectDisplay(_ sender: NSMenuItem) {
         displayManager.selectedUUID = sender.representedObject as? String
+    }
+
+    @objc private func toggleUnlocked() {
+        displayManager.unlocked.toggle()
     }
 
     @objc private func toggleLoginItem() {

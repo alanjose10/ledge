@@ -98,6 +98,13 @@ import IOKit.pwr_mgt
 
         var current = conditions.conditions
         current.panelOnEdge = panelOnEdge
+        current.edgeUnlocked = !panel.joinsAllSpaces
+        current.panelSpaceVisible = panel.isShownOnScreen
+        if isNewTouch, current.edgeUnlocked {
+            // Two sources for the same fact, logged side by side for the hardware check of the Space rule.
+            EdgeLog.touch.info(
+                "space visible=\(current.panelSpaceVisible, privacy: .public) active=\(self.panel.isOnActiveSpace, privacy: .public)")
+        }
         gate.conditions = current
         var decision = gate.decide(down: sample.down)
         // A stray release does not wake the displays.

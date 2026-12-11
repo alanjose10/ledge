@@ -3,6 +3,7 @@
 Edge Dashboard is a macOS app for the Corsair Xeneon Edge, a 2560×720 touch strip.
 It shows a grid of widgets and shortcut buttons in a panel that covers the full display.
 The panel stays on all Spaces and never takes the focus from the active app.
+To lend the Edge to another app for a short time, see [Unlock the Edge](#unlock-the-edge).
 
 ![The dashboard with the system graph, the session pet, the Claude Code sessions, the usage tile, the music tile, app buttons, the clock and the weather](assets/dashboard.png)
 
@@ -483,6 +484,7 @@ The app drops each touch in these states:
 
 - The screen is locked, or the screen saver shows, or another user session is active.
 - The displays sleep. The first touch only wakes them.
+- **Unlock Edge** is on, and the Edge shows a Space without the panel.
 
 The app opens the touch device at start and keeps it, so macOS does not map touch to the main display.
 This needs the Input Monitoring permission.
@@ -720,9 +722,29 @@ The menu has these items:
 - **Reveal Config Folder** shows the file in the Finder.
 - **Page** selects the page.
 - **Display** selects the display for the panel. **Automatic** selects a display named `XENEON EDGE`, or else a 2560×720 display. The main display is not available.
+- **Unlock Edge** puts the panel on one Space of the Edge only. See [Unlock the Edge](#unlock-the-edge).
 - **Show Simulator** shows or hides the simulator window.
 - **Start at Login** starts the app when you log in. See [Start at login](#start-at-login).
 - **Quit Edge Dashboard** stops the app.
+
+## Unlock the Edge
+
+Use this to show a normal app on the Edge for a short time, for example a video call.
+The app saves the setting. It is off by default.
+
+1. Make sure that **System Settings > Desktop & Dock > Displays have separate Spaces** is on. This is the default.
+   Without it, a Space switch changes all displays.
+2. Select **Unlock Edge** in the menu bar item. The panel stays on the Space that the Edge shows now.
+3. Move the pointer to the Edge, and press Ctrl-→ or swipe on the trackpad. The Edge shows a normal desktop.
+4. Open the app on that desktop.
+5. To go back, move the pointer to the Edge, and press Ctrl-←.
+6. To put the panel on all Spaces again, select **Unlock Edge** again.
+
+On a Space without the panel, a touch on the Edge does nothing. The app still holds the touch device,
+so a touch does not move the cursor. The dashboard never takes the focus, also when it is unlocked.
+
+If the panel is on a wrong Space after a display change, select **Unlock Edge** two times.
+The panel then goes on the Space that the Edge shows now.
 
 ## Start at login
 
@@ -766,3 +788,17 @@ Touch checks, on the Edge, with the Input Monitoring permission:
 - [ ] With the displays asleep, a touch wakes them and runs nothing.
 - [ ] The frontmost app and the key window do not change after each gesture.
 - [ ] With the permission removed, the menu item shows, and touch moves the cursor as before.
+
+Unlock checks, on the Edge, with **Displays have separate Spaces** on and two Spaces on the Edge:
+
+- [ ] With **Unlock Edge** off, the panel shows on each Space of the Edge.
+- [ ] Turn **Unlock Edge** on. The panel stays on the current Space of the Edge.
+- [ ] With the pointer on the Edge, Ctrl-→ shows a normal desktop on the Edge. The main display does not change.
+- [ ] An app window on that desktop works with the mouse and the keyboard.
+- [ ] On that desktop, a touch on the Edge does nothing. The log shows `drop`.
+- [ ] Ctrl-← shows the dashboard again, and a tap on a button works.
+- [ ] A keystroke button still sends its keys to the frontmost app.
+- [ ] The panel does not show in Mission Control, with **Unlock Edge** on or off.
+- [ ] Turn **Unlock Edge** off while the Edge shows the normal desktop. The panel shows at once.
+- [ ] Start the app with **Unlock Edge** on. The panel shows on the current Space of the Edge.
+- [ ] While unlocked, on the normal desktop, sleep and wake, then unplug and plug in the Edge. The Edge does not jump to the panel Space.
