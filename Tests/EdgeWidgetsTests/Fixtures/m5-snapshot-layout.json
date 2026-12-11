@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "grid": {"columns": 16, "rows": 4},
+  "pages": [
+    {
+      "name": "Day",
+      "widgets": [
+        {"id": "weather-1x1", "type": "core.weather", "frame": [0, 0, 1, 1], "config": {"city": "London", "country": "GB"}},
+        {"id": "weather-2x1", "type": "core.weather", "frame": [0, 1, 2, 1], "config": {"city": "London", "country": "GB", "units": "fahrenheit"}},
+        {"id": "weather-2x2", "type": "core.weather", "frame": [0, 2, 3, 2], "config": {"city": "London", "country": "GB"}}
+      ]
+    }
+  ]
+}

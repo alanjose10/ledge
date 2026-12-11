@@ -93,6 +93,21 @@ private let snapshotDirectory = ProcessInfo.processInfo.environment["EDGE_SNAPSH
                     "mark": .number(14.29),
                 ]),
             ]))
+        let hourly: [JSONValue] = [(61, 11.0), (63, 10.0), (3, 10.0), (2, 9.0), (1, 8.0), (0, 7.0)].enumerated().map {
+            .object([
+                "at": .number(now.timeIntervalSince1970 + 600 + Double($0.offset) * 3600),
+                "temperature": .number($0.element.1), "code": .number(Double($0.element.0)), "isDay": .bool($0.offset < 4),
+            ])
+        }
+        try await store.publish(
+            Topic("weather.london-gb")!,
+            .object([
+                "city": .string("London"), "latitude": .number(51.51), "longitude": .number(-0.13),
+                "updatedAt": .number(now.timeIntervalSince1970 - 300),
+                "now": .object(["temperature": .number(11.4), "code": .number(3), "isDay": .bool(true)]),
+                "today": .object(["high": .number(13), "low": .number(7.2), "rainChance": .number(40)]),
+                "hours": .array(hourly),
+            ]))
         return store
     }
 

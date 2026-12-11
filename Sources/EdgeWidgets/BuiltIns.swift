@@ -16,4 +16,5 @@
         registry.register(WebWidget.offDescriptor)
     }
     registry.register(NowPlayingWidget.self)
+    registry.register(WeatherWidget.self)
 }
