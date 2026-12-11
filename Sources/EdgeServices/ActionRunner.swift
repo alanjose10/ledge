@@ -7,19 +7,22 @@ public final class ActionRunner: Sendable {
     private let commands: any CommandRunning
     private let media: any MediaControlling
     private let pages: @MainActor @Sendable () -> (any PageSwitching)?
+    private let timers: (any TimerControlling)?
 
     public init(
         workspace: any WorkspaceOpening,
         keys: any KeystrokePosting,
         commands: any CommandRunning,
         media: any MediaControlling,
-        pages: @escaping @MainActor @Sendable () -> (any PageSwitching)?
+        pages: @escaping @MainActor @Sendable () -> (any PageSwitching)?,
+        timers: (any TimerControlling)? = nil
     ) {
         self.workspace = workspace
         self.keys = keys
         self.commands = commands
         self.media = media
         self.pages = pages
+        self.timers = timers
     }
 
     public func run(_ action: Action, origin: ActionOrigin) async -> Result<Void, ActionError> {
@@ -82,8 +85,9 @@ public final class ActionRunner: Sendable {
                 if case .failure(let failure) = await execute(step, origin: origin) { return .failure(failure) }
             }
             return .success(())
-        case .timer:
-            return .failure(RunFailure(.failed("no timer")))
+        case .timer(let id, let op):
+            guard let timers else { return .failure(RunFailure(.failed("no timer"))) }
+            return await attempt { try await timers.perform(op, id: id) }
         case .page(let target):
             return await MainActor.run {
                 guard let switcher = pages() else { return .failure(RunFailure(.failed("no page switcher"))) }

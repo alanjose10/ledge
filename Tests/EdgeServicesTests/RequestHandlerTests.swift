@@ -7,9 +7,11 @@ private func makeHandler(
     store: StateStore = StateStore(),
     workspace: RecordingWorkspace = RecordingWorkspace(),
     pages: RecordingPages? = nil,
-    reload: @escaping @Sendable () -> Void = {}
+    reload: @escaping @Sendable () -> Void = {},
+    timers: FakeTimers = FakeTimers()
 ) -> EdgeRequestHandler {
-    let runner = ActionRunner(workspace: workspace, keys: FakeKeys(), commands: FakeCommands(), media: FakeMedia(), pages: { pages })
+    let runner = ActionRunner(
+        workspace: workspace, keys: FakeKeys(), commands: FakeCommands(), media: FakeMedia(), pages: { pages }, timers: timers)
     return EdgeRequestHandler(store: store, runner: runner, reload: reload, claude: ClaudeSessionService(store: store))
 }
 
@@ -260,5 +262,14 @@ private func action(_ text: String) throws -> JSONValue {
             return
         }
         #expect(entry.value == .number(5))
+    }
+
+    // Checks that the socket cannot run a timer action, and the timer service gets no call.
+    @Test func timerActionForbidden() async throws {
+        let timers = FakeTimers()
+        let handler = makeHandler(timers: timers)
+        let reply = await handler.handle(.action(try action(#"{"kind":"timer","id":"focus","op":"toggle"}"#)))
+        #expect(failureCode(reply) == .forbidden)
+        #expect(timers.calls.isEmpty)
     }
 }

@@ -46,3 +46,12 @@ public struct PrivateModeCommands: CommandRunning {
         throw OffInPrivateMode()
     }
 }
+
+/// The timer notifier of private mode. It shows no prompt and no notification; the timers still run.
+public struct SilentTimerNotifier: TimerNotifying {
+    public init() {}
+
+    public func prepare() async {}
+
+    public func notify(label: String) async {}
+}

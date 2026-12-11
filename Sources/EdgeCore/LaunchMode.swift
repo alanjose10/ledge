@@ -33,6 +33,8 @@ public struct LaunchMode: Sendable, Equatable {
     public var fetchesWeather: Bool { !isPrivate }
     /// Calendar data is personal, and EventKit shows a prompt, so private mode does not start the calendar service.
     public var readsCalendar: Bool { !isPrivate }
+    /// Private mode shows no notification prompt and no banner. The timers still run.
+    public var sendsNotifications: Bool { !isPrivate }
     /// The `shell`, `shortcut`, `open-app` and `open-url` actions, and a tap that brings a terminal to the front,
     /// act on the owner's session, so private mode refuses them. `page` still runs.
     public var actsOnSession: Bool { !isPrivate }

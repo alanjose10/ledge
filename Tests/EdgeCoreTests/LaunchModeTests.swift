@@ -118,6 +118,7 @@ private func path(_ url: URL) -> String {
         #expect(mode.pollsNowPlaying)
         #expect(mode.fetchesWeather)
         #expect(mode.readsCalendar)
+        #expect(mode.sendsNotifications)
         #expect(mode.actsOnSession)
         #expect(mode.loadsWebPages)
         #expect(mode.usesTouchDevice)
@@ -140,6 +141,8 @@ private func path(_ url: URL) -> String {
         #expect(!mode.fetchesWeather)
         // Private mode does not start the calendar service, so it shows no Calendar prompt.
         #expect(!mode.readsCalendar)
+        // Private mode sends no notification, so it shows no notification prompt.
+        #expect(!mode.sendsNotifications)
         // No action and no tap acts on the owner's session, no page loads, and a bad home stops the app.
         #expect(!mode.actsOnSession)
         #expect(!mode.loadsWebPages)

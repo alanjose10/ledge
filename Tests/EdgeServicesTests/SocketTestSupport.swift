@@ -122,6 +122,26 @@ final class FakeMedia: MediaControlling {
     func requestPermission() async {}
 }
 
+/// Records each timer call. Throws `error` after the record when it is set.
+final class FakeTimers: TimerControlling {
+    struct Call: Equatable {
+        let op: TimerOp
+        let id: String
+    }
+
+    private let recorded = Mutex<[Call]>([])
+    let error: (any Error)?
+
+    init(error: (any Error)? = nil) { self.error = error }
+
+    var calls: [Call] { recorded.withLock { $0 } }
+
+    func perform(_ op: TimerOp, id: String) async throws {
+        recorded.withLock { $0.append(Call(op: op, id: id)) }
+        if let error { throw error }
+    }
+}
+
 @MainActor final class RecordingPages: PageSwitching {
     var targets: [PageTarget] = []
 
