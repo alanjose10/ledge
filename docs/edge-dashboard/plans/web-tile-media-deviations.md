@@ -1,6 +1,6 @@
 # YouTube Music in a Web Tile: Iterations, Deviations and Hardware Results
 
-Spec: `../specs/web-tile-media.md`. Code on the branch `alan/web-safari`, commits `3f183d2` to `8e7e0eb`.
+Spec: `../specs/web-tile-media.md`. Code on the branch `alan/web-safari`, commits `3f183d2` to the head of the branch.
 The owner tested each step on the Edge on 2026-12-11. Each row below has the finding and the fix.
 
 ## Iterations and departures
@@ -17,6 +17,8 @@ The owner tested each step on the Edge on 2026-12-11. Each row below has the fin
 | The `orderOut` black flash, then the helper panel (`258ba24`) | At the end of typing mode, the Edge screen flashed black. | `orderOut` of the panel caused the flash. A helper panel (`KeyReleasePanel`) takes key status for a moment, so the dashboard panel gives it up with no change on screen. |
 | NSPanel Esc closed the window, then `cancelOperation` (`258ba24`) | Esc in the YouTube Music search closed the whole window. | The window and its pop-ups override `cancelOperation`. Esc goes to the page. |
 | The placeholder tap first raised the window, then brought the page back (`8e7e0eb`) | A tap on the placeholder raised the window, which was not the owner's goal. | A tap on the placeholder closes the window and puts the same page back in the tile. A pick of **Open Web Tile** raises the window. `WebTilePlacement` has the rule. |
+| Keystroke buttons typed into the window (`2c8564b`) | The final review found it: with the window key, a Cmd-V button pasted into the page. | Owner decision: a keystroke button always sends to the front app. `KeystrokeGate` checks for a key window, hands the keyboard back, and checks again. If a window keeps the keyboard, no key posts. |
+| The window took the keyboard back (`e94211f`) | A `keystroke` button failed with a red glow while the window was key. | A running app gives key status to the next window that can become key when the helper orders out. During the hand-back, `EditKeysWindow.canBecomeKey` is false (`KeyHandBack`). A test app failed 10 of 10 runs before the fix and passed 10 of 10 after it. |
 
 ## Deviations from the first brief
 
@@ -44,4 +46,5 @@ The owner tested each step on the Edge on 2026-12-11. Each row below has the fin
 | Esc in the window closes the search of the page, and the window stays open | Passed |
 | The window close puts the page back in the tile with no reload. The music goes on, and keys go to the front app | Passed |
 | A tap on the placeholder brings the page back into the tile | Passed |
+| The window is key: a `keystroke` button sends its key to Chrome, and a click on the window gives it the keyboard again | Passed |
 | Clear Site Data signs out | Open |
