@@ -169,6 +169,9 @@ The dashboard is one borderless `NSPanel` that covers the full `frame` of the ta
 3. A display whose pixel size is 2560×720.
 4. No target. The app shows no panel. The simulator opens if `Show Simulator` is on; it is on until the user sets it to off.
 
+With a target, the simulator does not open at start. The menu item `Show Simulator` shows it
+at any time, and its check shows whether the window is visible.
+
 The app never puts the panel on the main display, also not when the user selected that
 display earlier. The panel covers the full screen above the menu bar, so on the main
 display it covers the menu bar item, which is the only control of the app. The `Display`
@@ -769,6 +772,7 @@ A handoff document for each milestone goes in `../plans/handoff-m<N>.md`.
 
 ## 17. Decision log
 
+- 2026-12-11: The simulator opens at start only when there is no target display. With the Edge connected it was noise; it stays for an unplugged Edge and for private mode.
 - 2026-12-11: Milestone 4 as built (`m4-touch.md`, `plans/m4-deviations.md`). Touch scroll goes straight to the view under the finger, because a scroll event made from a `CGEvent` has no window and AppKit sends it to the window under the real cursor. A hold on a button with no `holdAction` runs nothing. Momentum scroll is a later improvement.
 
 - 2026-12-11: Answers of the touch spike (§11.2), on macOS 27 with an Apple M4 and the Edge connected by USB-C.
