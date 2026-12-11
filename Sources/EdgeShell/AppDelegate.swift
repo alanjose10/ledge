@@ -29,6 +29,12 @@ private final class LayoutProblemBox: Sendable {
     private var nowPlaying: NowPlayingService?
     /// The task that starts the poll. The quit path waits for it, so that `stop` cannot run before `start`.
     private var nowPlayingStart: Task<Void, Never>?
+    /// Nil in private mode, which makes no network request, and when the app did not start the service.
+    private var weather: WeatherService?
+    private var weatherStart: Task<Void, Never>?
+    /// Each layout change waits for the one before it, so the cities apply in order.
+    private var weatherApply: Task<Void, Never>?
+    private var wakeObserver: (any NSObjectProtocol)?
     private var instanceLock: InstanceLock?
     private var signalSources: [any DispatchSourceSignal] = []
 
@@ -141,6 +147,13 @@ private final class LayoutProblemBox: Sendable {
             nowPlayingStart = Task { await nowPlaying.start() }
         }
 
+        if folderReady, mode.fetchesWeather {
+            let weather = WeatherService(store: store)
+            self.weather = weather
+            weatherStart = Task { await weather.start() }
+            observeWake()
+        }
+
         if let stateService { Task { await stateService.start() } }
         var layoutStarted = false
         do {
@@ -148,6 +161,7 @@ private final class LayoutProblemBox: Sendable {
             try layoutStore.start { [weak self] snapshot in
                 model.apply(layout: snapshot.layout, error: snapshot.error)
                 self?.updateLayoutProblems(layout: snapshot.layout, error: snapshot.error, registry: registry)
+                self?.applyWeather(cities: WeatherCities.list(snapshot.layout))
                 self?.statusItem?.refresh()
             }
             layoutStarted = true
@@ -218,6 +232,28 @@ private final class LayoutProblemBox: Sendable {
         }
     }
 
+    private func applyWeather(cities: [WeatherCity]?) {
+        guard let weather else { return }
+        let previous = weatherApply
+        weatherApply = Task {
+            await previous?.value
+            await weather.apply(cities: cities)
+        }
+    }
+
+    /// The one observer of the system wake. A service that needs a refresh after a wake joins `systemDidWake`.
+    private func observeWake() {
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.systemDidWake() }
+        }
+    }
+
+    private func systemDidWake() {
+        if let weather { Task { await weather.didWake() } }
+    }
+
     /// Keeps the list for the socket, and logs the count. The widget ids go to the debug log only.
     private func updateLayoutProblems(layout: ValidatedLayout?, error: LayoutFileError?, registry: WidgetRegistry) {
         let problems = LayoutProblem.list(layout: layout, error: error) { registry.problem(for: $0) }
@@ -229,7 +265,7 @@ private final class LayoutProblemBox: Sendable {
         }
     }
 
-    /// Stops the socket server and the now-playing poll, saves the state, then releases the instance lock.
+    /// Stops the socket server, the now-playing poll and the weather service, saves the state, then releases the instance lock.
     /// A second instance quits at once.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard !isSecondInstance, let stateService else {
@@ -247,11 +283,20 @@ private final class LayoutProblemBox: Sendable {
         let startTask = nowPlayingStart
         self.nowPlaying = nil
         nowPlayingStart = nil
+        let weather = self.weather
+        let weatherStartTask = weatherStart
+        self.weather = nil
+        weatherStart = nil
+        weatherApply = nil
+        if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
+        wakeObserver = nil
         Task {
             // A stop before the start would find no poll task, and the start would then begin a poll after the quit.
             await startTask?.value
             // Before the state service stops, so that the save includes the deleted now-playing topic.
             await nowPlaying?.stop()
+            await weatherStartTask?.value
+            await weather?.stop()
             await stateService.stop()
             replyToTerminate()
         }

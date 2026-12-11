@@ -9,5 +9,6 @@ public enum EdgeLog {
     public static let socket = Logger(subsystem: subsystem, category: "socket")
     public static let claude = Logger(subsystem: subsystem, category: "claude")
     public static let media = Logger(subsystem: subsystem, category: "media")
+    public static let weather = Logger(subsystem: subsystem, category: "weather")
     public static let touch = Logger(subsystem: subsystem, category: "touch")
 }

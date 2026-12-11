@@ -116,6 +116,7 @@ private func path(_ url: URL) -> String {
         #expect(mode.usesSavedSettings)
         #expect(mode.mayAskForPermission)
         #expect(mode.pollsNowPlaying)
+        #expect(mode.fetchesWeather)
         #expect(mode.actsOnSession)
         #expect(mode.loadsWebPages)
         #expect(mode.usesTouchDevice)
@@ -134,6 +135,8 @@ private func path(_ url: URL) -> String {
         #expect(!mode.usesSavedSettings)
         #expect(!mode.mayAskForPermission)
         #expect(!mode.pollsNowPlaying)
+        // Private mode makes no network request.
+        #expect(!mode.fetchesWeather)
         // No action and no tap acts on the owner's session, no page loads, and a bad home stops the app.
         #expect(!mode.actsOnSession)
         #expect(!mode.loadsWebPages)
