@@ -18,11 +18,13 @@ public enum ButtonWidget: BuiltInWidget {
         public var label: String?
         public var color: String?
         public var action: Action
+        /// Runs when the press reaches the hold time. The release after it then runs no action.
+        public var holdAction: Action?
         public var stateTopic: Topic?
 
         public init(
             icon: String? = nil, iconApp: String? = nil, iconFile: String? = nil, label: String? = nil,
-            color: String? = nil, action: Action, stateTopic: Topic? = nil
+            color: String? = nil, action: Action, holdAction: Action? = nil, stateTopic: Topic? = nil
         ) {
             self.icon = icon
             self.iconApp = iconApp
@@ -30,10 +32,11 @@ public enum ButtonWidget: BuiltInWidget {
             self.label = label
             self.color = color
             self.action = action
+            self.holdAction = holdAction
             self.stateTopic = stateTopic
         }
 
-        private enum Key: String, CodingKey { case icon, iconApp, iconFile, label, color, action, stateTopic }
+        private enum Key: String, CodingKey { case icon, iconApp, iconFile, label, color, action, holdAction, stateTopic }
 
         public init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: Key.self)
@@ -51,6 +54,7 @@ public enum ButtonWidget: BuiltInWidget {
             label = try c.decodeIfPresent(String.self, forKey: .label)
             color = try c.decodeIfPresent(String.self, forKey: .color)
             action = try c.decode(Action.self, forKey: .action)
+            holdAction = try c.decodeIfPresent(Action.self, forKey: .holdAction)
             stateTopic = try c.decodeIfPresent(Topic.self, forKey: .stateTopic)
         }
     }
@@ -61,6 +65,20 @@ public enum ButtonWidget: BuiltInWidget {
         var label: String?
         var colorHex: String?
         var badge: String?
+    }
+
+    enum PressOutcome: Equatable { case tap, hold, none }
+
+    /// What the release of a press does. A press that ran the hold, or that ends outside the tile, runs no action.
+    static func outcome(
+        pressSeconds: TimeInterval, hasHoldAction: Bool, holdFired: Bool, endedInside: Bool
+    ) -> PressOutcome {
+        if holdFired || !endedInside { return .none }
+        return .tap
+    }
+
+    static func holdIsDue(pressSeconds: TimeInterval, hasHoldAction: Bool) -> Bool {
+        hasHoldAction && pressSeconds >= TouchTuning.holdSeconds
     }
 
     static let missingSymbol = "questionmark.square.dashed"
@@ -229,6 +247,11 @@ private struct ButtonTile: View {
     @State private var observer: TopicObserver?
     @State private var running = false
     @State private var failed = false
+    @State private var pressStart: ContinuousClock.Instant?
+    @State private var holdTask: Task<Void, Never>?
+    @State private var holdFired = false
+    @State private var pulsing = false
+    @State private var tileSize: CGSize = .zero
 
     init(
         config: ButtonWidget.Config, size: GridSize, unit: CGFloat, actions: any ActionDispatching, state: StateStore,
@@ -268,62 +291,114 @@ private struct ButtonTile: View {
     var body: some View {
         let icon = tileIcon
         let labelText = ButtonWidget.labelText(label: appearance.label, hasIcon: icon != nil, action: config.action)
-        Button(action: tap) {
-            VStack(spacing: 10 * unit) {
-                switch icon {
-                case .symbol(let name)?:
-                    Image(systemName: name)
-                        .font(.system(size: symbolSize, weight: .medium))
-                case .image(let image)?:
-                    Image(nsImage: image)
-                        .renderingMode(.original)
-                        .resizable()
-                        .interpolation(.high)
-                        .aspectRatio(contentMode: .fit)
-                        .frame(
-                            width: ButtonWidget.appIconSide(size: size, hasLabel: labelText != nil) * unit,
-                            height: ButtonWidget.appIconSide(size: size, hasLabel: labelText != nil) * unit)
-                case nil:
-                    EmptyView()
-                }
-                if let labelText {
-                    Text(labelText)
-                        .font(.system(size: (icon == nil ? 28 : 22) * unit * scale, weight: .medium))
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.4)
-                        .multilineTextAlignment(.center)
+        tile(content(icon: icon, labelText: labelText))
+            .aspectRatio(isSquare ? 1 : nil, contentMode: .fit)
+            .overlay(alignment: .topTrailing) {
+                if let badge = appearance.badge {
+                    Text(badge)
+                        .font(.system(size: 20 * unit, weight: .bold, design: .rounded).monospacedDigit())
+                        .lineLimit(1)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 9 * unit)
+                        .padding(.vertical, 2 * unit)
+                        .background(WidgetTheme.red, in: Capsule())
+                        .padding(12 * unit)
+                        .allowsHitTesting(false)
                 }
             }
-            .foregroundStyle(.white)
-            .padding(12 * unit)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(TileStyle(base: tileColor, unit: unit))
-        .aspectRatio(isSquare ? 1 : nil, contentMode: .fit)
-        .overlay(alignment: .topTrailing) {
-            if let badge = appearance.badge {
-                Text(badge)
-                    .font(.system(size: 20 * unit, weight: .bold, design: .rounded).monospacedDigit())
-                    .lineLimit(1)
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 9 * unit)
-                    .padding(.vertical, 2 * unit)
-                    .background(WidgetTheme.red, in: Capsule())
-                    .padding(12 * unit)
-                    .allowsHitTesting(false)
+            .task {
+                await observer?.run()
             }
-        }
-        .task {
-            await observer?.run()
+    }
+
+    @ViewBuilder private func tile(_ content: some View) -> some View {
+        if config.holdAction == nil {
+            Button(action: tap) { content }
+                .buttonStyle(TileStyle(base: tileColor, unit: unit))
+        } else {
+            content
+                .modifier(TileLook(base: tileColor, unit: unit, isPressed: pressStart != nil, isPulsing: pulsing))
+                .onGeometryChange(for: CGSize.self, of: \.size) { tileSize = $0 }
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { _ in pressBegan() }
+                        .onEnded { pressEnded(at: $0.location) })
         }
     }
 
-    private func tap() {
+    private func content(icon: ButtonWidget.TileIcon?, labelText: String?) -> some View {
+        VStack(spacing: 10 * unit) {
+            switch icon {
+            case .symbol(let name)?:
+                Image(systemName: name)
+                    .font(.system(size: symbolSize, weight: .medium))
+            case .image(let image)?:
+                Image(nsImage: image)
+                    .renderingMode(.original)
+                    .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fit)
+                    .frame(
+                        width: ButtonWidget.appIconSide(size: size, hasLabel: labelText != nil) * unit,
+                        height: ButtonWidget.appIconSide(size: size, hasLabel: labelText != nil) * unit)
+            case nil:
+                EmptyView()
+            }
+            if let labelText {
+                Text(labelText)
+                    .font(.system(size: (icon == nil ? 28 : 22) * unit * scale, weight: .medium))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.4)
+                    .multilineTextAlignment(.center)
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(12 * unit)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
+    }
+
+    private func tap() { run(config.action) }
+
+    private func pressBegan() {
+        guard pressStart == nil else { return }
+        let start = ContinuousClock.now
+        pressStart = start
+        holdFired = false
+        holdTask = Task { @MainActor in
+            try? await Task.sleep(until: start + .seconds(TouchTuning.holdSeconds))
+            guard !Task.isCancelled, ButtonWidget.holdIsDue(
+                pressSeconds: Self.seconds(ContinuousClock.now - start), hasHoldAction: config.holdAction != nil),
+                let action = config.holdAction
+            else { return }
+            holdFired = true
+            run(action)
+            pulsing = true
+            try? await Task.sleep(for: .milliseconds(100))
+            pulsing = false
+        }
+    }
+
+    private func pressEnded(at location: CGPoint) {
+        guard let start = pressStart else { return }
+        holdTask?.cancel()
+        holdTask = nil
+        pressStart = nil
+        let outcome = ButtonWidget.outcome(
+            pressSeconds: Self.seconds(ContinuousClock.now - start), hasHoldAction: config.holdAction != nil,
+            holdFired: holdFired, endedInside: CGRect(origin: .zero, size: tileSize).contains(location))
+        if outcome == .tap { tap() }
+    }
+
+    private static func seconds(_ duration: Duration) -> TimeInterval {
+        Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
+    }
+
+    private func run(_ action: Action) {
         guard !running else { return }
         running = true
         Task { @MainActor in
-            let result = await actions.run(config.action)
+            let result = await actions.run(action)
             running = false
             if case .failure = result {
                 failed = true
@@ -339,13 +414,26 @@ private struct TileStyle: ButtonStyle {
     let unit: CGFloat
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
+        configuration.label.modifier(TileLook(base: base, unit: unit, isPressed: configuration.isPressed))
+    }
+}
+
+/// The look of a tile, shared by the plain button and the button with a hold action.
+private struct TileLook: ViewModifier {
+    let base: Color
+    let unit: CGFloat
+    let isPressed: Bool
+    var isPulsing = false
+
+    func body(content: Content) -> some View {
+        content
             .background { TileSurface(color: base, unit: unit) }
             .overlay {
                 WidgetTheme.tileShape(unit: unit)
-                    .fill(.white.opacity(configuration.isPressed ? 0.18 : 0))
+                    .fill(.white.opacity(isPressed ? 0.18 : 0))
             }
-            .scaleEffect(configuration.isPressed ? 0.96 : 1)
-            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+            .scaleEffect(isPulsing ? 1.04 : isPressed ? 0.96 : 1)
+            .animation(.easeOut(duration: 0.12), value: isPressed)
+            .animation(.easeOut(duration: 0.1), value: isPulsing)
     }
 }

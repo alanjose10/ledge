@@ -242,4 +242,42 @@ private func config(_ json: String) throws -> ButtonWidget.Config {
         #expect(ButtonWidget.isSquare(GridSize(columns: 2, rows: 2)))
         #expect(!ButtonWidget.isSquare(GridSize(columns: 2, rows: 1)))
     }
+
+    // A holdAction decodes as an action, and a config without it gives nil.
+    @Test func decodesHoldAction() throws {
+        let with = try config(#"{"action":{"kind":"page","to":"next"},"holdAction":{"kind":"page","to":"next"}}"#)
+        #expect(with.holdAction == .page(.next))
+        #expect(try config(#"{"action":{"kind":"page","to":"next"}}"#).holdAction == nil)
+    }
+
+    // A holdAction with no kind fails the decode, as action does.
+    @Test func rejectsBadHoldAction() {
+        #expect(throws: DecodingError.self) {
+            try config(#"{"action":{"kind":"page","to":"next"},"holdAction":{"to":"next"}}"#)
+        }
+    }
+
+    // The release gives a tap for a short press, and nothing after a hold or outside the tile.
+    @Test func outcomeRules() {
+        #expect(ButtonWidget.outcome(pressSeconds: 0.1, hasHoldAction: true, holdFired: false, endedInside: true) == .tap)
+        #expect(ButtonWidget.outcome(pressSeconds: 0.6, hasHoldAction: true, holdFired: true, endedInside: true) == .none)
+        #expect(ButtonWidget.outcome(pressSeconds: 0.1, hasHoldAction: true, holdFired: false, endedInside: false) == .none)
+        #expect(ButtonWidget.outcome(pressSeconds: 2, hasHoldAction: false, holdFired: false, endedInside: true) == .tap)
+    }
+
+    // The hold is due at the hold time, and never for a button with no holdAction.
+    @Test func holdIsDueAtHoldTime() {
+        #expect(!ButtonWidget.holdIsDue(pressSeconds: 0.49, hasHoldAction: true))
+        #expect(ButtonWidget.holdIsDue(pressSeconds: 0.5, hasHoldAction: true))
+        #expect(!ButtonWidget.holdIsDue(pressSeconds: 0.49, hasHoldAction: false))
+        #expect(!ButtonWidget.holdIsDue(pressSeconds: 5, hasHoldAction: false))
+    }
+
+    // A keystroke that only a holdAction holds makes the layout need the Accessibility permission.
+    @Test func needsAccessibilityFromHoldAction() throws {
+        let widget = #"{"id":"a","type":"t.any","frame":[0,0,1,1],"config":{"action":{"kind":"page","to":"next"},"holdAction":{"kind":"keystroke","keys":"cmd+l"}}}"#
+        let text = #"{"version":1,"grid":{"columns":16,"rows":4},"pages":[{"name":"p","widgets":[\#(widget)]}]}"#
+        let layout = try LayoutLoader.load(Data(text.utf8), sizeRule: { _ in .any }).get()
+        #expect(layout.needsAccessibility)
+    }
 }
