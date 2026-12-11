@@ -47,4 +47,4 @@ The owner tested each step on the Edge on 2026-12-11. Each row below has the fin
 | The window close puts the page back in the tile with no reload. The music goes on, and keys go to the front app | Passed |
 | A tap on the placeholder brings the page back into the tile | Passed |
 | The window is key: a `keystroke` button sends its key to Chrome, and a click on the window gives it the keyboard again | Passed |
-| Clear Site Data signs out | Open |
+| Clear Site Data signs out | Passed |
