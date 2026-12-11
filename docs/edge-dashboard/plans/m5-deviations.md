@@ -11,7 +11,7 @@ Plan: `m5-day-at-a-glance.md`. Spec: `../specs/m5-day-at-a-glance.md`. Code on t
 | Calendar prompt (Task 8, `dfffdd8`) | The app asks once at the first start | The service asks when it starts and access is not decided. The label "No calendar access" can show while the first prompt is open. | One prompt path for the service and the menu. The flash is short and happens once for each install. |
 | Calendar service and layout (Task 8, `dfffdd8`) | Silent | The service keeps running when a later layout drops the calendar tile | The topic is private and in memory, so it has no effect without a tile. Cost: one idle EventKit observer. |
 | Calendar service API (Task 8, `dfffdd8`) | Synchronous `refresh` (plan) | `refresh()` is `async`, with `stop()` and `didWake()` | Tests await the publish. |
-| Change bursts (Task 8, `79459b5`) | Publish at each `EKEventStoreChanged` | The service coalesces a burst of changes with a debounce | A sync can send many notifications at once. |
+| Change bursts (Task 8, `79459b5`) | Publish at each `EKEventStoreChanged` | The service coalesces bursts: one refresh runs, and at most one more waits. Nothing waits a fixed time. | A sync can send many notifications at once. |
 | Layout helper (Task 8, ruling R13) | `containsWidget` | `CalendarToday.isWanted(by:)` on `widgets(ofType:)` | One helper lists the widgets of a type for weather, timer and calendar. |
 | `calendars` config (Task 7, ruling R4) | Not stated for all-day items | The list filters timed events and all-day items | Spec 5.4: each tile applies its own config. |
 | Empty `calendars` list (Task 7) | Not stated | A config error: the tile is an error tile | An empty list would show nothing and hide the cause. |
