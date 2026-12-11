@@ -34,6 +34,8 @@ private final class LayoutProblemBox: Sendable {
     private var weatherStart: Task<Void, Never>?
     /// Each layout change waits for the one before it, so the cities apply in order.
     private var weatherApply: Task<Void, Never>?
+    /// Nil in private mode. It starts at the first layout with a calendar tile.
+    private var calendar: CalendarService?
     private var wakeObserver: (any NSObjectProtocol)?
     private var instanceLock: InstanceLock?
     private var signalSources: [any DispatchSourceSignal] = []
@@ -151,8 +153,12 @@ private final class LayoutProblemBox: Sendable {
             let weather = WeatherService(store: store)
             self.weather = weather
             weatherStart = Task { await weather.start() }
-            observeWake()
         }
+        // The topic is private and in memory only, so the service needs no config folder.
+        if mode.readsCalendar {
+            calendar = CalendarService(store: store)
+        }
+        if weather != nil || calendar != nil { observeWake() }
 
         if let stateService { Task { await stateService.start() } }
         var layoutStarted = false
@@ -162,6 +168,8 @@ private final class LayoutProblemBox: Sendable {
                 model.apply(layout: snapshot.layout, error: snapshot.error)
                 self?.updateLayoutProblems(layout: snapshot.layout, error: snapshot.error, registry: registry)
                 self?.applyWeather(cities: WeatherCities.list(snapshot.layout))
+                // The start asks for access only here, so the prompt shows only for a layout with a calendar tile.
+                if CalendarToday.isWanted(by: snapshot.layout) { self?.calendar?.start() }
                 self?.statusItem?.refresh()
             }
             layoutStarted = true
@@ -252,6 +260,7 @@ private final class LayoutProblemBox: Sendable {
 
     private func systemDidWake() {
         if let weather { Task { await weather.didWake() } }
+        if let calendar { Task { await calendar.didWake() } }
     }
 
     /// Keeps the list for the socket, and logs the count. The widget ids go to the debug log only.
@@ -265,7 +274,8 @@ private final class LayoutProblemBox: Sendable {
         }
     }
 
-    /// Stops the socket server, the now-playing poll and the weather service, saves the state, then releases the instance lock.
+    /// Stops the socket server, the now-playing poll, the weather and the calendar service, saves the state, then releases
+    /// the instance lock.
     /// A second instance quits at once.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard !isSecondInstance, let stateService else {
@@ -288,6 +298,8 @@ private final class LayoutProblemBox: Sendable {
         self.weather = nil
         weatherStart = nil
         weatherApply = nil
+        calendar?.stop()
+        calendar = nil
         if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
         wakeObserver = nil
         Task {

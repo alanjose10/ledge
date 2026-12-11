@@ -77,6 +77,12 @@ import EdgeWidgets
             }
         }
 
+        // Checked each time the menu opens, so the item goes away after a grant in System Settings.
+        if CalendarPermission.status != .fullAccess, CalendarToday.isWanted(by: model.layout) {
+            menu.addItem(item("Grant Calendar Access…", #selector(openCalendarSettings)))
+            menu.addItem(.separator())
+        }
+
         // Checked each time the menu opens, so the item goes away after the user grants the permission.
         if !AccessibilityPermission.isGranted, model.layout?.needsAccessibility == true {
             menu.addItem(item("Grant Accessibility Permission…", #selector(openAccessibilitySettings)))
@@ -184,6 +190,10 @@ import EdgeWidgets
 
     @objc private func openInputMonitoringSettings() {
         NSWorkspace.shared.open(InputMonitoringPermission.settingsURL)
+    }
+
+    @objc private func openCalendarSettings() {
+        NSWorkspace.shared.open(CalendarPermission.settingsURL)
     }
 
     @objc private func selectPage(_ sender: NSMenuItem) {

@@ -45,6 +45,12 @@ public enum CalendarToday {
     static let maxTitle = 200
     static let maxCalendarName = 100
 
+    /// True when a `core.calendar` tile with no layout problem is on a page. A tile with a problem shows its error,
+    /// not the calendar, so it is no reason to ask for access.
+    public static func isWanted(by layout: ValidatedLayout?) -> Bool {
+        layout?.widgets(ofType: "core.calendar").contains { $0.problem == nil } ?? false
+    }
+
     /// The next local midnight comes from `Calendar`, because a clock-change day has 23 or 25 hours.
     public static func nextMidnight(after now: Date, calendar: Calendar) -> Date {
         let startOfToday = calendar.startOfDay(for: now)

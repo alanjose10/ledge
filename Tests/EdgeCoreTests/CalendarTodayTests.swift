@@ -142,3 +142,23 @@ private func item(
         #expect(CalendarToday.topic.name == "calendar.today")
     }
 }
+
+@Suite struct CalendarNeedTests {
+    private func placed(_ id: String, _ type: String, problem: WidgetProblem? = nil) -> PlacedWidget {
+        PlacedWidget(spec: WidgetSpec(id: id, type: type, frame: GridFrame(x: 0, y: 0, w: 2, h: 2)), problem: problem)
+    }
+
+    private func layout(_ pages: [[PlacedWidget]]) -> ValidatedLayout {
+        ValidatedLayout(
+            grid: GridSize(columns: 16, rows: 4),
+            pages: pages.enumerated().map { ValidatedPage(name: "p\($0.offset)", widgets: $0.element) })
+    }
+
+    // Checks that a calendar tile on any page needs the calendar, and a tile with a problem does not.
+    @Test func isWantedByLayout() {
+        #expect(CalendarToday.isWanted(by: layout([[placed("t", "core.timer")], [placed("c", "core.calendar")]])))
+        #expect(!CalendarToday.isWanted(by: layout([[placed("t", "core.timer")]])))
+        #expect(!CalendarToday.isWanted(by: layout([[placed("c", "core.calendar", problem: .outOfBounds)]])))
+        #expect(!CalendarToday.isWanted(by: nil))
+    }
+}

@@ -22,5 +22,7 @@
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Edge Dashboard reads the title of the YouTube Music or YouTube tab in Google Chrome to show what plays.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Edge Dashboard shows the events that are left today on the Edge.</string>
 </dict>
 </plist>
