@@ -269,8 +269,8 @@ The app keeps a store of topics. Each topic has a JSON value. Widgets show the v
 - A TTL is at most 315,360,000 s (10 years). If `state.json` has an expiry that is later, the app changes it to 10 years from the start.
 - The `core.`, `claude.`, `weather.` and `timer.` prefixes are reserved for the app. `edgectl` cannot write or delete a topic in them. It gets the error `reserved_topic`. Only `edgectl claude-hook` writes a `claude.` topic. The one exception: `edgectl state delete` can remove a session row, `claude.session.<id>`.
   `edgectl state get`, `list` and `watch` can still read `weather.` and `timer.` topics.
-- The topic `calendar.today` is private. It holds the events of your calendars, so it is in memory only and never goes into `state.json`.
-  `edgectl` cannot get, watch, write or delete it. It gets the error `forbidden`. `state list` and a wide `state watch` pattern skip it.
+- The topic `calendar` and each topic under `calendar.` are private. The app uses `calendar.today` for the events of your calendars. A private topic is in memory only and never goes into `state.json`.
+  `edgectl` cannot get, watch, write or delete a private topic. It gets the error `forbidden`. `state list` and a wide `state watch` pattern skip private topics.
 - The app saves the store in `state.json` in the config folder (without private topics). The file has mode `0600`. The app writes it at most 1 s after a change, and when it quits.
 - At start, the app loads `state.json` and drops the expired values. If the file is not valid, the app renames it to `state.json.bad` and starts with an empty store. A file with more than 34 levels (the list, the entry and 32 levels of value) is not valid.
 
@@ -532,7 +532,8 @@ The app needs the Calendar permission (full access to events):
 - A tap starts the timer, pauses it, and continues it. A tap on a finished timer resets it.
 - A hold of 0.5 s resets the timer at any time. The release after the hold runs nothing.
 - The timer follows the wall clock, so a page change, a sleep and a restart of the app do not stop it.
-  A timer that ends while the app does not run shows as finished, and sends no notification.
+  A timer that ends while the app does not run or the Mac sleeps shows as finished, and sends no notification.
+  The app sends no notification for an end that it finds more than 10 s late.
 - At the end, the tile pulses until you tap it or hold it. The app also shows one notification with a sound.
   The app asks for the notification permission at the first start of a timer. Without it, only the tile pulses.
 - A change of `minutes` resets the timer. A timer keeps its state while its widget is in the layout.
@@ -764,7 +765,7 @@ The navigation limits:
   See [What leaves the hook](#what-leaves-the-hook).
 - The app runs one fixed AppleScript. It reads the tab URLs and titles of Google Chrome and changes nothing.
   No socket request, state value or web page can change the script or start an app.
-- The socket cannot read the private topic `calendar.today`. It is not in `state.json`.
+- The socket cannot read or write the private topics, `calendar` and each topic under `calendar.`. They are not in `state.json`.
 - The weather service sends requests to Open-Meteo (`geocoding-api.open-meteo.com` and `api.open-meteo.com`).
   Only the city name (one time) and the position of the city leave the Mac. They go with no account and no key.
   Private mode sends no request. The app has no other network call of its own.
@@ -775,7 +776,7 @@ The navigation limits:
 A `keystroke` action and the now-playing controls need the Accessibility permission.
 The Calendar tile needs the Calendar permission, and the timer notification needs the Notifications permission.
 See [Calendar and Notifications](#calendar-and-notifications).
-macOS binds this permission to the signature of the app.
+macOS binds the Accessibility permission to the signature of the app.
 An ad-hoc signature changes at each build, so the app loses the permission after each `make app`.
 To keep the permission, sign the app with a stable identity.
 
@@ -830,11 +831,11 @@ The menu has these items:
 
 - The layout error, if one exists.
 - **Socket not available**, if the socket did not start. `edgectl` then cannot connect.
-- **Grant Accessibility Permission…** opens the Accessibility settings. It shows only when the app does not have the permission and the layout has a `keystroke` action, a `media` action or a `core.now-playing` widget.
-- **Grant Calendar Access…** asks for the Calendar permission when you did not decide yet. If you denied it, it opens the Calendars settings.
-  It shows only when the app does not have full access and the layout has a `core.calendar` widget.
 - **Grant Input Monitoring Permission…** opens the Input Monitoring settings. It shows only when the app does not have the permission.
   It does not show in private mode. See [Touch](#touch).
+- **Grant Calendar Access…** asks for the Calendar permission when you did not decide yet. If you denied it, it opens the Calendars settings.
+  It shows only when the app does not have full access and the layout has a `core.calendar` widget.
+- **Grant Accessibility Permission…** opens the Accessibility settings. It shows only when the app does not have the permission and the layout has a `keystroke` action, a `media` action or a `core.now-playing` widget.
 - **Reload Layout** loads the layout file again.
 - **Open Layout File** opens `layout.json` in its default app.
 - **Reveal Config Folder** shows the file in the Finder.

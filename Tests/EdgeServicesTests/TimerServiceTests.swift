@@ -230,4 +230,70 @@ private func store(with state: TimerState, topic: Topic = focus) async throws ->
         }
         #expect(fixture.notifier.prepares == 0)
     }
+
+    // Checks that two running timers set the alarm at the earlier end, then the later end, and hold off App Nap until both end.
+    @Test func twoTimersAlarmAtEarliest() async throws {
+        let fixture = Fixture()
+        let tea = Topic("timer.tea")!
+        await fixture.service.apply(timers: [
+            "focus": TimerEntry(minutes: 25, label: "Focus"), "tea": TimerEntry(minutes: 5, label: "Tea"),
+        ])
+        try await fixture.service.perform(.toggle, id: "focus")
+        try await fixture.service.perform(.toggle, id: "tea")
+        let teaEnd = fixture.clock.now.addingTimeInterval(300)
+        let focusEnd = fixture.clock.now.addingTimeInterval(1500)
+        #expect(fixture.alarm.date == teaEnd)
+
+        fixture.clock.set(teaEnd)
+        await fixture.service.check()
+        #expect(await fixture.state(tea) == .finished(duration: 300, endedAt: teaEnd))
+        #expect(fixture.notifier.labels == ["Tea"])
+        #expect(fixture.alarm.date == focusEnd)
+        #expect(fixture.napGuard.isHeld)
+
+        fixture.clock.set(focusEnd)
+        await fixture.service.check()
+        #expect(fixture.notifier.labels == ["Tea", "Focus"])
+        #expect(fixture.alarm.date == nil)
+        #expect(!fixture.napGuard.isHeld)
+    }
+
+    // Checks that the first apply deletes saved timer topics with a bad value or a bad id, and keeps a good one.
+    @Test func badSavedTopicsDeleted() async throws {
+        let clock = TimerClock()
+        let running = TimerState.running(duration: 1500, endsAt: clock.now.addingTimeInterval(600))
+        let store = try await store(with: running)
+        let bogus = Topic("timer.x")!
+        let nested = Topic("timer.a.b")!
+        try await store.publish(bogus, .object(["state": .string("bogus")]))
+        try await store.publish(nested, try #require(running.value))
+        let fixture = Fixture(store: store)
+        await fixture.service.apply(timers: focusMap)
+        #expect(await store.get(bogus) == nil)
+        #expect(await store.get(nested) == nil)
+        #expect(await fixture.state() == running)
+    }
+
+    // Checks that a toggle on an idle timer of a widget with a problem fails with "no timer" and writes nothing.
+    @Test func problemWidgetCannotStart() async throws {
+        let fixture = Fixture()
+        await fixture.service.apply(timers: ["focus": TimerEntry(minutes: nil, label: "Focus")])
+        do {
+            try await fixture.service.perform(.toggle, id: "focus")
+            Issue.record("toggle did not throw")
+        } catch {
+            #expect((error as? any FixedCauseError)?.cause == "no timer")
+        }
+        #expect(await fixture.store.get(focus) == nil)
+        #expect(fixture.alarm.date == nil)
+        #expect(fixture.notifier.prepares == 0)
+    }
+
+    // Checks that an alarm date splits into whole seconds and nanoseconds.
+    @Test func wallTimeSplitsSeconds() {
+        let whole = DispatchWallClockAlarm.wallTime(Date(timeIntervalSince1970: 1_797_000_000))
+        #expect(whole.rawValue == DispatchWallTime(timespec: timespec(tv_sec: 1_797_000_000, tv_nsec: 0)).rawValue)
+        let fraction = DispatchWallClockAlarm.wallTime(Date(timeIntervalSince1970: 1_797_000_000.25))
+        #expect(fraction.rawValue == DispatchWallTime(timespec: timespec(tv_sec: 1_797_000_000, tv_nsec: 250_000_000)).rawValue)
+    }
 }

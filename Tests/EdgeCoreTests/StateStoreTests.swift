@@ -404,6 +404,26 @@ private func topic(_ name: String) -> Topic { Topic(name)! }
         #expect(entry.topic == topic("a"))
     }
 
+    // Checks that the removal and the expiry of a private topic never reach a subscription with includePrivate false.
+    @Test func privateRemovalAndExpirySkip() async throws {
+        let clock = TestClock(t0)
+        let store = makeStore(clock)
+        try await store.publish(topic("calendar.today"), .number(1), ttl: 5)
+        try await store.publish(topic("calendar.x"), .number(2))
+        let stream = await store.subscribe(.all, includePrivate: false)
+        await store.delete(topic("calendar.x"))
+        clock.now = t0.addingTimeInterval(5)
+        await store.expireDue()
+        #expect(await store.get(topic("calendar.today")) == nil)
+        try await store.publish(topic("a"), .number(3))
+        let first = await collect(stream, count: 1)
+        guard case .set(let entry)? = first.first else {
+            Issue.record("expected the set of a, got \(first)")
+            return
+        }
+        #expect(entry.topic == topic("a"))
+    }
+
     // Checks that a private entry in the initial list is dropped.
     @Test func privateInitialDropped() async {
         let entry = StateEntry(topic: topic("calendar.today"), value: .null, updatedAt: t0)

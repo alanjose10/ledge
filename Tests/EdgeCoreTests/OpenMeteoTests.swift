@@ -42,6 +42,15 @@ import Testing
         #expect(value(forecast, "timeformat") == "unixtime")
     }
 
+    // Checks that the city name goes percent-encoded, with `+` as `%2B` so that the server cannot read it as a space.
+    @Test func geocodingNameIsPercentEncoded() throws {
+        let zurich = try #require(OpenMeteo.geocodingURL(city: "Zürich").query(percentEncoded: true))
+        #expect(zurich.hasPrefix("name=Z%C3%BCrich&"))
+        let plus = OpenMeteo.geocodingURL(city: "A+B & C")
+        #expect(try #require(plus.query(percentEncoded: true)).hasPrefix("name=A%2BB%20%26%20C&"))
+        #expect(value(plus, "name") == "A+B & C")
+    }
+
     @Test func parsesGeocoding() throws {
         let london = try #require(OpenMeteo.parseGeocoding(try fixture("geocoding-london")))
         #expect(london.count >= 2)

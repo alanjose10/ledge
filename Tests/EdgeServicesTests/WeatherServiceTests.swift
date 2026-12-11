@@ -103,6 +103,12 @@ private func eventually(_ condition: () -> Bool) async {
 }
 
 @Suite struct WeatherServiceTests {
+    // Checks that a weather request has a fixed User-Agent and Accept-Language, with no app, system or locale data.
+    @Test func requestHeadersAreFixed() {
+        let headers = URLSessionWeatherFetcher.makeConfiguration().httpAdditionalHeaders as? [String: String]
+        #expect(headers == ["User-Agent": "EdgeDashboard", "Accept-Language": "en"])
+    }
+
     // Checks that each wake gets its own retries, also after the retries of an earlier outage ran out.
     @Test func wakeRestoresRetries() async {
         let fetcher = FakeFetcher()

@@ -21,6 +21,12 @@ public struct TimerConfig: Decodable, Sendable, Equatable {
         self.minutes = minutes
     }
 
+    /// The label of a config that need not decode as a whole, with the same default and cut as the decoder.
+    public static func label(in config: JSONValue) -> String {
+        guard case .string(let label)? = config["label"] else { return defaultLabel }
+        return BoundedText.cut(label, max: maxLabelLength)
+    }
+
     /// Nil when the id has a `.` or `timer.<id>` is not a valid topic.
     public static func topic(forWidgetID id: String) -> Topic? {
         guard !id.contains(".") else { return nil }

@@ -14,16 +14,14 @@ public struct TimerEntry: Sendable, Equatable {
 
 public enum TimerRoster {
     /// The `core.timer` widgets with a valid topic id, also those with a problem. `minutes` is nil when the widget has a
-    /// problem or its config does not decode. Nil when no layout is loaded.
+    /// problem or its config does not decode. The label is the config label when it can be read, also for a widget
+    /// with a problem, because the end notification shows it. Nil when no layout is loaded.
     public static func entries(_ layout: ValidatedLayout?) -> [String: TimerEntry]? {
         guard let layout else { return nil }
         var map: [String: TimerEntry] = [:]
         for widget in layout.widgets(ofType: "core.timer") where TimerConfig.topic(forWidgetID: widget.spec.id) != nil {
-            if widget.problem == nil, let config = try? widget.spec.config.decode(TimerConfig.self) {
-                map[widget.spec.id] = TimerEntry(minutes: config.minutes, label: config.label)
-            } else {
-                map[widget.spec.id] = TimerEntry(minutes: nil, label: TimerConfig.defaultLabel)
-            }
+            let minutes = widget.problem == nil ? (try? widget.spec.config.decode(TimerConfig.self))?.minutes : nil
+            map[widget.spec.id] = TimerEntry(minutes: minutes, label: TimerConfig.label(in: widget.spec.config))
         }
         return map
     }

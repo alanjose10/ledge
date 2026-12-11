@@ -52,7 +52,8 @@ public enum CalendarWidget: BuiltInWidget {
         guard case .object(let fields)? = value, fields["permission"]?.stringValue != "denied" else {
             return .noAccess
         }
-        let wanted = calendars.map(Set.init)
+        // Both sides get the same cut, so a title over the cut still matches. The service cuts at a longer length.
+        let wanted = calendars.map { Set($0.map { BoundedText.cut($0, max: maxCalendarName) }) }
         func keeps(_ calendar: String) -> Bool { wanted?.contains(calendar) ?? true }
 
         var allDay: [AllDay] = []

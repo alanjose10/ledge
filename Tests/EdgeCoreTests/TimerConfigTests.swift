@@ -53,4 +53,21 @@ private func widget(_ id: String, _ config: String, problem: WidgetProblem? = ni
         #expect(roster?["Bad"] == nil)
         #expect(TimerRoster.entries(nil) == nil)
     }
+
+    // Checks that a widget with a problem, or with bad minutes, keeps a label that it can read.
+    @Test func rosterKeepsReadableLabel() {
+        let layout = ValidatedLayout(grid: GridSize(columns: 4, rows: 4), pages: [
+            ValidatedPage(name: "a", widgets: [
+                widget("lap", #"{"label":"Tea","minutes":5}"#, problem: .overlaps("x")),
+                widget("bad", #"{"label":"Walk","minutes":"x"}"#),
+                widget("long", #"{"label":"\#(String(repeating: "a", count: 60))","minutes":0}"#, problem: .overlaps("x")),
+                widget("num", #"{"label":7}"#, problem: .overlaps("x")),
+            ]),
+        ])
+        let roster = TimerRoster.entries(layout)
+        #expect(roster?["lap"] == TimerEntry(minutes: nil, label: "Tea"))
+        #expect(roster?["bad"] == TimerEntry(minutes: nil, label: "Walk"))
+        #expect(roster?["long"] == TimerEntry(minutes: nil, label: String(repeating: "a", count: 40)))
+        #expect(roster?["num"] == TimerEntry(minutes: nil, label: "Timer"))
+    }
 }

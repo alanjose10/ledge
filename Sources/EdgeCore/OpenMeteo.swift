@@ -77,6 +77,8 @@ public enum OpenMeteo {
     private static func url(_ base: String, _ items: [String: String], order: [String]) -> URL {
         var components = URLComponents(string: base)!
         components.queryItems = order.map { URLQueryItem(name: $0, value: items[$0]) }
+        // URLComponents leaves `+` as it is, and a server can read it as a space.
+        components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         return components.url!
     }
 

@@ -8,11 +8,15 @@ public protocol WeatherFetching: Sendable {
 
 struct WeatherRequestFailed: Error {}
 
-/// An ephemeral session with no cookies and no cache: a request carries only its URL.
+/// An ephemeral session with no cookies, no cache and fixed headers: a request carries only its URL.
 public struct URLSessionWeatherFetcher: WeatherFetching {
     private let session: URLSession
 
     public init() {
+        session = URLSession(configuration: Self.makeConfiguration())
+    }
+
+    static func makeConfiguration() -> URLSessionConfiguration {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpCookieStorage = nil
         configuration.httpShouldSetCookies = false
@@ -20,7 +24,10 @@ public struct URLSessionWeatherFetcher: WeatherFetching {
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         configuration.timeoutIntervalForRequest = 15
         configuration.timeoutIntervalForResource = 15
-        session = URLSession(configuration: configuration)
+        // Fixed values replace the default User-Agent (app, CFNetwork and Darwin versions) and the user's languages.
+        // CFNetwork always adds an Accept-Language, so a fixed one is the only way to keep the locale off the request.
+        configuration.httpAdditionalHeaders = ["User-Agent": "EdgeDashboard", "Accept-Language": "en"]
+        return configuration
     }
 
     public func data(from url: URL) async throws -> Data {

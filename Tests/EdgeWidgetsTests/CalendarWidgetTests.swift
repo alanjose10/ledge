@@ -61,6 +61,18 @@ import EdgeCore
         #expect(all.events.count == 3)
     }
 
+    // Checks that a calendar title over the display cut still matches its full title in `calendars`.
+    @Test func longCalendarTitleMatches() throws {
+        let long = String(repeating: "c", count: 64) + "-work"
+        let other = String(repeating: "d", count: 80)
+        let source = value(
+            allDay: [allDay("Offsite", calendar: long)], events: [event("A", calendar: long), event("B", calendar: other)])
+        let parsed = try #require(day(CalendarWidget.content(from: source, calendars: [long], now: now)))
+        #expect(parsed.events.map(\.title) == ["A"])
+        #expect(parsed.allDay.map(\.title) == ["Offsite"])
+        #expect(try #require(parsed.events.first).calendar.count == 64)
+    }
+
     // Checks that an event that ends at `now` is dropped, and one that ends later stays.
     @Test func endedEventDropped() throws {
         let t = now.timeIntervalSince1970
