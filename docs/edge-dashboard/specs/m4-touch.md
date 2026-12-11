@@ -20,7 +20,7 @@ The owner wants four gestures: tap, hold, horizontal swipe and vertical scroll.
 
 - A tap operates the widget under the finger, as a mouse click does now.
 - A hold on a `core.button` with a `holdAction` runs that action. A hold on a button
-  with no `holdAction` runs nothing. A hold on a different widget acts as a tap at
+  with no `holdAction` runs nothing. A hold on a different widget runs nothing at
   release.
 - A horizontal swipe changes to the next or the previous page, everywhere on the
   page, also on a web widget.
@@ -157,7 +157,9 @@ scale 1:
    start point. The widget decides tap or hold from the press time. A button with a
    `holdAction` runs it when the press reaches the hold time (5.5).
 3. **Still for the hold time.** The touch becomes a locked press. Later movement does
-   not start a drag. The release comes at the start point.
+   not start a drag. At release the interpreter gives `cancelPress`, so no widget sees a
+   click. A button with a `holdAction` has already run it at the hold time (5.5). This
+   rule is for touch only; the mouse keeps the normal click of each widget.
 4. **Movement past the slop before the hold time.** The interpreter gives
    `cancelPress`, and then picks the axis by the direction rule.
    - **Horizontal:** a swipe, on each widget type. At release, a horizontal distance
@@ -316,3 +318,5 @@ All the manual checks pass on the Edge, and the owner uses touch for a full work
 - 2026-12-11: After the hardware checks, the owner decided that a hold on a button with
   no `holdAction` runs nothing, because a long press that still opens the app feels
   wrong. Momentum scroll is parked as a later improvement.
+- 2026-12-11: The owner extended the hold rule to each tile: after a touch hold, the
+  release runs nothing. Only a button with a `holdAction` acts on a hold.
