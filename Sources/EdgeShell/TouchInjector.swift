@@ -25,6 +25,9 @@ import IOKit.pwr_mgt
     /// The last delivered point on the screen, with a top-left origin. Scroll events go there.
     private var lastPoint = CGPoint.zero
     private var eventNumber = 0
+    /// The part of the scroll movement that the integer deltas did not send yet. A slow drag moves less than a
+    /// point for each sample, so without it the content stalls.
+    private var scrollRemainder: CGFloat = 0
 
     init(service: any TouchService, panel: DashboardPanel, pages: any PageSwitching, conditions: SessionConditionsMonitor) {
         self.service = service
@@ -134,9 +137,13 @@ import IOKit.pwr_mgt
     }
 
     private func postScroll(dy: CGFloat, phase: ScrollPhase) {
+        if phase == .began { scrollRemainder = 0 }
+        let total = dy + scrollRemainder
+        let delta = total.rounded()
+        scrollRemainder = phase == .ended ? 0 : total - delta
         // A finger that moves down gives a positive delta, so the content follows the finger.
         guard let event = CGEvent(
-            scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: Int32(dy.rounded()), wheel2: 0,
+            scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: Int32(delta), wheel2: 0,
             wheel3: 0)
         else { return }
         let phaseValue: Int64 = switch phase {

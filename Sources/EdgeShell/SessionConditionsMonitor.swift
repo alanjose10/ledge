@@ -4,19 +4,29 @@ import EdgeServices
 
 /// Follows the lock, the screen saver, the session activity and the display sleep (§5.6).
 /// It does not set `panelOnEdge`: the touch injector sets that from the screen of the panel.
-@MainActor final class SessionConditionsMonitor {
+@MainActor final class SessionConditionsMonitor: NSObject {
     private(set) var conditions = SessionConditions()
     private var observers: [any NSObjectProtocol] = []
+    private var started = false
+
+    private static let screenLocked = "com.apple.screenIsLocked"
+    private static let screenUnlocked = "com.apple.screenIsUnlocked"
+    private static let screenSaverStarted = "com.apple.screensaver.didstart"
+    private static let screenSaverStopped = "com.apple.screensaver.didstop"
 
     func start() {
-        guard observers.isEmpty else { return }
+        guard !started else { return }
+        started = true
         readSession()
 
+        // The app never becomes active, and AppKit holds distributed notifications for an inactive app.
+        // Only the selector API takes a suspension behaviour.
         let distributed = DistributedNotificationCenter.default()
-        observe(distributed, "com.apple.screenIsLocked", \.screenLocked, true)
-        observe(distributed, "com.apple.screenIsUnlocked", \.screenLocked, false)
-        observe(distributed, "com.apple.screensaver.didstart", \.screenSaver, true)
-        observe(distributed, "com.apple.screensaver.didstop", \.screenSaver, false)
+        for name in [Self.screenLocked, Self.screenUnlocked, Self.screenSaverStarted, Self.screenSaverStopped] {
+            distributed.addObserver(
+                self, selector: #selector(distributedNotification(_:)), name: Notification.Name(name), object: nil,
+                suspensionBehavior: .deliverImmediately)
+        }
 
         let workspace = NSWorkspace.shared.notificationCenter
         observe(workspace, NSWorkspace.sessionDidResignActiveNotification.rawValue, \.sessionInactive, true)
@@ -32,6 +42,18 @@ import EdgeServices
         conditions.sessionInactive = !(session[kCGSessionOnConsoleKey] as? Bool ?? true)
         EdgeLog.touch.info(
             "session locked=\(self.conditions.screenLocked, privacy: .public) inactive=\(self.conditions.sessionInactive, privacy: .public)")
+    }
+
+    @objc private func distributedNotification(_ notification: Notification) {
+        let name = notification.name.rawValue
+        switch name {
+        case Self.screenLocked: conditions.screenLocked = true
+        case Self.screenUnlocked: conditions.screenLocked = false
+        case Self.screenSaverStarted: conditions.screenSaver = true
+        case Self.screenSaverStopped: conditions.screenSaver = false
+        default: return
+        }
+        EdgeLog.touch.info("session \(name, privacy: .public)")
     }
 
     private func observe(
