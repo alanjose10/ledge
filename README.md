@@ -606,6 +606,13 @@ This needs the Input Monitoring permission.
 Without it, macOS maps touch on the Edge to the main display, and a touch moves the cursor there.
 See [Signature and permissions](#signature-and-permissions).
 
+The touch device of the Edge is a USB device. A video-only link, as DisplayPort or HDMI alone, gives no touch.
+The `touch` log category shows the state of the device:
+
+- `device match` shows that the app found the touch device.
+- `no touch device` shows that macOS sees no touch device of the Edge, at start or after a removal.
+  Connect a USB-C cable that carries data from the Edge to the Mac. The app then finds the device without a restart.
+
 In [private mode](#run-an-isolated-instance) (`EDGE_DASHBOARD_HOME`), the app never opens the touch device.
 
 ## Slider

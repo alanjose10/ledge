@@ -67,6 +67,15 @@ public final class HIDTouchInput: TouchService {
             return
         }
         self.manager = manager
+        // Without this line, a missing USB link of the Edge looks like a fault of the app.
+        let devices = IOHIDManagerCopyDevices(manager) as? Set<IOHIDDevice> ?? []
+        if devices.isEmpty { logNoDevice() }
+    }
+
+    private func logNoDevice() {
+        let vendor = String(Self.vendorID, radix: 16)
+        let product = String(Self.productID, radix: 16)
+        EdgeLog.touch.info("no touch device vendor=0x\(vendor, privacy: .public) product=0x\(product, privacy: .public)")
     }
 
     public func stop() {
@@ -99,6 +108,7 @@ public final class HIDTouchInput: TouchService {
             IOHIDDeviceRegisterInputReportCallback(device, buffer, Self.bufferSize, nil, nil)
             buffer.deallocate()
         }
+        if buffers.isEmpty { logNoDevice() }
         onDeviceRemoved?()
     }
 
