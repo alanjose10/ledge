@@ -122,6 +122,8 @@ private func path(_ url: URL) -> String {
         #expect(mode.actsOnSession)
         #expect(mode.loadsWebPages)
         #expect(mode.usesTouchDevice)
+        #expect(mode.controlsVolume)
+        #expect(mode.controlsEdgeBrightness)
         #expect(!mode.quitsWhenHomeUnusable)
     }
 
@@ -148,6 +150,9 @@ private func path(_ url: URL) -> String {
         #expect(!mode.loadsWebPages)
         // Private mode never opens the touch device.
         #expect(!mode.usesTouchDevice)
+        // Private mode has no volume or brightness control.
+        #expect(!mode.controlsVolume)
+        #expect(!mode.controlsEdgeBrightness)
         #expect(mode.quitsWhenHomeUnusable)
     }
 

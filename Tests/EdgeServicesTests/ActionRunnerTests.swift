@@ -144,6 +144,13 @@ private let example = URL(string: "https://example.com")!
         ActionRunner(workspace: FakeWorkspace(), keys: keys, commands: commands, media: media, pages: { pages })
     }
 
+    // Checks that a level action from the layout fails with "not available" until a service exists.
+    @Test func levelNotAvailable() async {
+        let runner = makeRunner()
+        let result = await runner.run(.level(control: .volume, op: .toggleMute), origin: .layout)
+        #expect(failure(result) == .failed("not available"))
+    }
+
     // Checks that a media action goes to the media controller.
     @Test func mediaGoesToController() async {
         let media = FakeMedia()

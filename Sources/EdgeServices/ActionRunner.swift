@@ -88,6 +88,8 @@ public final class ActionRunner: Sendable {
         case .timer(let id, let op):
             guard let timers else { return .failure(RunFailure(.failed("no timer"))) }
             return await attempt { try await timers.perform(op, id: id) }
+        case .level:
+            return .failure(RunFailure(thrown: LevelNotAvailable()))
         case .page(let target):
             return await MainActor.run {
                 guard let switcher = pages() else { return .failure(RunFailure(.failed("no page switcher"))) }
@@ -162,6 +164,11 @@ struct RunFailure: Error {
         }
         return String(describing: type(of: error))
     }
+}
+
+/// The level services do not exist yet, so a layout `level` action fails with this cause.
+struct LevelNotAvailable: FixedCauseError {
+    var cause: String { "not available" }
 }
 
 private struct Dispatcher: ActionDispatching {

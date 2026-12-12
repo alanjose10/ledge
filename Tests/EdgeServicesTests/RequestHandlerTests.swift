@@ -272,4 +272,11 @@ private func action(_ text: String) throws -> JSONValue {
         #expect(failureCode(reply) == .forbidden)
         #expect(timers.calls.isEmpty)
     }
+
+    // Checks that the socket cannot run a level action.
+    @Test func levelActionForbidden() async throws {
+        let handler = makeHandler()
+        let reply = await handler.handle(.action(try action(#"{"kind":"level","control":"edgeBrightness","op":"set","value":0.3}"#)))
+        #expect(failureCode(reply) == .forbidden)
+    }
 }

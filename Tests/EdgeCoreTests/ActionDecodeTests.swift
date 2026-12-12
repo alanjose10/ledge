@@ -100,4 +100,53 @@ private func decode(_ json: String) throws -> Action {
         #expect(throws: (any Error).self) { try decode(#"{"kind":"timer","id":"focus","op":"stop"}"#) }
         #expect(throws: (any Error).self) { try decode(#"{"kind":"timer","id":"focus"}"#) }
     }
+
+    // Checks that the level action decodes the spec examples, defaults final to true, and accepts 0 and 1.
+    @Test func decodesLevel() throws {
+        #expect(
+            try decode(#"{"kind":"level","control":"volume","op":"set","value":0.4}"#)
+                == .level(control: .volume, op: .set(value: 0.4, final: true)))
+        #expect(try decode(#"{"kind":"level","control":"volume","op":"toggle-mute"}"#) == .level(control: .volume, op: .toggleMute))
+        #expect(
+            try decode(#"{"kind":"level","control":"edgeBrightness","op":"set","value":0.3,"final":false}"#)
+                == .level(control: .edgeBrightness, op: .set(value: 0.3, final: false)))
+        #expect(
+            try decode(#"{"kind":"level","control":"volume","op":"set","value":0}"#)
+                == .level(control: .volume, op: .set(value: 0, final: true)))
+        #expect(
+            try decode(#"{"kind":"level","control":"volume","op":"set","value":1}"#)
+                == .level(control: .volume, op: .set(value: 1, final: true)))
+        #expect(Action.level(control: .volume, op: .toggleMute).kind == "level")
+    }
+
+    // Checks that a level action with a missing, bad or out-of-range field is a decode error.
+    @Test func levelErrors() throws {
+        let bad = [
+            #"{"kind":"level","control":"volume","op":"set"}"#,
+            #"{"kind":"level","control":"volume","op":"set","value":-0.1}"#,
+            #"{"kind":"level","control":"volume","op":"set","value":1.1}"#,
+            #"{"kind":"level","control":"volume","op":"set","value":1e999}"#,
+            #"{"kind":"level","control":"volume","op":"set","value":"x"}"#,
+            #"{"kind":"level","op":"set","value":0.5}"#,
+            #"{"kind":"level","control":"brightness","op":"set","value":0.5}"#,
+            #"{"kind":"level","control":"volume","op":"mute"}"#,
+            #"{"kind":"level","control":"volume"}"#,
+            #"{"kind":"level","control":"edgeBrightness","op":"toggle-mute"}"#,
+        ]
+        for json in bad {
+            #expect(throws: (any Error).self, "\(json)") { try decode(json) }
+        }
+        let nan = JSONValue.object(["kind": .string("level"), "control": .string("volume"), "op": .string("set"), "value": .number(.nan)])
+        #expect(throws: (any Error).self) { try nan.decode(Action.self) }
+    }
+
+    // Checks that each level control has its topic, label and problem text.
+    @Test func levelControlNames() {
+        #expect(LevelControl.volume.topic.name == "core.volume")
+        #expect(LevelControl.edgeBrightness.topic.name == "core.edge-brightness")
+        #expect(LevelControl.volume.defaultLabel == "Volume")
+        #expect(LevelControl.edgeBrightness.defaultLabel == "Edge")
+        #expect(LevelControl.volume.problemText == "No volume control")
+        #expect(LevelControl.edgeBrightness.problemText == "Edge does not answer")
+    }
 }
