@@ -16,10 +16,6 @@ import EdgeServices
     private var gesture = GestureTarget<ViewRef>()
     /// A slow drag moves less than a point for each sample, so without the rest the content stalls.
     private var rounder = ScrollRounder()
-    /// Counts of one momentum, for the debug log of a fling: events sent, their pixel sum, and events with no view.
-    private var momentumSent = 0
-    private var momentumSum = 0
-    private var momentumDropped = 0
 
     init(panel: DashboardPanel, pages: any PageSwitching) {
         self.panel = panel
@@ -44,19 +40,14 @@ import EdgeServices
                 let target = gesture.scroll(phase) {
                     ViewRef(view: panel.contentView?.hitTest(windowPoint(lastPoint)))
                 }
-                if phase == .began {
-                    EdgeLog.touch.debug("panel scroll target=\(Self.typeName(target?.view), privacy: .public)")
-                }
                 sendScroll(
                     whole, scrollPhase: ScrollEventValues.scrollPhase(phase), momentumPhase: 0, to: target?.view,
                     lastPoint: lastPoint)
             case .momentum(let dy, let phase):
                 let whole = rounder.whole(dy, starts: phase == .begin, ends: phase == .end)
-                let view = gesture.momentum(phase)?.view
-                noteMomentum(whole, phase: phase, view: view)
                 sendScroll(
                     whole, scrollPhase: 0, momentumPhase: ScrollEventValues.momentumPhase(phase),
-                    to: view, lastPoint: lastPoint)
+                    to: gesture.momentum(phase)?.view, lastPoint: lastPoint)
             case .dragChanged(let point):
                 postMouse(.leftMouseDragged, at: windowPoint(point))
             case .dragEnded(let point):
@@ -66,26 +57,6 @@ import EdgeServices
                 try? pages.switchPage(target)
             }
         }
-    }
-
-    private func noteMomentum(_ whole: Int32, phase: MomentumPhase, view: NSView?) {
-        if phase == .begin {
-            momentumSent = 0
-            momentumSum = 0
-            momentumDropped = 0
-            EdgeLog.touch.debug(
-                "panel momentum begin target=\(Self.typeName(view), privacy: .public) dy=\(whole, privacy: .public)")
-        }
-        if view == nil { momentumDropped += 1 } else { momentumSent += 1 }
-        momentumSum += Int(whole)
-        if phase == .end {
-            EdgeLog.touch.debug(
-                "panel momentum end sent=\(self.momentumSent, privacy: .public) sum=\(self.momentumSum, privacy: .public) dropped=\(self.momentumDropped, privacy: .public)")
-        }
-    }
-
-    private static func typeName(_ view: NSView?) -> String {
-        view.map { String(describing: type(of: $0)) } ?? "none"
     }
 
     private func windowPoint(_ point: CGPoint) -> CGPoint {

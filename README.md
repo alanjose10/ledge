@@ -1258,7 +1258,7 @@ Unlock checks, on the Edge, with **Displays have separate Spaces** on and two Sp
 Momentum checks, on the Edge:
 
 - [ ] A flick in a long web page goes on after the lift and slows down. The web view follows the momentum events.
-  Check a local page and the YouTube Music tile. The `--debug` log shows `panel momentum begin target=WidgetWebView`.
+  Check a local page and the YouTube Music tile.
 - [ ] A slow drag that stops before the lift does not go on.
 - [ ] A touch during a fling stops it at once. It does not open the link under the finger. The log shows `momentum stop`.
 - [ ] In a long local page, flick to the bottom and to the top. Let the fling end by itself, and also stop it with a touch.
