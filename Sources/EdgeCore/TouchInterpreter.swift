@@ -41,6 +41,8 @@ public enum TouchOutput: Sendable, Equatable {
     case scroll(dy: CGFloat, phase: ScrollPhase)
     case page(PageTarget)
     case momentum(dy: CGFloat, phase: MomentumPhase)
+    case dragChanged(CGPoint)
+    case dragEnded(CGPoint)
 }
 
 /// Turns touch samples into press, scroll and page outputs. Points have a top-left origin.
@@ -52,6 +54,10 @@ public struct TouchInterpreter {
         case undecided(start: CGPoint)
         case swiping(start: CGPoint)
         case scrolling(lastY: CGFloat, window: VelocityWindow)
+        case targetPressing(start: CGPoint, time: TimeInterval, held: Bool)
+        case dragging(last: CGPoint)
+        /// A stop touch on a drag target. It gives no output up to its lift.
+        case inert
         case coasting(curve: MomentumCurve, liftTime: TimeInterval, sentUntil: TimeInterval)
     }
 
@@ -64,14 +70,20 @@ public struct TouchInterpreter {
         self.unit = unit
     }
 
-    public mutating func handle(down: Bool, point: CGPoint, time: TimeInterval) -> [TouchOutput] {
+    public mutating func handle(
+        down: Bool, point: CGPoint, time: TimeInterval, onDragTarget: Bool = false
+    ) -> [TouchOutput] {
         switch state {
         case .idle:
             guard down else { return [] }
             if stopMark {
                 stopMark = false
-                state = .pressing(start: point, time: time, pressed: false)
+                state = onDragTarget ? .inert : .pressing(start: point, time: time, pressed: false)
                 return []
+            }
+            if onDragTarget {
+                state = .targetPressing(start: point, time: time, held: false)
+                return [.press(point)]
             }
             state = .pressing(start: point, time: time, pressed: true)
             return [.press(point)]
@@ -132,11 +144,37 @@ public struct TouchInterpreter {
             let dy = point.y - lastY
             return dy == 0 ? [] : [.scroll(dy: dy, phase: .changed)]
 
+        case .targetPressing(let start, let startTime, let held):
+            guard down else {
+                state = .idle
+                return held ? [.cancelPress] : [.release(start)]
+            }
+            if distance(from: start, to: point) > TouchTuning.dragDeadZone * unit {
+                state = .dragging(last: point)
+                return [.dragChanged(point)]
+            }
+            if !held, time - startTime >= TouchTuning.holdSeconds {
+                state = .targetPressing(start: start, time: startTime, held: true)
+            }
+            return []
+
+        case .dragging(let last):
+            guard down else {
+                state = .idle
+                return [.dragEnded(last)]
+            }
+            state = .dragging(last: point)
+            return [.dragChanged(point)]
+
+        case .inert:
+            if !down { state = .idle }
+            return []
+
         case .coasting:
             guard down else { return [] }
             // A caller that skips stopMomentum() still gets a stop touch.
             let stopped = stopMomentum().outputs
-            return stopped + handle(down: true, point: point, time: time)
+            return stopped + handle(down: true, point: point, time: time, onDragTarget: onDragTarget)
         }
     }
 
@@ -177,7 +215,9 @@ public struct TouchInterpreter {
         case .pressing(_, _, let pressed), .locked(_, let pressed): return cancel(pressed)
         case .scrolling: return [.scroll(dy: 0, phase: .ended)]
         case .coasting: return [.momentum(dy: 0, phase: .end)]
-        case .idle, .undecided, .swiping: return []
+        case .targetPressing: return [.cancelPress]
+        case .dragging(let last): return [.dragEnded(last)]
+        case .idle, .undecided, .swiping, .inert: return []
         }
     }
 

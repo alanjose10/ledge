@@ -140,7 +140,7 @@ import IOKit.pwr_mgt
             case .scroll(let dy, let phase):
                 if phase == .began { EdgeLog.touch.info("scroll") }
                 sendScroll(dy: dy, phase: phase)
-            case .momentum:
+            case .momentum, .dragChanged, .dragEnded:
                 break
             case .page(let target):
                 EdgeLog.touch.info("page \(String(describing: target), privacy: .public)")

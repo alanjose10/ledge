@@ -11,9 +11,9 @@ import Testing
         init(unit: CGFloat = 1) { interpreter = TouchInterpreter(unit: unit) }
 
         @discardableResult
-        mutating func feed(_ x: CGFloat, _ y: CGFloat, down: Bool = true) -> [TouchOutput] {
+        mutating func feed(_ x: CGFloat, _ y: CGFloat, down: Bool = true, target: Bool = false) -> [TouchOutput] {
             defer { time += 0.008 }
-            return interpreter.handle(down: down, point: CGPoint(x: x, y: y), time: time)
+            return interpreter.handle(down: down, point: CGPoint(x: x, y: y), time: time, onDragTarget: target)
         }
 
         mutating func wait(_ seconds: TimeInterval, _ x: CGFloat, _ y: CGFloat) -> [TouchOutput] {
@@ -404,5 +404,101 @@ import Testing
         #expect(f.interpreter.needsFrames)
         var g = Feeder()
         #expect(g.interpreter.tick(time: 5) == [])
+    }
+
+    // Checks that a still touch on a drag target gives a press and then a release at the start point.
+    @Test func targetTap() {
+        var f = Feeder()
+        #expect(f.feed(500, 300, target: true) == [.press(CGPoint(x: 500, y: 300))])
+        #expect(f.feed(501, 300, target: true) == [])
+        #expect(f.feed(502, 301, target: true) == [])
+        #expect(f.feed(503, 300, target: true) == [])
+        #expect(f.feed(503, 300, down: false) == [.release(CGPoint(x: 500, y: 300))])
+    }
+
+    // Checks that a drag on a target gives dragChanged at each sample and dragEnded at the last down point.
+    @Test func targetDrag() {
+        var f = Feeder()
+        f.feed(500, 300, target: true)
+        #expect(f.feed(505, 300, target: true) == [.dragChanged(CGPoint(x: 505, y: 300))])
+        #expect(f.feed(515, 300, target: true) == [.dragChanged(CGPoint(x: 515, y: 300))])
+        #expect(f.feed(520, 300, down: false) == [.dragEnded(CGPoint(x: 515, y: 300))])
+        #expect(!f.interpreter.needsFrames)
+    }
+
+    // Checks that a drag on a target gives no page, no scroll, no momentum and no cancelPress.
+    @Test func targetNoPageNoScroll() {
+        var f = Feeder()
+        var out = f.feed(800, 300, target: true)
+        for i in 1...30 { out += f.feed(800 - CGFloat(i) * 10, 300, target: true) }
+        out += f.feed(500, 300, down: false)
+        #expect(!out.contains(.page(.next)))
+        #expect(!out.contains(.cancelPress))
+        var g = Feeder()
+        var vertical = g.feed(500, 100, target: true)
+        for i in 1...10 { vertical += g.feed(500, 100 + CGFloat(i) * 20, target: true) }
+        vertical += g.feed(500, 300, down: false)
+        let scrolled = vertical.contains { if case .scroll = $0 { true } else if case .momentum = $0 { true } else { false } }
+        #expect(!scrolled)
+        #expect(!g.interpreter.needsFrames)
+    }
+
+    // Checks that a still hold on a target gives cancelPress at the lift.
+    @Test func targetHoldThenRelease() {
+        var f = Feeder()
+        f.feed(500, 300, target: true)
+        #expect(f.wait(0.6, 500, 300) == [])
+        #expect(f.feed(500, 300, down: false) == [.cancelPress])
+    }
+
+    // Checks that a move after the hold time still starts a drag on a target.
+    @Test func targetHoldThenMove() {
+        var f = Feeder()
+        f.feed(500, 300, target: true)
+        _ = f.wait(0.6, 500, 300)
+        #expect(f.feed(520, 300, target: true) == [.dragChanged(CGPoint(x: 520, y: 300))])
+        #expect(f.feed(520, 300, down: false) == [.dragEnded(CGPoint(x: 520, y: 300))])
+    }
+
+    // Checks that the drag dead zone scales with the unit: 8 points at unit 2.
+    @Test func deadZoneUsesUnit() {
+        var f = Feeder(unit: 2)
+        f.feed(500, 300, target: true)
+        #expect(f.feed(506, 300, target: true) == [])
+        #expect(f.feed(509, 300, target: true) == [.dragChanged(CGPoint(x: 509, y: 300))])
+    }
+
+    // Checks that only the first sample of a touch reads onDragTarget.
+    @Test func onDragTargetReadOnce() {
+        var f = Feeder()
+        f.feed(500, 100)
+        var out: [TouchOutput] = []
+        for i in 1...6 { out += f.feed(500, 100 + CGFloat(i) * 12, target: true) }
+        #expect(out.contains(.cancelPress))
+        #expect(out.contains(.scroll(dy: 12, phase: .changed)))
+        let dragged = out.contains { if case .dragChanged = $0 { true } else { false } }
+        #expect(!dragged)
+    }
+
+    // Checks that reset ends a drag with dragEnded and cancels a pending press on a target.
+    @Test func resetOnTarget() {
+        var f = Feeder()
+        f.feed(500, 300, target: true)
+        f.feed(520, 300, target: true)
+        #expect(f.interpreter.reset() == [.dragEnded(CGPoint(x: 520, y: 300))])
+        var g = Feeder()
+        g.feed(500, 300, target: true)
+        #expect(g.interpreter.reset() == [.cancelPress])
+    }
+
+    // Checks that a stop touch on a target gives nothing until its lift, and never starts a drag.
+    @Test func stopTouchOnTarget() {
+        var f = Feeder()
+        _ = flick(&f)
+        #expect(f.interpreter.stopMomentum().stopped)
+        #expect(f.feed(500, 300, target: true) == [])
+        for i in 1...10 { #expect(f.feed(500, 300 + CGFloat(i) * 10, target: true) == []) }
+        #expect(f.feed(500, 400, down: false) == [])
+        #expect(f.feed(500, 300, target: true) == [.press(CGPoint(x: 500, y: 300))])
     }
 }
