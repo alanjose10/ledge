@@ -13,7 +13,7 @@ import EdgeCore
             problem: nil)
     }
 
-    // Checks that the registry size rules refuse 1x1 and accept 2x1, 3x1 and 4x2.
+    // Checks that the registry size rule refuses 1x1 and accepts the tall and the wide sizes.
     @Test func sizeRule() throws {
         let registry = WidgetRegistry()
         registerBuiltIns(registry, loadsWebPages: false)
@@ -24,9 +24,40 @@ import EdgeCore
             try LayoutLoader.load(layout(w, h), sizeRule: registry.sizeRule(for:)).get().pages[0].widgets[0].problem
         }
         #expect(try problem(1, 1) == .unsupportedSize)
-        #expect(try problem(2, 1) == nil)
-        #expect(try problem(3, 1) == nil)
-        #expect(try problem(4, 2) == nil)
+        for (w, h) in [(1, 2), (2, 1), (1, 3), (3, 1), (2, 2), (4, 2)] {
+            #expect(try problem(w, h) == nil, "\(w)x\(h)")
+        }
+    }
+
+    // Checks that the icon zone is the square of the short side at the bottom end of a tall pill.
+    @Test func iconHitVerticalAtBottom() {
+        let hit = SliderWidget.iconHit(tile: CGSize(width: 152, height: 352), axis: .vertical)
+        #expect(hit == CGRect(x: 0, y: 200, width: 152, height: 152))
+        #expect(hit.contains(CGPoint(x: 76, y: 300)))
+        #expect(!hit.contains(CGPoint(x: 76, y: 40)))
+    }
+
+    // Checks that the icon zone is the square of the short side at the left end of a wide pill.
+    @Test func iconHitHorizontalAtLeft() {
+        let hit = SliderWidget.iconHit(tile: CGSize(width: 472, height: 172), axis: .horizontal)
+        #expect(hit == CGRect(x: 0, y: 0, width: 172, height: 172))
+        #expect(!hit.contains(CGPoint(x: 400, y: 86)))
+    }
+
+    // Checks that the fill grows from the bottom of a tall pill and from the left of a wide pill.
+    @Test func fillRect() {
+        #expect(SliderWidget.fillRect(level: 0.42, in: CGSize(width: 100, height: 200), axis: .vertical)
+            == CGRect(x: 0, y: 116, width: 100, height: 84))
+        #expect(SliderWidget.fillRect(level: 0.25, in: CGSize(width: 400, height: 100), axis: .horizontal)
+            == CGRect(x: 0, y: 0, width: 100, height: 100))
+    }
+
+    // Checks that a level out of 0...1 or not a number gives a fill inside the pill.
+    @Test func fillRectClamps() {
+        let size = CGSize(width: 100, height: 200)
+        #expect(SliderWidget.fillRect(level: 1.5, in: size, axis: .vertical) == CGRect(origin: .zero, size: size))
+        #expect(SliderWidget.fillRect(level: -1, in: size, axis: .vertical).height == 0)
+        #expect(SliderWidget.fillRect(level: .nan, in: size, axis: .horizontal).width == 0)
     }
 
     // Checks that a control that is not a level control gives an error tile.
@@ -75,7 +106,7 @@ import EdgeCore
     private func gesture(onIcon: Bool, muteTap: Bool = true, level: Double = 0.4) -> SliderGesture {
         SliderGesture(
             start: CGPoint(x: onIcon ? 30 : 300, y: 60), startLevel: level, onIcon: onIcon, muteTap: muteTap,
-            trackLength: 500, deadZone: dead)
+            axis: .horizontal, trackLength: 500, deadZone: dead)
     }
 
     // Checks that a tap off the icon sends nothing and never offers a level.
@@ -148,7 +179,8 @@ import EdgeCore
     // Checks that a tap on the icon ends outside the tile sends nothing.
     @Test func iconTapEndingOutsideTileSendsNothing() {
         var g = SliderGesture(
-            start: CGPoint(x: 2, y: 60), startLevel: 0.4, onIcon: true, muteTap: true, trackLength: 500, deadZone: 4)
+            start: CGPoint(x: 2, y: 60), startLevel: 0.4, onIcon: true, muteTap: true, axis: .horizontal,
+            trackLength: 500, deadZone: 4)
         #expect(g.end(at: CGPoint(x: -1, y: 60), tile: tile) == .nothing)
     }
 
@@ -164,7 +196,8 @@ import EdgeCore
     // Checks that a bad track length gives no change of the level.
     @Test func zeroTrackKeepsLevel() {
         var g = SliderGesture(
-            start: CGPoint(x: 300, y: 60), startLevel: 0.4, onIcon: false, muteTap: true, trackLength: 0, deadZone: 4)
+            start: CGPoint(x: 300, y: 60), startLevel: 0.4, onIcon: false, muteTap: true, axis: .horizontal,
+            trackLength: 0, deadZone: 4)
         let step = g.change(to: CGPoint(x: 400, y: 60))
         #expect(step == 0.4)
     }
@@ -177,8 +210,60 @@ import EdgeCore
         #expect(!stale.continues(touchStartingAt: newStart))
         #expect(stale.continues(touchStartingAt: CGPoint(x: 300, y: 60)))
         var fresh = SliderGesture(
-            start: newStart, startLevel: 0.4, onIcon: false, muteTap: true, trackLength: 500, deadZone: dead)
+            start: newStart, startLevel: 0.4, onIcon: false, muteTap: true, axis: .horizontal, trackLength: 500,
+            deadZone: dead)
         #expect(fresh.change(to: newStart) == nil)
         #expect(fresh.end(at: newStart, tile: tile) == .nothing)
+    }
+
+    // A tall pill of 152x352 with the touch in the middle of the track.
+    private func vertical(onIcon: Bool = false, level: Double = 0.4) -> SliderGesture {
+        SliderGesture(
+            start: CGPoint(x: 76, y: onIcon ? 280 : 150), startLevel: level, onIcon: onIcon, muteTap: true,
+            axis: .vertical, trackLength: 312, deadZone: dead)
+    }
+
+    // Checks that a drag up past the dead zone raises the level of a vertical slider.
+    @Test func verticalDragUpRaises() {
+        var g = vertical()
+        let step = g.change(to: CGPoint(x: 76, y: 150 - 4 - 78))
+        #expect(step != nil && abs(step! - 0.65) < 1e-9)
+        guard case .final(let value) = g.end(at: CGPoint(x: 76, y: 150 - 4 - 78), tile: CGSize(width: 152, height: 352))
+        else {
+            Issue.record("Expected final")
+            return
+        }
+        #expect(abs(value - 0.65) < 1e-9)
+    }
+
+    // Checks that a drag down past the dead zone lowers the level of a vertical slider.
+    @Test func verticalDragDownLowers() {
+        var g = vertical()
+        let step = g.change(to: CGPoint(x: 76, y: 150 + 4 + 78))
+        #expect(step != nil && abs(step! - 0.15) < 1e-9)
+    }
+
+    // Checks that a tap on a vertical slider sends nothing and offers no level.
+    @Test func verticalTapSendsNothing() {
+        var g = vertical()
+        #expect(g.change(to: CGPoint(x: 78, y: 147)) == nil)
+        #expect(g.end(at: CGPoint(x: 78, y: 147), tile: CGSize(width: 152, height: 352)) == .nothing)
+    }
+
+    // Checks that a sideways move alone on a vertical slider sends nothing.
+    @Test func verticalSidewaysMoveSendsNothing() {
+        var g = vertical()
+        #expect(g.change(to: CGPoint(x: 140, y: 150)) == nil)
+        #expect(g.end(at: CGPoint(x: 140, y: 150), tile: CGSize(width: 152, height: 352)) == .nothing)
+    }
+
+    // Checks that a tap on the icon at the bottom of a vertical volume slider toggles the mute.
+    @Test func verticalIconTapTogglesMute() {
+        let tile = CGSize(width: 152, height: 352)
+        let start = CGPoint(x: 76, y: 280)
+        #expect(SliderWidget.iconHit(tile: tile, axis: .vertical).contains(start))
+        var g = vertical(onIcon: true)
+        #expect(g.change(to: CGPoint(x: 77, y: 281)) == nil)
+        #expect(g.end(at: CGPoint(x: 77, y: 281), tile: tile) == .toggleMute)
     }
 }

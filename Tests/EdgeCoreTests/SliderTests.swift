@@ -34,6 +34,25 @@ import Testing
         #expect(throws: (any Error).self) { try config(json) }
     }
 
+    // Checks that a tall tile is vertical, and that a wide tile and a square tile are horizontal.
+    @Test func axisFromSize() {
+        #expect(SliderMath.axis(for: CGSize(width: 120, height: 240)) == .vertical)
+        #expect(SliderMath.axis(for: CGSize(width: 240, height: 120)) == .horizontal)
+        #expect(SliderMath.axis(for: CGSize(width: 150, height: 150)) == .horizontal)
+    }
+
+    // Checks that a move up is positive on the vertical axis, and that the other axis has no effect.
+    @Test func alongVertical() {
+        #expect(SliderMath.along(CGPoint(x: 60, y: 200), CGPoint(x: 90, y: 150), axis: .vertical) == 50)
+        #expect(SliderMath.along(CGPoint(x: 60, y: 200), CGPoint(x: 60, y: 230), axis: .vertical) == -30)
+    }
+
+    // Checks that a move right is positive on the horizontal axis, and that the other axis has no effect.
+    @Test func alongHorizontal() {
+        #expect(SliderMath.along(CGPoint(x: 100, y: 60), CGPoint(x: 140, y: 10), axis: .horizontal) == 40)
+        #expect(SliderMath.along(CGPoint(x: 100, y: 60), CGPoint(x: 75, y: 60), axis: .horizontal) == -25)
+    }
+
     // Checks the relative change with the dead zone taken off the drag distance.
     @Test func relativeChange() {
         #expect(SliderMath.level(start: 0.5, dx: 104, trackLength: 400, deadZone: 4) == 0.75)

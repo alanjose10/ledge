@@ -12,6 +12,7 @@ private struct NoActions: ActionDispatching {
 /// It runs only with `EDGE_SNAPSHOT_DIR`. `EDGE_SNAPSHOT_LAYOUT` names a layout file; the default layout is used
 /// without it. The window is never shown, and the web widget loads no page.
 /// `EDGE_SNAPSHOT_STATES` and `EDGE_SNAPSHOT_WAIT_MS` change the sample sessions and the time before each picture.
+/// `EDGE_SNAPSHOT_MUTED=1` mutes the sample volume, so a volume slider shows its muted look.
 private let snapshotDirectory = ProcessInfo.processInfo.environment["EDGE_SNAPSHOT_DIR"]
 
 @MainActor @Suite struct SnapshotTests {
@@ -131,7 +132,8 @@ private let snapshotDirectory = ProcessInfo.processInfo.environment["EDGE_SNAPSH
                     timed("Book club", "Home", "#BF5AF2", from: 36_000, to: 39_600),
                 ]),
             ]))
-        try await store.publish(Topic("core.volume")!, LevelTopicValue.volume(level: 0.42, muted: ProcessInfo.processInfo.environment["EDGE_SNAPSHOT_MUTED"] == "1"))
+        let muted = ProcessInfo.processInfo.environment["EDGE_SNAPSHOT_MUTED"] == "1"
+        try await store.publish(Topic("core.volume")!, LevelTopicValue.volume(level: 0.42, muted: muted))
         try await store.publish(
             Topic("core.edge-brightness")!, .object(["level": .number(0.95), "raw": .number(95), "max": .number(100)]))
         let timers: [(String, TimerState)] = [

@@ -29,7 +29,26 @@ public struct SliderConfig: Decodable, Sendable, Equatable {
     }
 }
 
+public enum SliderAxis: Sendable, Equatable {
+    case horizontal, vertical
+}
+
 public enum SliderMath {
+    /// A tile taller than wide is vertical. Any other tile is horizontal.
+    public static func axis(for size: CGSize) -> SliderAxis {
+        size.height > size.width ? .vertical : .horizontal
+    }
+
+    /// The movement along the axis, positive in the direction that raises the value. The origin is top left, so up
+    /// is a smaller y.
+    public static func along(_ from: CGPoint, _ to: CGPoint, axis: SliderAxis) -> CGFloat {
+        switch axis {
+        case .horizontal: to.x - from.x
+        case .vertical: from.y - to.y
+        }
+    }
+
+
     /// The level after a drag of `dx` points from `start`. The dead zone comes off the distance, so the value does
     /// not jump when the drag leaves it.
     public static func level(start: Double, dx: CGFloat, trackLength: CGFloat, deadZone: CGFloat) -> Double {

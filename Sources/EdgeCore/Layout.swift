@@ -47,6 +47,8 @@ public enum SizeRule: Sendable {
     case any
     case fixed([GridSize])
     case atLeast(GridSize)
+    /// A size at or above one of the minimums, such as tall or wide but not 1x1.
+    case atLeastOneOf([GridSize])
 
     public func allows(_ size: GridSize) -> Bool {
         switch self {
@@ -56,6 +58,8 @@ public enum SizeRule: Sendable {
             return sizes.contains(size)
         case .atLeast(let minimum):
             return size.columns >= minimum.columns && size.rows >= minimum.rows
+        case .atLeastOneOf(let minimums):
+            return minimums.contains { SizeRule.atLeast($0).allows(size) }
         }
     }
 }
