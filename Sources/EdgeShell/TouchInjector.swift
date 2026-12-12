@@ -114,7 +114,7 @@ import IOKit.pwr_mgt
         case .wakeAndDrop:
             EdgeLog.touch.info("wake")
             declareUserActivity()
-        case .drop:
+        case .drop, .otherApp:
             if isNewTouch { EdgeLog.touch.info("drop") }
         case .deliver:
             guard let screen else { return }

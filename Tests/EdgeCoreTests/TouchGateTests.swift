@@ -112,4 +112,63 @@ import Testing
         #expect(gate.decide(down: false) == .drop)
         #expect(gate.decide(down: true) == .deliver)
     }
+
+    // Checks the order of the rules, with one row for each case of the spec.
+    @Test func ruleOrder() {
+        var asleepLocked = gate { $0.displaysAsleep = true; $0.screenLocked = true }
+        #expect(asleepLocked.decide(down: true) == .wakeAndDrop)
+        var locked = gate { $0.screenLocked = true; $0.edgeUnlocked = true; $0.panelSpaceVisible = false; $0.touchOtherApps = true }
+        #expect(locked.decide(down: true) == .drop)
+        var saver = gate { $0.screenSaver = true; $0.edgeUnlocked = true; $0.panelSpaceVisible = false; $0.touchOtherApps = true }
+        #expect(saver.decide(down: true) == .drop)
+        var inactive = gate { $0.sessionInactive = true; $0.edgeUnlocked = true; $0.panelSpaceVisible = false; $0.touchOtherApps = true }
+        #expect(inactive.decide(down: true) == .drop)
+        var elsewhere = gate { $0.panelOnEdge = false; $0.edgeUnlocked = true; $0.panelSpaceVisible = false; $0.touchOtherApps = true }
+        #expect(elsewhere.decide(down: true) == .drop)
+        var hiddenOn = gate { $0.edgeUnlocked = true; $0.panelSpaceVisible = false; $0.touchOtherApps = true }
+        #expect(hiddenOn.decide(down: true) == .otherApp)
+        var hiddenOff = gate { $0.edgeUnlocked = true; $0.panelSpaceVisible = false }
+        #expect(hiddenOff.decide(down: true) == .drop)
+        var visible = gate { $0.edgeUnlocked = true; $0.panelSpaceVisible = true; $0.touchOtherApps = true }
+        #expect(visible.decide(down: true) == .deliver)
+        var lockedEdge = gate { $0.edgeUnlocked = false; $0.panelSpaceVisible = false; $0.touchOtherApps = true }
+        #expect(lockedEdge.decide(down: true) == .deliver)
+        var dashboardOff = gate { $0.dashboardOn = false }
+        #expect(dashboardOff.decide(down: true) == .drop)
+        var dashboardOffOther = gate { $0.dashboardOn = false; $0.touchOtherApps = true }
+        #expect(dashboardOffOther.decide(down: true) == .otherApp)
+        var dashboardOffLocked = gate { $0.dashboardOn = false; $0.touchOtherApps = true; $0.screenLocked = true }
+        #expect(dashboardOffLocked.decide(down: true) == .drop)
+        var dashboardOffAsleep = gate { $0.dashboardOn = false; $0.displaysAsleep = true }
+        #expect(dashboardOffAsleep.decide(down: true) == .wakeAndDrop)
+    }
+
+    // Checks that an other-app touch stays other-app until the release, and the next touch sees the new setting.
+    @Test func otherAppLatches() {
+        var gate = gate { $0.edgeUnlocked = true; $0.panelSpaceVisible = false; $0.touchOtherApps = true }
+        #expect(gate.decide(down: true) == .otherApp)
+        gate.conditions.touchOtherApps = false
+        #expect(gate.decide(down: true) == .otherApp)
+        #expect(gate.decide(down: false) == .otherApp)
+        #expect(gate.decide(down: true) == .drop)
+    }
+
+    // Checks that a delivered touch stays delivered when the dashboard goes off mid-touch.
+    @Test func dashboardOffLatches() {
+        var gate = gate()
+        #expect(gate.decide(down: true) == .deliver)
+        gate.conditions.dashboardOn = false
+        #expect(gate.decide(down: true) == .deliver)
+        #expect(gate.decide(down: false) == .deliver)
+        #expect(gate.decide(down: true) == .drop)
+    }
+
+    // Checks that currentDecision ignores the latch, while decide keeps the latched answer.
+    @Test func currentDecisionHasNoLatch() {
+        var gate = gate()
+        #expect(gate.decide(down: true) == .deliver)
+        gate.conditions.screenLocked = true
+        #expect(gate.currentDecision == .drop)
+        #expect(gate.decide(down: true) == .deliver)
+    }
 }
