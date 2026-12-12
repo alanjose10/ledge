@@ -131,6 +131,9 @@ private let snapshotDirectory = ProcessInfo.processInfo.environment["EDGE_SNAPSH
                     timed("Book club", "Home", "#BF5AF2", from: 36_000, to: 39_600),
                 ]),
             ]))
+        try await store.publish(Topic("core.volume")!, LevelTopicValue.volume(level: 0.42, muted: ProcessInfo.processInfo.environment["EDGE_SNAPSHOT_MUTED"] == "1"))
+        try await store.publish(
+            Topic("core.edge-brightness")!, .object(["level": .number(0.95), "raw": .number(95), "max": .number(100)]))
         let timers: [(String, TimerState)] = [
             ("focus", .running(duration: 1500, endsAt: now.addingTimeInterval(840))),
             ("timer-run-1x1", .running(duration: 1500, endsAt: now.addingTimeInterval(840))),
