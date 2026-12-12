@@ -283,6 +283,9 @@ private final class LayoutProblemBox: Sendable {
                     service: touch, panel: panel, model: model, conditions: conditions, ticker: DisplayLinkTicker(),
                     otherApps: otherApps)
                 injector.touchOtherApps = defaults.bool(forKey: StatusItemController.touchOtherAppsKey)
+                injector.onTouchDeviceMissing = { [weak self] missing in
+                    self?.statusItem?.touchDeviceMissing = missing
+                }
                 displayManager.touchInjector = injector
                 injector.screenChanged(displayManager.screen)
                 conditions.start()

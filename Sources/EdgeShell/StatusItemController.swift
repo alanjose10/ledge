@@ -29,6 +29,10 @@ import EdgeWidgets
     var socketAvailable = true
     /// Nil in private mode, which never uses the touch device.
     var touchService: (any TouchService)?
+    /// True when the panel is on the Edge but the Edge has no touch device, as with a video-only link.
+    var touchDeviceMissing = false {
+        didSet { if touchDeviceMissing != oldValue { refresh() } }
+    }
     /// Nil in private mode. The "Experimental: Touch Other Apps" item sets its switch.
     var touchInjector: TouchInjector?
     /// Nil in private mode, or before the app makes the service.
@@ -55,12 +59,16 @@ import EdgeWidgets
         refresh()
     }
 
-    /// Sets the button image from the layout error of the model.
+    static let touchDeviceMissingText = "Edge touch not connected: connect the USB-C cable again"
+
+    /// Sets the button image from the layout error of the model and the touch device.
     func refresh() {
-        let image = if model.layoutError == nil {
-            NSImage(systemSymbolName: "rectangle.split.3x1", accessibilityDescription: "Edge Dashboard")
-        } else {
+        let image = if model.layoutError != nil {
             NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: "Layout error")
+        } else if touchDeviceMissing {
+            NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: "Edge touch not connected")
+        } else {
+            NSImage(systemSymbolName: "rectangle.split.3x1", accessibilityDescription: "Edge Dashboard")
         }
         image?.isTemplate = true
         statusItem.button?.image = image
@@ -69,7 +77,11 @@ import EdgeWidgets
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
 
-        let errors = [model.layoutError, socketAvailable ? nil : "Socket not available"].compactMap { $0 }
+        let errors = [
+            model.layoutError,
+            socketAvailable ? nil : "Socket not available",
+            touchDeviceMissing ? Self.touchDeviceMissingText : nil,
+        ].compactMap { $0 }
         for error in errors {
             let item = NSMenuItem(title: error, action: nil, keyEquivalent: "")
             item.isEnabled = false

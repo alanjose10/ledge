@@ -22,12 +22,17 @@ import IOKit.pwr_mgt
     var touchOtherApps = false
     /// The "Dashboard On/Off" item. `DisplayManager` sets it. The gate reads it at each sample and each frame.
     var dashboardOn = true
+    /// Called with true when the panel is on the Edge but the Edge has no touch device, and with false when this ends.
+    var onTouchDeviceMissing: ((Bool) -> Void)?
 
     private var flow = TouchFlow(unit: 1)
     private var screen: NSScreen?
     /// The frame and the name at the last change. NSScreen can update its frame in place, so the injector keeps copies.
     private var screenKey: (frame: CGRect, name: String)?
     private var panelOnEdge = false
+    private var deviceWatch = TouchDeviceWatch()
+    private var deviceMissing = false
+    private var deviceWatchTimer: Timer?
     private var lastLoggedSpaceVisible: Bool?
     /// The down state of the last sample, so that a drop is logged once for each touch.
     private var fingerDown = false
@@ -58,6 +63,11 @@ import IOKit.pwr_mgt
         ticker.onFrame = { [weak self] time in self?.frame(time) }
         service.onSample = { [weak self] sample in self?.handle(sample) }
         service.onDeviceRemoved = { [weak self] in self?.deviceRemoved() }
+        service.onDevicePresence = { [weak self] present in
+            guard let self else { return }
+            deviceWatch.devicePresent(present, now: Date())
+            publishDeviceWatch()
+        }
         service.start()
     }
 
@@ -74,6 +84,25 @@ import IOKit.pwr_mgt
         panelOnEdge = screen?.localizedName.contains(Self.edgeName) ?? false
         flow = TouchFlow(unit: (screen?.frame.height ?? 720) / 720)
         EdgeLog.touch.info("panel on edge=\(self.panelOnEdge, privacy: .public)")
+        deviceWatch.panelOnEdge(panelOnEdge, now: Date())
+        publishDeviceWatch()
+    }
+
+    /// Sends a change of the warning, and sets a timer for the end of the grace.
+    private func publishDeviceWatch() {
+        let now = Date()
+        let missing = deviceWatch.warns(now: now)
+        deviceWatchTimer?.invalidate()
+        deviceWatchTimer = nil
+        if !missing, let warnTime = deviceWatch.warnTime {
+            deviceWatchTimer = Timer.scheduledTimer(withTimeInterval: warnTime.timeIntervalSince(now), repeats: false) {
+                [weak self] _ in MainActor.assumeIsolated { self?.publishDeviceWatch() }
+            }
+        }
+        guard missing != deviceMissing else { return }
+        deviceMissing = missing
+        EdgeLog.touch.info("touch device missing=\(missing, privacy: .public)")
+        onTouchDeviceMissing?(missing)
     }
 
     /// A page change removes the views of the gesture, so no momentum or drag may go to them.

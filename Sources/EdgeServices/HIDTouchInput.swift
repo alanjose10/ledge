@@ -6,6 +6,8 @@ import IOKit.hid
 public protocol TouchService: AnyObject {
     var onSample: ((TouchSample) -> Void)? { get set }
     var onDeviceRemoved: (() -> Void)? { get set }
+    /// True when the input has a touch device of the Edge, false when it has none. No call before the input opens.
+    var onDevicePresence: ((Bool) -> Void)? { get set }
     func start()
     func stop()
 }
@@ -15,6 +17,7 @@ public protocol TouchService: AnyObject {
 public final class HIDTouchInput: TouchService {
     public var onSample: ((TouchSample) -> Void)?
     public var onDeviceRemoved: (() -> Void)?
+    public var onDevicePresence: ((Bool) -> Void)?
 
     private var manager: IOHIDManager?
     /// The report buffer of each registered device. IOKit writes into it until the device is unregistered.
@@ -70,6 +73,7 @@ public final class HIDTouchInput: TouchService {
         // Without this line, a missing USB link of the Edge looks like a fault of the app.
         let devices = IOHIDManagerCopyDevices(manager) as? Set<IOHIDDevice> ?? []
         if devices.isEmpty { logNoDevice() }
+        onDevicePresence?(!devices.isEmpty)
     }
 
     private func logNoDevice() {
@@ -95,6 +99,7 @@ public final class HIDTouchInput: TouchService {
 
     fileprivate func matched(_ device: IOHIDDevice) {
         EdgeLog.touch.info("device match \(Self.describe(device), privacy: .public)")
+        onDevicePresence?(true)
         guard buffers[device] == nil else { return }
         let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: Self.bufferSize)
         buffers[device] = buffer
@@ -108,7 +113,10 @@ public final class HIDTouchInput: TouchService {
             IOHIDDeviceRegisterInputReportCallback(device, buffer, Self.bufferSize, nil, nil)
             buffer.deallocate()
         }
-        if buffers.isEmpty { logNoDevice() }
+        if buffers.isEmpty {
+            logNoDevice()
+            onDevicePresence?(false)
+        }
         onDeviceRemoved?()
     }
 

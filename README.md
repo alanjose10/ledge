@@ -613,6 +613,10 @@ The `touch` log category shows the state of the device:
 - `no touch device` shows that macOS sees no touch device of the Edge, at start or after a removal.
   Connect a USB-C cable that carries data from the Edge to the Mac. The app then finds the device without a restart.
 
+When the panel is on the Edge and the touch device is absent for 5 s, the [menu bar item](#the-menu-bar-item) shows a warning.
+The 5 s let the USB device come up after the display, at a plug-in. The warning goes away when the app finds the device.
+There is no warning before the app has the Input Monitoring permission, or when the Edge is not connected.
+
 In [private mode](#run-an-isolated-instance) (`EDGE_DASHBOARD_HOME`), the app never opens the touch device.
 
 ## Slider
@@ -1040,11 +1044,12 @@ Touch on the Edge needs the Input Monitoring permission. See [Touch](#touch).
 
 ## The menu bar item
 
-The menu bar item shows a grid symbol. It shows a warning symbol when the layout file has an error.
+The menu bar item shows a grid symbol. It shows a warning symbol when the layout file has an error, or when the Edge has no touch device.
 The menu has these items:
 
 - The layout error, if one exists.
 - **Socket not available**, if the socket did not start. `edgectl` then cannot connect.
+- **Edge touch not connected: connect the USB-C cable again**, if the panel is on the Edge but the Edge has no touch device for 5 s. See [Touch](#touch).
 - **Grant Input Monitoring Permission…** opens the Input Monitoring settings. It shows only when the app does not have the permission.
   It does not show in private mode. See [Touch](#touch).
 - **Grant Calendar Access…** asks for the Calendar permission when you did not decide yet. If you denied it, it opens the Calendars settings.
@@ -1177,6 +1182,8 @@ Weather, calendar and timer checks, on the Edge:
 Touch checks, on the Edge, with the Input Monitoring permission:
 
 - [ ] A tap on each widget type operates it. The cursor does not move.
+- [ ] Disconnect the USB-C data link of the Edge, but keep the video. After 5 s the menu bar item shows a warning symbol, and the menu shows **Edge touch not connected**. Connect the link again: both go away, and touch works with no restart.
+- [ ] Unplug the Edge, with video and USB. No warning shows. Plug it in again: no warning flashes.
 - [ ] A hold on a button with a `holdAction` runs that action. The release runs nothing.
 - [ ] A hold on a button with no `holdAction` runs nothing.
 - [ ] A swipe changes the page in both directions.
