@@ -1,6 +1,6 @@
 # Edge Dashboard, Milestone 6: Touch Polish and Sliders — Design
 
-Status: draft for the owner's approval, 2026-12-12. This document is the design of milestone 6 in
+Status: built, 2026-12-12. The owner checks on the Edge pass in part (see `../plans/m6-deviations.md`). This document is the design of milestone 6 in
 §14 of `design.md`. Its sources are the owner decisions of 2026-12-11 and 2026-12-12, the brightness
 spike and the touch-click spike (both 2026-12-11). The owner added **Dashboard On/Off** (section 10)
 on 2026-12-12. Items that the author decided without the owner
@@ -246,7 +246,11 @@ Rules:
 | `label` | text | `Volume` or `Edge` | Cut with `BoundedText.cut` to 40 characters **[call]**. |
 | `muteTap` | `true` or `false` | `true` for `volume` | A tap on the speaker icon mutes and unmutes. `true` with `edgeBrightness` is a config error **[call]**. |
 
-- Sizes: at least 2×1 **[call]**. The track is horizontal and fills the tile less the icon.
+- Look: the Control Center look of macOS and iOS **[owner]**. The whole tile is a pill.
+- Sizes: 1×2 and larger, or 2×1 and larger. The size 1×1 is a config error **[call]**.
+- Orientation follows the tile shape **[call]**. A tile taller than wide is vertical: the fill grows
+  from the bottom, and a drag up raises the value. Any other tile is horizontal: the fill grows
+  from the left, and a drag right raises the value.
 - A slider with a config error is an error tile. An error tile is not a drag target.
 
 ### 7.2 Touch on a slider
@@ -287,11 +291,12 @@ The mouse uses the same path, because the tile sees normal mouse down, drag and 
 
 `SliderMath` in `EdgeCore` is pure **[call]**.
 
-- The value is relative to the start. The change is the horizontal movement past the dead zone,
-  divided by the track length. The value thus never jumps to the finger.
+- The value is relative to the start. The change is the movement along the slider axis past
+  the dead zone, divided by the track length. Up is positive for a vertical slider. Right is
+  positive for a horizontal slider. The value thus never jumps to the finger.
 - The value is clamped to 0...1. A finger that goes past the end and comes back moves the value
   again only when it is back on the track **[call]**.
-- A tap on the track changes nothing. A tap on the speaker icon of a `volume` slider with `muteTap`
+- A tap on the pill changes nothing. A tap on the speaker icon of a `volume` slider with `muteTap`
   sends `toggle-mute`.
 - A press on a slider that has no current value (a problem state) does nothing.
 
@@ -332,15 +337,22 @@ core.edge-brightness:  { "level": 0.95, "raw": 95, "max": 100 }
 core.edge-brightness:  { "problem": "no-answer" }
 ```
 
-- The tile shows an icon, the label, the track with the fill, and the value in percent.
+- The whole tile is a rounded pill. The corner radius is half the short side. The empty part is a
+  dark translucent `WidgetTheme` color. A light fill grows from the start end: the bottom for a
+  vertical slider, the left for a horizontal slider.
+- The icon is inside the pill, near the start end. It takes the accent color of `WidgetTheme` when
+  the fill covers it. Otherwise it is light on dark.
+- At rest, the tile shows no label and no percent. During a drag, the percent shows near the far
+  end: the top for a vertical slider, the right for a horizontal slider. The label stays only for
+  accessibility.
 - The icon of `volume` shows the level in SF Symbols `speaker.wave.1` to `speaker.wave.3`, and
   `speaker.slash` while muted. The icon of `edgeBrightness` is `sun.max`.
-- A muted slider shows its fill dim. A drag on a muted slider changes the level and unmutes
+- A muted slider shows the icon `speaker.slash` and its fill dim. A drag on a muted slider changes the level and unmutes
   **[call]**, as the macOS volume slider does.
 - During a drag, the tile shows its own drag value and ignores the topic. At the lift it follows the
   topic again **[call]**. The read-back of the Edge can thus correct the value after the lift.
 - `no-volume-control` shows "No volume control". `no-answer`, or no topic value, shows "Edge does
-  not answer". A drag then does nothing.
+  not answer". The pill shows the icon and this text. A drag then does nothing.
 - Colors come from `WidgetTheme`. Sizes scale by `metrics.unit`.
 
 ### 7.6 `VolumeService`
@@ -690,7 +702,7 @@ Sliders:
 
 - [ ] Drag the volume slider. The volume changes with the finger, and the macOS volume shows the
   same value.
-- [ ] Tap the volume track. The value does not change.
+- [ ] Tap the volume pill. The value does not change.
 - [ ] Tap the speaker icon. The volume mutes; tap again, it unmutes.
 - [ ] Press a volume key. The slider shows the new value in 1 s or less.
 - [ ] Change the output to headphones. The slider shows the volume of the headphones.
@@ -700,9 +712,11 @@ Sliders:
   lag, and the value at the lift stays.
 - [ ] Change the brightness with the buttons of the Edge, then change the page and come back. The
   slider shows the new value.
-- [ ] A horizontal drag that starts on a slider does not change the page.
+- [ ] A horizontal drag that starts on a slider does not change the page. This holds for a
+  vertical slider and for a horizontal slider.
+- [ ] On a vertical pill, a drag up raises the value. On a horizontal pill, a drag right raises it.
 - [ ] A drag that starts beside a slider and goes over it changes the page, not the slider.
-- [ ] With the mouse, a drag on a slider works, and a click on the track does nothing.
+- [ ] With the mouse, a drag on a slider works, and a click on the pill does nothing.
 - [ ] The Odyssey brightness does not change during any brightness check.
 
 Dashboard On/Off:
@@ -787,7 +801,7 @@ does not block the milestone.
 
 - Internal type names and the file layout in each target.
 - The final value of each constant in 6.1, 6.2 and 7.2, after a test on the Edge.
-- The look of the slider: the track, the fill, the knob, the percent text, and the dim mute state.
+- The look of the slider: the pill, the fill, the icon color, the percent text, and the dim mute state.
 - The exact DDC bytes, after a check against the spike code. The read wait, if 40 ms is too slow.
 - The CoreAudio property for the volume, after a check on the owner's devices. The options are the
   main element, the channels, or the virtual main volume of AudioToolbox.
@@ -831,7 +845,7 @@ does not block the milestone.
   - Momentum: the constants, and no tap from the touch that stops a fling.
   - Sliders: the `level` action kind with origin `.layout` only, and the topics `core.volume` and
     `core.edge-brightness`.
-  - Sliders: the 2×1 minimum, the horizontal track, the 4-point dead zone and the `muteTap` field.
+  - Sliders: the 1×1 refusal, the orientation rule, the 4-point dead zone and the `muteTap` field.
   - Brightness: the EDID check before a write, and `dlsym` for each private symbol.
   - Other apps: the lock rule before the Space rule, the drop under a menu, and the 150 ms
     activation limit with the AX fallback.
@@ -844,3 +858,6 @@ does not block the milestone.
 - 2026-12-12: The owner parked the Edge screen off (DDC/CI VCP 0xD6). It goes to §14.1 of
   `design.md`, next to Edge brightness by time of day, because the Edge can leave the display list
   while its screen is off.
+- 2026-12-12: The owner asked for the Control Center look for sliders. The slider is a pill, and its orientation follows the tile shape.
+- 2026-12-12: The owner asked for a switch like other macOS menu items. The menu now has a first row **Dashboard** with a self-drawn switch. It replaces the check item of section 10.1.
+- 2026-12-12: The owner parked a sideways scroll inside web tiles. A sideways swipe still changes the page. The owner will revisit it later.

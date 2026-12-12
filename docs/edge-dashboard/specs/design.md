@@ -213,8 +213,9 @@ the touch device is in use and the permission is not granted); Grant Accessibili
 Permission… (only when the layout needs it); Grant Calendar Access… (only when the layout has a
 calendar tile and the access is not full; it asks if the access is not decided, else it opens the Calendars pane
 of Privacy & Security); Reload Layout; Open Layout File; Reveal
-Config Folder; Page (submenu); Display (submenu); Unlock Edge (`edge-unlock.md`); Show Simulator;
+Config Folder; Page (submenu); Display (submenu); Unlock Edge (`edge-unlock.md`); Experimental: Touch Other Apps; Show Simulator;
 Start at Login; Quit.
+The first row is **Dashboard**, with a self-drawn switch, as other macOS menu items have. Off hides the panel and keeps the touch device seized (`m6-touch-polish-sliders.md`).
 Each open of the menu tries the touch seize again, so a grant takes effect with no
 restart.
 
@@ -366,7 +367,7 @@ public actor StateStore {
   topics. A value has at most 32 levels of arrays and objects. A TTL is at most
   315 360 000 s (10 years). A publish above a limit fails with an error.
 - **Reserved namespace.** Only host services publish to `core.*`. The socket rejects it.
-  The socket also refuses `publish` and `delete` under `weather.` and `timer.`, with `reserved_topic`, as under `claude.`. Scripts can still `get`, `list` and `subscribe` there.
+  The services publish `core.volume` and `core.edge-brightness`. The socket also refuses `publish` and `delete` under `weather.` and `timer.`, with `reserved_topic`, as under `claude.`. Scripts can still `get`, `list` and `subscribe` there.
 - **Private topics.** `calendar.today` and the prefix `calendar.` are private. A private topic is in memory only and never goes into `state.json`. The socket refuses `get`, `subscribe`, `publish` and `delete` for it with `forbidden`. `list` and a wider `subscribe` pattern skip it.
 - **Persistence.** The store writes all entries to `state.json` in the config folder, at
   most 1 s after a change. At start it loads the file and drops expired entries. A file
@@ -388,6 +389,7 @@ tests use fakes.
 | `media` | `command`: `toggle`, `next`, `previous` | `NowPlayingService` | Automation |
 | `page` | one of `name`, `index`, or `to` (`"next"` or `"previous"`) | Grid | none |
 | `timer` | `id` (the widget id of a `core.timer`), `op`: `toggle` or `reset` | `TimerService` | none (origin `.layout` only) |
+| `level` | `control`: `volume` or `edgeBrightness`; `op`: `set` (with `value` 0 to 1, optional `final`) or `toggle-mute` (`volume` only) | `VolumeService`, `EdgeBrightnessService` | none (origin `.layout` only) |
 | `multi` | `actions`, optional `delayMs` between them | Runs them in sequence; stops at the first failure | per action |
 
 - **Keys format.** Modifiers `cmd`, `shift`, `opt`, `ctrl`, `fn` plus one key: a
@@ -409,7 +411,7 @@ The draft let any local process run a `keystroke` action through the socket. Tha
 the Accessibility permission of the app to all local processes.
 
 Each action has an origin: `.layout` (a widget in `layout.json`) or `.socket`. The
-`ActionRunner` accepts from `.socket` only the kinds `page` and `media`. The kind `timer` is `.layout` only. All other kinds
+`ActionRunner` accepts from `.socket` only the kinds `page` and `media`. The kinds `timer` and `level` are `.layout` only. All other kinds
 fail with the error `forbidden`. A local process that wants to open an app or run a
 command can do that without the dashboard.
 
@@ -691,6 +693,10 @@ with a radius of 28 units, a padding of 20 units, three text levels and six fixe
 colors. No widget uses the accent color of the system. A grid cell with no widget shows a
 faint square in the shape of a 1×1 button, which takes no touch.
 
+### 10.11 `core.slider`
+
+- **`core.slider`.** Size 1×2 or 2×1 and larger. It is a pill with a fill. Config: `control` (`volume` or `edgeBrightness`, necessary), `label` and `muteTap`. A drag sets the level through the `level` action (§9.2). A tap on the speaker icon of a `volume` slider with `muteTap` mutes. A drag that starts on the icon also moves the level. A tile taller than wide is vertical. The topics are `core.volume` and `core.edge-brightness` (§9.1). Edge brightness uses DDC/CI VCP 0x10 only for the Edge. The details are in `m6-touch-polish-sliders.md`.
+
 ### 10.10 `core.weather`, `core.calendar` and `core.timer`
 
 Milestone 5 adds three tiles. A service in `EdgeServices` makes the data of each tile and publishes it to a topic. The tile follows the topic. The full design is in `m5-day-at-a-glance.md`.
@@ -710,7 +716,7 @@ to the full main display, so the app asks for it. The design of milestone 4 is
 `m4-touch.md`.
 
 Gestures: tap, hold (§10.2), a horizontal swipe anywhere on the page for the next or the
-previous page, and a vertical drag that scrolls the view under the finger (no momentum).
+previous page, and a vertical drag that scrolls the view under the finger. After a lift, the scroll goes on with momentum. A drag on a slider tile sets its level. With **Touch Other Apps** on, a tap and a scroll reach an app on a Space without the panel, and when the dashboard is off. With **Dashboard** off, a touch drops or goes to the app under the finger.
 The device gives one point only. A touch does nothing while the screen is locked, the
 screen saver shows or the session is not active; the first touch on sleeping displays
 only wakes them. While **Unlock Edge** is on and the Edge shows a Space without the panel,
@@ -739,7 +745,7 @@ after. Milestone 4 gets its own design after the spike.
 
 - The app uses `os.Logger` with the subsystem `io.github.alanjose10.EdgeDashboard` and one category
   for each area: `layout`, `state`, `socket`, `action`, `media`, `claude`, `display`,
-  `touch`, `weather`, `calendar`, `timer`. The `touch` category never has coordinates above the debug level.
+  `touch`, `weather`, `calendar`, `timer`, `volume`, `brightness`. The `touch` category never has coordinates above the debug level.
 - Logs never contain state values, keystroke content or command output above the debug
   level, because these can hold private data. They contain topics, action kinds and causes. The new categories never hold an event title, a calendar name or the city above the debug level.
 - No input from a file, the socket or a web page can stop the app. Each such fault
@@ -754,6 +760,7 @@ after. Milestone 4 gets its own design after the spike.
 - **`EdgeServices` unit tests.** The origin rule. `multi` sequence and stop at failure,
   with fake executors. `ClaudeSessionMapper` with one recorded payload for each hook event.
   The now-playing source selection with fake backends. The weather parsers and the city key, the calendar filter, `TimerState` with an injected clock, and the `timer` action.
+- **Milestone 6 tests.** Momentum velocity and curve, the slider drag and dead zone, the `level` decode and origin rule, the `otherApp` and `dashboardOn` rules of `TouchGate`, and the scroll event values.
 - **Integration tests.** A `SocketServer` on a temporary path with the real `edgectl`
   binary: publish then get, a private topic, subscribe then publish, a forbidden action, a line above the
   limit, and `claude-hook` with no server (exit `0` in less than 500 ms).
@@ -774,7 +781,7 @@ Each milestone ends with a usable app.
 | 3 | Claude Code, music, web | `claude-hook`, `ClaudeSessionMapper`, `claude.sessions`. `NowPlayingService` with the Chrome backend, `core.now-playing`. `core.web`. Start at login. | The owner uses the dashboard for a full work day. |
 | 4 | Touch | The spike of §11.2, then direct HID input (`m4-touch.md`): seize, gestures, injection into the panel, the gate for the locked screen, `holdAction`. | Done 2026-12-11: each hardware check passes. |
 | 5 | Day at a glance | Weather, calendar and timer tiles (`m5-day-at-a-glance.md`). Built 2026-12-11; the deviations are in `../plans/m5-deviations.md`. | The three tiles run for a full work day on the Edge. Owner hardware checks pending. |
-| 6 | Touch polish and sliders | Momentum after a touch scroll. `core.slider` for the system volume and the Edge brightness (DDC/CI). Experimental touch for other apps on a Space without the panel (`m6-touch-polish-sliders.md`). | The manual checks pass on the Edge, and the owner uses the sliders and momentum for a full work day. |
+| 6 | Touch polish and sliders | Momentum after a touch scroll. `core.slider` for the system volume and the Edge brightness (DDC/CI). Experimental touch for other apps on a Space without the panel (`m6-touch-polish-sliders.md`). | The manual checks pass on the Edge, and the owner uses the sliders and momentum for a full work day. Built 2026-12-12; the deviations are in `../plans/m6-deviations.md`. The owner checks on the Edge pass, except the full work day and part of the README checklist. |
 
 ### 14.1 Later improvements
 
@@ -912,3 +919,4 @@ A handoff document for each milestone goes in `../plans/handoff-m<N>.md`.
   panel on one Space of the Edge, so the owner can show a normal app there. A touch on a
   Space without the panel does nothing. The owner rejected a native full-screen window,
   because it needs the app to be active.
+- 2026-12-12: Milestone 6 is built. §6.5, §9.1 to §9.3, §10.11, §11.1, §12, §13 and §14 now show the sliders, momentum, **Touch Other Apps** and **Dashboard**. The deviations are in `../plans/m6-deviations.md`.
