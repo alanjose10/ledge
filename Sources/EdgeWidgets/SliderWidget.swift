@@ -4,7 +4,7 @@ import Foundation
 import SwiftUI
 
 /// The decisions of one touch on a slider tile. It has no view and no clock, so a test can reach it.
-/// A tap never changes the level. Only a drag past the dead zone does.
+/// A tap never changes the level. Only a drag past the dead zone does, also a drag that starts on the icon.
 struct SliderGesture: Equatable {
     enum Outcome: Equatable {
         case nothing
@@ -14,12 +14,14 @@ struct SliderGesture: Equatable {
 
     let start: CGPoint
     let startLevel: Double
-    /// True when the touch starts on the icon and the icon mutes. Such a touch can only toggle the mute.
+    /// True when the touch starts on the icon and the icon mutes. A tap then toggles the mute.
     let togglesMute: Bool
     let axis: SliderAxis
     let trackLength: CGFloat
     let deadZone: CGFloat
     private(set) var dragged = false
+    /// True when the touch left the tap zone of the icon. The end then does not toggle the mute.
+    private var leftTapZone = false
     /// The level of the last move. The end uses it when the end point is outside the tile.
     private var lastLevel: Double?
 
@@ -45,12 +47,10 @@ struct SliderGesture: Equatable {
             deadZone: deadZone)
     }
 
-    /// The level to show and to offer, or nil while the touch is a tap, a move across the axis or a mute touch.
+    /// The level to show and to offer, or nil while the touch is a tap or a move across the axis.
     mutating func change(to point: CGPoint) -> Double? {
-        if togglesMute {
-            if !SliderMath.isTap(from: start, to: point, deadZone: deadZone) { dragged = true }
-            return nil
-        }
+        // The icon zone is a whole end square of the pill. At a low level the fill end is in it, so a drag must work there.
+        if togglesMute, !SliderMath.isTap(from: start, to: point, deadZone: deadZone) { leftTapZone = true }
         if abs(SliderMath.along(start, point, axis: axis)) > deadZone { dragged = true }
         guard dragged else { return nil }
         let level = level(at: point)
@@ -62,9 +62,9 @@ struct SliderGesture: Equatable {
     /// tile (`PanelTouchSink`), and a still hold must not read it as a drag to 0 or to 1.
     mutating func end(at point: CGPoint, tile: CGSize) -> Outcome {
         let inside = CGRect(origin: .zero, size: tile).contains(point)
-        if togglesMute {
-            _ = change(to: point)
-            return !dragged && inside ? .toggleMute : .nothing
+        if togglesMute, !dragged {
+            let tap = !leftTapZone && SliderMath.isTap(from: start, to: point, deadZone: deadZone)
+            return tap && inside ? .toggleMute : .nothing
         }
         guard dragged, let lastLevel else { return .nothing }
         return .final(inside ? level(at: point) : lastLevel)

@@ -218,14 +218,50 @@ import EdgeCore
         #expect(g.end(at: CGPoint(x: 31, y: 60), tile: tile) == .toggleMute)
     }
 
-    // Checks that a drag that starts on the icon with muteTap changes nothing, also when it returns to the icon.
-    @Test func iconDragSendsNothing() {
+    // Checks that a drag that starts on the icon with muteTap sets the level as a track drag does, and does not mute.
+    @Test func iconDragSetsLevel() {
         var g = gesture(onIcon: true)
-        #expect(g.change(to: CGPoint(x: 200, y: 60)) == nil)
-        #expect(g.end(at: CGPoint(x: 200, y: 60), tile: tile) == .nothing)
+        let step = g.change(to: CGPoint(x: 84, y: 60))
+        #expect(step != nil && abs(step! - 0.5) < 1e-9)
+        let end = g.end(at: CGPoint(x: 134, y: 60), tile: tile)
+        guard case .final(let value) = end else {
+            Issue.record("Expected final, got \(end)")
+            return
+        }
+        #expect(abs(value - 0.6) < 1e-9)
+    }
+
+    // Checks that a move across the axis from the icon neither mutes nor sets a level.
+    @Test func iconCrossMoveSendsNothing() {
+        var g = gesture(onIcon: true)
+        #expect(g.change(to: CGPoint(x: 30, y: 110)) == nil)
+        #expect(g.end(at: CGPoint(x: 30, y: 110), tile: tile) == .nothing)
         var back = gesture(onIcon: true)
-        _ = back.change(to: CGPoint(x: 200, y: 60))
-        #expect(back.end(at: CGPoint(x: 30, y: 60), tile: tile) == .nothing)
+        #expect(back.change(to: CGPoint(x: 30, y: 110)) == nil)
+        #expect(back.end(at: CGPoint(x: 31, y: 60), tile: tile) == .nothing)
+    }
+
+    // Checks the owner's 1x2 and 3x1 volume pills at 6 %: a drag up or right from the fill end raises the level.
+    // At this level the fill end is in the icon zone, so this drag did nothing before.
+    @Test(arguments: [
+        (CGSize(width: 152, height: 352), SliderAxis.vertical, CGPoint(x: 76, y: 330), CGPoint(x: 76, y: 230)),
+        (CGSize(width: 472, height: 172), SliderAxis.horizontal, CGPoint(x: 29, y: 86), CGPoint(x: 129, y: 86)),
+    ])
+    func lowVolumeDragFromFillEnd(tile: CGSize, axis: SliderAxis, start: CGPoint, to: CGPoint) {
+        #expect(SliderMath.axis(for: tile) == axis)
+        let onIcon = SliderWidget.iconHit(tile: tile, axis: axis).contains(start)
+        #expect(onIcon)
+        let length = axis == .vertical ? tile.height : tile.width
+        var g = SliderGesture(
+            start: start, startLevel: 0.0625, onIcon: onIcon, muteTap: true, axis: axis, trackLength: length - 40,
+            deadZone: dead)
+        let step = g.change(to: to)
+        #expect(step != nil && step! > 0.2)
+        guard case .final(let value) = g.end(at: to, tile: tile) else {
+            Issue.record("Expected final")
+            return
+        }
+        #expect(value > 0.2)
     }
 
     // Checks that a tap on the icon ends outside the tile sends nothing.

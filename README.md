@@ -631,6 +631,7 @@ In [private mode](#run-an-isolated-instance) (`EDGE_DASHBOARD_HOME`), the app ne
 - A tap on the pill changes nothing. A still hold, then a lift, also changes nothing.
 - After the lift, the pill keeps the value of the drag until the tile gets the new value, for at most 1 s.
 - A tap on the speaker icon of a `volume` slider mutes the volume. A second tap unmutes it. `"muteTap": false` turns this off.
+  A drag that starts on the icon changes the level, as on the rest of the pill.
   A muted slider shows the icon `speaker.slash`. A drag on a muted slider changes the level and unmutes.
 - The mouse works in the same way: drag on the pill.
 - Volume:
@@ -1255,6 +1256,7 @@ Unlock checks, on the Edge, with **Displays have separate Spaces** on and two Sp
 Momentum checks, on the Edge:
 
 - [ ] A flick in a long web page goes on after the lift and slows down. The web view follows the momentum events.
+  Check a local page and the YouTube Music tile. The `--debug` log shows `panel momentum begin target=WidgetWebView`.
 - [ ] A slow drag that stops before the lift does not go on.
 - [ ] A touch during a fling stops it at once. It does not open the link under the finger. The log shows `momentum stop`.
 - [ ] A swipe to the next page during a fling stops the fling, and the page changes.
@@ -1269,6 +1271,8 @@ Slider checks, on the Edge:
 
 - [ ] Drag the volume slider. The volume changes with the finger, and the macOS volume shows the same value. The value at the lift stays.
 - [ ] Tap the volume pill. The value does not change.
+- [ ] Set the volume to 5 %. Drag up from the bottom of the vertical pill, and right from the left of the horizontal pill.
+  The fill follows the finger, and the volume changes. A tap on the speaker icon still mutes.
 - [ ] Hold a finger still on a slider for 1 s, then lift. The value does not change. Do this on a vertical and on a horizontal pill.
 - [ ] Hold the speaker icon for 1 s, then lift. The mute does not change, and the value does not change.
 - [ ] Hold a finger still on a slider, and change the page with `edgectl`. The value of the slider does not change.
