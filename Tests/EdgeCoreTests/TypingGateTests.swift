@@ -140,6 +140,13 @@ import Testing
         #expect(gate.end(.keystrokeButton) == .ended("a", .keystrokeButton))
     }
 
+    // Checks that Dashboard Off ends typing mode, and that a second end gives nothing.
+    @Test func dashboardOffEnds() {
+        var gate = typing()
+        #expect(gate.end(.dashboardOff) == .ended("a", .dashboardOff))
+        #expect(gate.end(.dashboardOff) == nil)
+    }
+
     // Checks that a layout reload that removes the active tile ends typing mode, and the tile cannot start again.
     @Test func removedTileEnds() {
         var gate = typing()

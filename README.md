@@ -82,6 +82,7 @@ Each widget type supports only some sizes:
 | `core.weather` | any | `city` (necessary), `country`, `units` |
 | `core.calendar` | 2×2 or larger | `calendars` |
 | `core.timer` | any | `label`, `minutes` |
+| `core.slider` | 1×2 or larger, or 2×1 or larger | `control` (necessary), `label`, `muteTap` |
 
 A grid cell is higher than it is wide. A 1×1 or 2×2 button is drawn as a square in the middle of its cells.
 A grid cell with no widget shows a faint square of the same shape.
@@ -267,6 +268,7 @@ The app keeps a store of topics. Each topic has a JSON value. Widgets show the v
 - The store holds at most 1000 topics.
 - A value with a TTL (`--ttl <seconds>`) expires after that time. A new publish replaces the value and the TTL.
 - A TTL is at most 315,360,000 s (10 years). If `state.json` has an expiry that is later, the app changes it to 10 years from the start.
+- The topics `core.volume` and `core.edge-brightness` hold the level of the volume and of the Edge brightness. Scripts can read them. See [Slider](#slider).
 - The `core.`, `claude.`, `weather.` and `timer.` prefixes are reserved for the app. `edgectl` cannot write or delete a topic in them. It gets the error `reserved_topic`. Only `edgectl claude-hook` writes a `claude.` topic. The one exception: `edgectl state delete` can remove a session row, `claude.session.<id>`.
   `edgectl state get`, `list` and `watch` can still read `weather.` and `timer.` topics.
 - The topic `calendar` and each topic under `calendar.` are private. The app uses `calendar.today` for the events of your calendars. A private topic is in memory only and never goes into `state.json`.
@@ -553,6 +555,7 @@ A button runs its `action` when you tap it. An action is an object with a `kind`
 | `shell` | `{"kind": "shell", "command": "make deploy", "cwd": "~/code/app"}` | Runs the command with `/bin/zsh -lc`. `cwd` is optional. The app stops the command after 30 s. A non-zero exit code is a failure. |
 | `media` | `{"kind": "media", "command": "toggle"}` | Sends a media command to the music source. `command` is `toggle`, `next` or `previous`. It needs the Accessibility permission. See [Now playing](#now-playing). |
 | `timer` | `{"kind": "timer", "id": "focus", "op": "toggle"}` | Controls a `core.timer` by its widget id. `op` is `toggle` or `reset`. It works only from the layout: the socket gets `forbidden`. An unknown `id` fails with `no timer`. See [Timer](#timer). |
+| `level` | `{"kind": "level", "control": "volume", "op": "set", "value": 0.4}` or `{"kind": "level", "control": "volume", "op": "toggle-mute"}` | Sets or mutes the system volume, or sets the brightness of the Edge. `control` is `volume` or `edgeBrightness`. `op` is `set` or `toggle-mute`. `set` needs `value`, a number from 0 to 1. `final` is optional and `true` by default. `toggle-mute` works only with `volume`. A bad `level` action is a layout error. It works only from the layout: the socket gets `forbidden`. See [Slider](#slider). |
 | `multi` | `{"kind": "multi", "actions": [{"kind": "open-app", "bundleId": "com.apple.Terminal"}, {"kind": "keystroke", "keys": "cmd+t"}], "delayMs": 300}` | Runs the actions in sequence, with `delayMs` (0 to 10000) between them. It stops at the first failure. |
 
 The modifiers of `keys` are `cmd`, `shift`, `opt`, `ctrl` and `fn`. The key is one character, `f1` to `f20`,
@@ -573,16 +576,30 @@ The Edge sends touch to the app, and the app operates the panel. Four gestures w
   A finger that moves to the left shows the next page. A finger that moves to the right shows the previous page.
   A swipe is at least 120 points long. A swipe never fires a button or a link.
 - **Scroll:** a vertical drag scrolls the content under the finger.
-  Only the web widget scrolls today. There is no momentum: the scroll stops when the finger leaves the screen.
+  Only the web widget scrolls today.
+  - A fast flick goes on after the finger leaves the screen, and it slows down. This is momentum.
+  - A scroll past the top or the bottom stretches the page. The page then springs back, as with a trackpad.
+  - A page that scrolls an inner part, as YouTube Music does, scrolls that part.
+  - A slow drag that stops before the lift does not go on.
+  - A new touch stops the momentum at once. That touch does not open a link, and it does not tap.
+  - A swipe to another page stops the momentum, and the page changes.
+  - A page change, a lock or a screen sleep also stops the momentum.
+- **Slider drag:** a drag that starts on a [slider](#slider) moves its value. It never changes the page.
+  A drag that starts beside a slider and goes over it changes the page, not the slider.
 
 The cursor does not move, and the frontmost app does not change. A touch does not activate the app.
 The one exception is a tap that starts typing mode in a web tile. See [Type in a web tile](#type-in-a-web-tile).
+The experimental item **Touch Other Apps** also sends a touch to another app. See [Touch in other apps](#touch-in-other-apps).
 
 The app drops each touch in these states:
 
 - The screen is locked, or the screen saver shows, or another user session is active.
 - The displays sleep. The first touch only wakes them.
 - **Unlock Edge** is on, and the Edge shows a Space without the panel.
+- The **Dashboard** switch is off.
+
+With **Touch Other Apps** on, the app sends a touch in the last two states to the app under the finger. See [Touch in other apps](#touch-in-other-apps).
+The app still drops the touch in the first two states.
 
 The app opens the touch device at start and keeps it, so macOS does not map touch to the main display.
 This needs the Input Monitoring permission.
@@ -590,6 +607,57 @@ Without it, macOS maps touch on the Edge to the main display, and a touch moves 
 See [Signature and permissions](#signature-and-permissions).
 
 In [private mode](#run-an-isolated-instance) (`EDGE_DASHBOARD_HOME`), the app never opens the touch device.
+
+## Slider
+
+`core.slider` sets the system volume or the brightness of the Edge with a finger drag. The whole tile is a rounded pill, as in Control Center.
+
+```json
+{ "id": "volume", "type": "core.slider", "frame": [10, 3, 3, 1],
+  "config": { "control": "volume", "label": "Volume" } }
+```
+
+| Field | Meaning |
+|---|---|
+| `control` | Necessary. `volume` or `edgeBrightness`. Another value makes an error tile. |
+| `label` | Optional. The name for VoiceOver, at most 40 characters. The default is `Volume` or `Edge`. The tile shows no label. |
+| `muteTap` | Optional. `true` or `false`. The default is `true` for `volume`. `true` with `edgeBrightness` makes an error tile. |
+
+- The tile has the size 1×2 or larger, or 2×1 or larger. A 1×1 tile is an error tile.
+- The shape of the tile sets the direction. A tile that is taller than wide is vertical.
+  The fill grows from the bottom, and a drag up raises the value.
+  Any other tile is horizontal. The fill grows from the left, and a drag right raises the value.
+- At rest, the tile shows an icon and the fill. During a drag, it also shows the percent.
+- The value changes by the distance of the drag, not by the place of the finger. The value never jumps to the finger.
+  A drag of 4 points or less changes nothing.
+- A tap on the pill changes nothing. A still hold, then a lift, also changes nothing.
+- After the lift, the pill keeps the value of the drag until the tile gets the new value, for at most 1 s.
+- A tap on the speaker icon of a `volume` slider mutes the volume. A second tap unmutes it. `"muteTap": false` turns this off.
+  A drag that starts on the icon changes the level, as on the rest of the pill.
+  A muted slider shows the icon `speaker.slash`. A drag on a muted slider changes the level and unmutes.
+- The mouse works in the same way: drag on the pill.
+- Volume:
+  - The slider follows the default output device. It shows each change, also from a volume key or another app.
+  - If the device has no volume control, the tile shows `No volume control`. A drag then does nothing.
+  - The app uses the public CoreAudio API.
+- Edge brightness:
+  - The app sets the brightness of the Edge with DDC/CI, VCP code `0x10`.
+  - The tile shows the value that the Edge reports, also after a change with the buttons of the Edge. It reads the value again at a wake, at a display change and when the page shows.
+  - If the Edge does not answer, the tile shows `Edge does not answer`. A drag then does nothing.
+  - During a drag, the app sends at most one value each 50 ms.
+- A `core.button` can send the same change with a `level` action in `action` or `holdAction`. See [Actions](#actions).
+- The app starts the volume service and the brightness service only when the layout needs them: a slider, or a `level` action of a button.
+- In [private mode](#run-an-isolated-instance), a `level` action fails with the cause `not available`.
+
+The services publish two topics. Scripts can read them with `edgectl state get`. They cannot write them.
+
+| Topic | Value |
+|---|---|
+| `core.volume` | `{"level": 0.42, "muted": false}`, or `{"problem": "no-volume-control"}` |
+| `core.edge-brightness` | `{"level": 0.95, "raw": 95, "max": 100}`, or `{"problem": "no-answer"}` |
+
+`level` is a number from 0 to 1. `raw` and `max` are the numbers that the Edge reports.
+The app deletes both topics at start, so an old value never shows.
 
 ## Claude Code sessions
 
@@ -886,7 +954,8 @@ Other limits:
 - The socket has mode `0600`, and the config folder has mode `0700`. Only your user can connect.
 - If the config folder is a symlink or is not a folder, the app does not use it. The app then runs with no socket and no `state.json`, and the menu bar item shows the error.
 - The socket accepts at most 64 connections at the same time. The app closes a new connection above that number at once.
-- The socket can run only the `page` and `media` actions. It refuses all other kinds, also `timer`, with the error `forbidden`.
+- The socket can run only the `page` and `media` actions. It refuses all other kinds, also `timer` and `level`, with the error `forbidden`.
+  A `level` action from a script could wear out the memory of the Edge.
 - `shell` and `keystroke` actions come only from `layout.json`. A process that can write `layout.json` can already run code as your user.
 - The `core.`, `claude.`, `weather.` and `timer.` prefixes are reserved for the app. The socket cannot publish to them or delete from them. Only the `claude-hook` operation writes a `claude.` topic. The one exception: the socket can delete a session row, `claude.session.<id>`.
 - The app never edits the Claude Code settings. Only eight fields of a hook payload, the terminal and the tmux session name go to the app.
@@ -894,9 +963,14 @@ Other limits:
 - The app runs one fixed AppleScript. It reads the tab URLs and titles of Google Chrome and changes nothing.
   No socket request, state value or web page can change the script or start an app.
 - The socket cannot read or write the private topics, `calendar` and each topic under `calendar.`. They are not in `state.json`.
+- The brightness service writes only the VCP code `0x10`, and only to the Edge. It checks the EDID of the monitor before the first write.
+  It loads the three private `IOAVService` functions of IOKit at run time. If a macOS update removes one, the Edge brightness is not available. The app still runs.
+- **Touch Other Apps** uses the private function `CGEventSetWindowLocation` and the event field 51 (the window number).
+  It posts events only to one app, never to the system event tap. If the function is absent, the app drops the touch.
 - The weather service sends requests to Open-Meteo (`geocoding-api.open-meteo.com` and `api.open-meteo.com`).
   Only the city name (one time) and the position of the city leave the Mac. They go with no account and no key.
   Private mode sends no request. The app has no other network call of its own.
+  The sliders, the **Dashboard** switch and **Touch Other Apps** send nothing off the Mac.
 - The web widget gets keyboard input only in two places. See [Type in a web tile](#type-in-a-web-tile) and [Open a web tile in a window](#open-a-web-tile-in-a-window).
   - Typing mode, on a tile with `keyboard: true`. Only a real tap on a text field starts it.
   - The **Open Web Tile** window of a tile, and its pop-ups. A `keystroke` button takes the keyboard from them before it sends its keys.
@@ -905,7 +979,7 @@ Other limits:
 
 ## Signature and permissions
 
-A `keystroke` action and the now-playing controls need the Accessibility permission.
+A `keystroke` action, the now-playing controls and **Touch Other Apps** need the Accessibility permission.
 The Calendar tile needs the Calendar permission, and the timer notification needs the Notifications permission.
 See [Calendar and Notifications](#calendar-and-notifications).
 macOS binds the Accessibility permission to the signature of the app.
@@ -931,6 +1005,7 @@ Grant the permission:
 
 1. Start the app with `open build/EdgeDashboard.app`.
 2. Tap a `keystroke` button, or select **Grant Accessibility Permission…** in the menu bar item.
+   **Grant Accessibility Permission…** also shows while **Touch Other Apps** is on.
 3. In **System Settings > Privacy & Security > Accessibility**, turn on **EdgeDashboard**.
 4. If EdgeDashboard is not in the list, click **+** and select `build/EdgeDashboard.app`.
 
@@ -967,7 +1042,8 @@ The menu has these items:
   It does not show in private mode. See [Touch](#touch).
 - **Grant Calendar Access…** asks for the Calendar permission when you did not decide yet. If you denied it, it opens the Calendars settings.
   It shows only when the app does not have full access and the layout has a `core.calendar` widget.
-- **Grant Accessibility Permission…** opens the Accessibility settings. It shows only when the app does not have the permission and the layout has a `keystroke` action, a `media` action or a `core.now-playing` widget.
+- **Grant Accessibility Permission…** opens the Accessibility settings. It shows only when the app does not have the permission, and the layout has a `keystroke` action, a `media` action or a `core.now-playing` widget, or **Touch Other Apps** is on.
+- **Dashboard** shows or hides the dashboard. A switch on the right of the row shows that it is on. See [Dashboard On/Off](#dashboard-onoff). It is above **Reload Layout**, with a separator below it.
 - **Reload Layout** loads the layout file again.
 - **Open Layout File** opens `layout.json` in its default app.
 - **Reveal Config Folder** shows the file in the Finder.
@@ -975,9 +1051,35 @@ The menu has these items:
 - **Open Web Tile** moves the page of a `core.web` tile with `keepData` into a window. It shows only when the layout has such a tile. See [Open a web tile in a window](#open-a-web-tile-in-a-window).
 - **Display** selects the display for the panel. **Automatic** selects a display named `XENEON EDGE`, or else a 2560×720 display. The main display is not available.
 - **Unlock Edge** puts the panel on one Space of the Edge only. See [Unlock the Edge](#unlock-the-edge).
+- **Experimental: Touch Other Apps** sends a tap and a scroll on the Edge to the app under the finger. It is off by default. See [Touch in other apps](#touch-in-other-apps).
 - **Show Simulator** shows or hides the simulator window.
 - **Start at Login** starts the app when you log in. See [Start at login](#start-at-login).
 - **Quit Edge Dashboard** stops the app.
+
+## Dashboard On/Off
+
+Use this to turn the dashboard off for a time, so that the Edge shows a normal desktop.
+Use the **Dashboard** switch in the menu bar item. The switch shows that the dashboard is on. A click on the title also moves the switch. The menu stays open after the click.
+The app saves the setting. It is on by default. In [private mode](#run-an-isolated-instance), the item does not apply.
+
+When you turn the dashboard off, the app does these steps in this order:
+
+1. It ends typing mode of a web tile.
+2. It closes each **Open Web Tile** window. The page goes back to its tile.
+3. It hides the panel.
+
+While the dashboard is off:
+
+- The web tiles stay loaded. Music in a web tile plays on.
+- The socket, the state, the services, the timers and the timer notifications run as before.
+- A display change does not show the panel.
+- The app keeps the touch device. A touch never moves the cursor on the main display.
+- A touch does nothing. With **Touch Other Apps** on, it goes to the app under the finger. See [Touch in other apps](#touch-in-other-apps).
+- A momentum that runs stops.
+
+When you turn the dashboard on, the panel shows on the Edge. With **Unlock Edge** on, it shows on the Space that the Edge shows now.
+If no Edge is connected, the panel shows when the Edge comes back.
+A restart keeps the setting. The log category `display` shows `dashboard on=<true|false>`.
 
 ## Unlock the Edge
 
@@ -1009,6 +1111,23 @@ so a touch does not move the cursor. The dashboard never takes the focus, also w
 
 If the panel is on a wrong Space after a display change, switch the Edge to the Space that you want for the panel.
 Then select **Unlock Edge** two times. The panel goes on the Space that the Edge shows now.
+
+### Touch in other apps
+
+This feature is experimental. Select **Experimental: Touch Other Apps** in the menu bar item. A check mark shows that it is on.
+The app saves the setting. It is off by default.
+
+- It acts only while **Unlock Edge** is on and the Edge shows a Space without the panel, or while the dashboard is off.
+- It needs the Accessibility permission. Without it, the app drops each touch and the item **Grant Accessibility Permission…** shows.
+  See [Signature and permissions](#signature-and-permissions).
+- What works:
+  - A tap clicks in the window under the finger.
+  - A vertical drag scrolls that window, with momentum.
+- What does not work: a drag that is not a scroll, a hold, a horizontal swipe, a menu and hover.
+- Each tap brings the app of that window to the front. The dashboard itself never becomes active.
+- The cursor does not move.
+- The app drops a touch on the desktop, on a menu, on a pop-up, on the menu bar and on a window of the dashboard.
+- Use `/usr/bin/log` with the category `touch` to see each dropped touch.
 
 ## Start at login
 
@@ -1135,3 +1254,87 @@ Unlock checks, on the Edge, with **Displays have separate Spaces** on and two Sp
 - [ ] While unlocked, after an unplug and replug, or a wake that disconnects the Edge, note if the panel goes on the Space of the app.
   It can: the panel orders in on the Space that the Edge shows at that time. Then use the recovery above.
 - [ ] While unlocked, select a different display in the **Display** menu. The panel shows on the current Space of that display.
+
+Momentum checks, on the Edge:
+
+- [ ] A flick in a long web page goes on after the lift and slows down. The web view follows the momentum events.
+  Check a local page and the YouTube Music tile.
+- [ ] A slow drag that stops before the lift does not go on.
+- [ ] A touch during a fling stops it at once. It does not open the link under the finger. The log shows `momentum stop`.
+- [ ] In a long local page, flick to the bottom and to the top. Let the fling end by itself, and also stop it with a touch.
+  Each time, the page springs back to the last row or the first row. No dark gap stays.
+- [ ] In the YouTube Music tile, a finger drag and a flick scroll the page. The page springs back at each end.
+- [ ] A swipe to the next page during a fling stops the fling, and the page changes.
+- [ ] Lock the screen during a fling. After the unlock, the page does not move.
+- [ ] Start a fling, then put the displays to sleep with `pmset displaysleepnow`. After the wake, the page does not move.
+- [ ] Change the page with `edgectl` during a fling. The fling ends. A touch that is down gives no tap on the new page.
+- [ ] A fling runs smoothly at the refresh rate of the Edge. It goes on while a menu of the menu bar item is open.
+- [ ] A fling does not make a dashboard window key or main. A `keystroke` button still sends its keys to the front app.
+- [ ] The log shows `fling` at the info level, with no speed. The speed shows only with `--debug`.
+
+Slider checks, on the Edge:
+
+- [ ] Drag the volume slider. The volume changes with the finger, and the macOS volume shows the same value. The value at the lift stays.
+- [ ] Tap the volume pill. The value does not change.
+- [ ] Set the volume to 5 %. Drag up from the bottom of the vertical pill, and right from the left of the horizontal pill.
+  The fill follows the finger, and the volume changes. A tap on the speaker icon still mutes.
+- [ ] Hold a finger still on a slider for 1 s, then lift. The value does not change. Do this on a vertical and on a horizontal pill.
+- [ ] Hold the speaker icon for 1 s, then lift. The mute does not change, and the value does not change.
+- [ ] Hold a finger still on a slider, and change the page with `edgectl`. The value of the slider does not change.
+- [ ] Tap the speaker icon. The volume mutes. Tap again to unmute. The icon shows `speaker.slash` while muted.
+- [ ] Press a volume key. The slider shows the new value in 1 s or less.
+- [ ] Change the output to headphones. The slider shows the volume of the headphones.
+- [ ] Select an output with no volume control, for example a display over HDMI. The tile shows `No volume control`.
+- [ ] Check a device with no main volume, only channels 1 and 2. The slider sets both channels.
+- [ ] Drag the Edge brightness slider from 100 % to 10 % and back. The Edge follows with no visible lag, and the value at the lift stays.
+  The pill does not jump back to the old value after the lift.
+- [ ] Change the brightness with the buttons of the Edge, then change the page and come back. The slider shows the new value.
+- [ ] After a sleep and wake, and after an unplug and replug of the Edge, the brightness slider shows the right value.
+- [ ] With the Edge not connected, the brightness slider shows `Edge does not answer`.
+- [ ] The log shows "The Edge display service is found." at the start with the Edge connected.
+- [ ] The brightness of another monitor does not change during any brightness check.
+- [ ] A horizontal drag that starts on a slider does not change the page. This holds for a vertical and for a horizontal slider.
+- [ ] A drag that starts beside a slider and goes over it changes the page, not the slider.
+- [ ] On a vertical pill, a drag up raises the value. On a horizontal pill, a drag right raises it.
+- [ ] A button with a `level` action sets the value. Check `set` and `toggle-mute`.
+- [ ] With the mouse, a drag on a slider works, and a click on the pill does nothing.
+- [ ] A drag shows the percent at the far end of the pill. The icon and the percent have the right color on the fill and on the track.
+- [ ] VoiceOver reads the `label` and the percent of a slider.
+- [ ] No dashboard window becomes key or main during a slider drag. A `keystroke` button then still sends its keys to the front app.
+
+Dashboard On/Off checks, on the Edge:
+
+- [ ] The menu item is above **Reload Layout**. The switch shows its color at once when the menu opens. The title lines up with the other titles. A click on the title toggles the switch. VoiceOver reads "Dashboard" with its state and can toggle it. The switch shows that the dashboard is on. The state stays after a quit and a start.
+- [ ] Turn the dashboard off. The Edge shows a normal desktop. No dashboard window becomes key or main, and the front app stays active.
+- [ ] With the dashboard off, a touch does nothing, and the log shows `drop`. A touch never clicks on the main display.
+- [ ] Turn the dashboard off in typing mode of a web tile. Typing mode ends, and the keys go back to the front app.
+- [ ] Open a web tile in a window, then turn the dashboard off. The window closes. After **On**, the page shows in its tile.
+- [ ] Play music in a web tile, then turn the dashboard off. The music plays on. If it stops, note it. The fallback is to keep the panel in, with alpha 0.
+- [ ] Start a 1-minute timer, then turn the dashboard off. The notification shows at the end.
+- [ ] With the dashboard off, publish a topic with `edgectl`. After **On**, the tile shows the value.
+- [ ] Start the app with the dashboard off. The panel never shows, not even for one frame. The switch is off.
+- [ ] With the dashboard off, unplug and plug in the Edge, change the **Display** choice, and toggle **Unlock Edge**. The panel stays out.
+- [ ] Turn the dashboard on. The panel shows on the Edge. With **Unlock Edge** on, it shows on the Space that the Edge shows now.
+- [ ] Turn the dashboard on with no Edge connected. Nothing shows. The panel shows when the Edge comes back.
+- [ ] Turn the dashboard off during a fling, and during a slider drag. The page does not move after **On**. Note what the slider drag does up to the lift.
+- [ ] The log shows `dashboard on=<true|false>` in the category `display` at each change and at the start.
+
+Touch checks for other apps, on the Edge, with **Unlock Edge** on and an app on another Space of the Edge:
+
+- [ ] With **Experimental: Touch Other Apps** off, a touch there does nothing. The log shows `drop`.
+- [ ] Turn it on. A tap on a button of the app operates it, and the app comes to the front. The cursor does not move.
+- [ ] Watch the cursor during 20 taps and 10 scrolls. It does not move, also for one frame.
+- [ ] Start the app from the Finder or with **Start at Login**, not only with `make run`. The activation works. If it does not, check that the Accessibility fallback brings the app to the front.
+- [ ] A tap in a text field of TextEdit, Safari and Chrome puts the caret there. Type: the keys go to that app.
+- [ ] A vertical drag scrolls the app under the finger, with momentum. The fling coasts and ends.
+- [ ] A still touch during a fling in the other app stops it, with no click.
+- [ ] A horizontal swipe and a hold do nothing.
+- [ ] A touch on an open menu, on a pop-up and on the desktop does nothing.
+- [ ] Open an **Open Web Tile** window over an app on another Space. A tap on the window does nothing, and the app behind it gets no touch.
+- [ ] After a tap in the other app, no dashboard window is key. A `keystroke` button on the dashboard sends its keys to that app.
+- [ ] Do a fling in the other app, then switch the Edge to the panel and touch. The fling ends, and the dashboard gets no tap from that touch.
+- [ ] A tap on the dashboard Space operates the dashboard, and no event reaches the other app.
+- [ ] Lock the screen, also during a fling in the other app. The fling ends, and a touch does nothing.
+- [ ] Restart the app. The switch is still on.
+- [ ] Remove the Accessibility permission. A touch on the other Space does nothing, the app does not crash, and **Grant Accessibility Permission…** shows.
+- [ ] With the dashboard off and the item on, a tap and a scroll on an app on the Edge operate it, and the cursor does not move.

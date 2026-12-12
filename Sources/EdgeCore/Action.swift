@@ -18,6 +18,8 @@ public enum Action: Sendable, Hashable, Decodable {
     indirect case multi(actions: [Action], delayMs: Int)
     /// Layout only: the socket must not run it.
     case timer(id: String, op: TimerOp)
+    /// Layout only: the socket must not run it.
+    case level(control: LevelControl, op: LevelOp)
     /// A kind that this build has no executor for. It keeps a layout from a later version loadable.
     case unsupported(kind: String)
 
@@ -32,12 +34,13 @@ public enum Action: Sendable, Hashable, Decodable {
         case .media: "media"
         case .multi: "multi"
         case .timer: "timer"
+        case .level: "level"
         case .unsupported(let kind): kind
         }
     }
 
     private enum Key: String, CodingKey {
-        case kind, bundleId, path, url, name, index, to, keys, command, cwd, actions, delayMs, id, op
+        case kind, bundleId, path, url, name, index, to, keys, command, cwd, actions, delayMs, id, op, control, value, final
     }
 
     public init(from decoder: any Decoder) throws {
@@ -125,6 +128,30 @@ public enum Action: Sendable, Hashable, Decodable {
                     forKey: .op, in: c, debugDescription: "timer op must be toggle or reset")
             }
             self = .timer(id: id, op: op)
+        case "level":
+            guard let control = LevelControl(rawValue: try c.decode(String.self, forKey: .control)) else {
+                throw DecodingError.dataCorruptedError(
+                    forKey: .control, in: c, debugDescription: "level control must be volume or edgeBrightness")
+            }
+            switch try c.decode(String.self, forKey: .op) {
+            case "set":
+                let value = try c.decode(Double.self, forKey: .value)
+                // The range check also rejects NaN, because a comparison with NaN is false.
+                guard (0...1).contains(value) else {
+                    throw DecodingError.dataCorruptedError(
+                        forKey: .value, in: c, debugDescription: "level value must be 0 to 1")
+                }
+                self = .level(control: control, op: .set(value: value, final: try c.decodeIfPresent(Bool.self, forKey: .final) ?? true))
+            case "toggle-mute":
+                guard control == .volume else {
+                    throw DecodingError.dataCorruptedError(
+                        forKey: .op, in: c, debugDescription: "toggle-mute needs the volume control")
+                }
+                self = .level(control: control, op: .toggleMute)
+            default:
+                throw DecodingError.dataCorruptedError(
+                    forKey: .op, in: c, debugDescription: "level op must be set or toggle-mute")
+            }
         default:
             self = .unsupported(kind: kind)
         }

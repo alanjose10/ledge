@@ -8,6 +8,7 @@ public final class ActionRunner: Sendable {
     private let media: any MediaControlling
     private let pages: @MainActor @Sendable () -> (any PageSwitching)?
     private let timers: (any TimerControlling)?
+    private let levels: [LevelControl: any LevelControlling]
 
     public init(
         workspace: any WorkspaceOpening,
@@ -15,7 +16,8 @@ public final class ActionRunner: Sendable {
         commands: any CommandRunning,
         media: any MediaControlling,
         pages: @escaping @MainActor @Sendable () -> (any PageSwitching)?,
-        timers: (any TimerControlling)? = nil
+        timers: (any TimerControlling)? = nil,
+        levels: [LevelControl: any LevelControlling] = [:]
     ) {
         self.workspace = workspace
         self.keys = keys
@@ -23,19 +25,35 @@ public final class ActionRunner: Sendable {
         self.media = media
         self.pages = pages
         self.timers = timers
+        self.levels = levels
     }
 
     public func run(_ action: Action, origin: ActionOrigin) async -> Result<Void, ActionError> {
         let kind = Self.logKind(of: action)
+        let quiet = Self.logsAtDebug(action)
         // Log the kind and the cause only. Fields can hold paths and URLs.
         switch await execute(action, origin: origin) {
         case .success:
-            EdgeLog.action.info("ran action kind=\(kind, privacy: .public)")
+            if quiet {
+                EdgeLog.action.debug("ran action kind=\(kind, privacy: .public)")
+            } else {
+                EdgeLog.action.info("ran action kind=\(kind, privacy: .public)")
+            }
             return .success(())
         case .failure(let failure):
-            EdgeLog.action.error("action failed kind=\(kind, privacy: .public) cause=\(failure.cause, privacy: .public)")
+            if quiet {
+                EdgeLog.action.debug("action failed kind=\(kind, privacy: .public) cause=\(failure.cause, privacy: .public)")
+            } else {
+                EdgeLog.action.error("action failed kind=\(kind, privacy: .public) cause=\(failure.cause, privacy: .public)")
+            }
             return .failure(failure.error)
         }
+    }
+
+    /// A slider sends a non-final set at each frame, up to 60 a second. Its final set logs at info, or once at error.
+    static func logsAtDebug(_ action: Action) -> Bool {
+        if case .level(_, .set(_, final: false)) = action { return true }
+        return false
     }
 
     /// The text of an unknown kind comes from the layout or a socket client, so the log gets a fixed word for it.
@@ -88,6 +106,9 @@ public final class ActionRunner: Sendable {
         case .timer(let id, let op):
             guard let timers else { return .failure(RunFailure(.failed("no timer"))) }
             return await attempt { try await timers.perform(op, id: id) }
+        case .level(let control, let op):
+            guard let service = levels[control] else { return .failure(RunFailure(thrown: LevelNotAvailable())) }
+            return await attempt { try await service.perform(op) }
         case .page(let target):
             return await MainActor.run {
                 guard let switcher = pages() else { return .failure(RunFailure(.failed("no page switcher"))) }
@@ -162,6 +183,11 @@ struct RunFailure: Error {
         }
         return String(describing: type(of: error))
     }
+}
+
+/// A layout `level` action fails with this cause when its control has no service, as in private mode.
+struct LevelNotAvailable: FixedCauseError {
+    var cause: String { "not available" }
 }
 
 private struct Dispatcher: ActionDispatching {

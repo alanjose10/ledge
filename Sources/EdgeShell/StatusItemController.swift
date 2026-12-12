@@ -6,6 +6,9 @@ import EdgeWidgets
 /// The menu bar item (§6.5). It builds its menu again each time the menu opens.
 @MainActor final class StatusItemController: NSObject, NSMenuDelegate {
     static let showSimulatorKey = "showSimulator"
+    static let touchOtherAppsKey = "touchOtherApps"
+    /// `DisplayManager` reads and writes it, and registers its default.
+    static let dashboardOnKey = "dashboardOn"
 
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let menu = NSMenu()
@@ -26,6 +29,8 @@ import EdgeWidgets
     var socketAvailable = true
     /// Nil in private mode, which never uses the touch device.
     var touchService: (any TouchService)?
+    /// Nil in private mode. The "Experimental: Touch Other Apps" item sets its switch.
+    var touchInjector: TouchInjector?
     /// Nil in private mode, or before the app makes the service.
     var calendar: CalendarService?
     /// The live web views of the panel tiles, and their windows. Nil when the app makes no panel.
@@ -88,10 +93,19 @@ import EdgeWidgets
         }
 
         // Checked each time the menu opens, so the item goes away after the user grants the permission.
-        if !AccessibilityPermission.isGranted, model.layout?.needsAccessibility == true {
+        // Touch for other apps posts its events with `postToPid`, which needs the permission.
+        let touchOtherApps = defaults.bool(forKey: Self.touchOtherAppsKey)
+        if !AccessibilityPermission.isGranted, model.layout?.needsAccessibility == true || touchOtherApps {
             menu.addItem(item("Grant Accessibility Permission…", #selector(openAccessibilitySettings)))
             menu.addItem(.separator())
         }
+
+        let dashboard = NSMenuItem()
+        dashboard.view = MenuSwitchRow(title: "Dashboard", isOn: displayManager.dashboardOn) { [displayManager] isOn in
+            displayManager.dashboardOn = isOn
+        }
+        menu.addItem(dashboard)
+        menu.addItem(.separator())
 
         let hasStore = layoutStore != nil
         menu.addItem(item("Reload Layout", #selector(reloadLayout), enabled: hasStore && canReload))
@@ -123,6 +137,12 @@ import EdgeWidgets
         unlock.toolTip = "Unlock: the dashboard stays on the Edge desktop shown now, and the other Edge desktops are free for apps. "
             + "Lock: the dashboard covers every Edge desktop."
         menu.addItem(unlock)
+
+        let otherApps = item("Experimental: Touch Other Apps", #selector(toggleTouchOtherApps))
+        otherApps.state = touchOtherApps ? .on : .off
+        otherApps.toolTip = "Experimental: a tap or a scroll on an Edge desktop without the dashboard goes to the app under "
+            + "the finger. It acts only while Unlock Edge is on, or while the dashboard is off."
+        menu.addItem(otherApps)
 
         let simulator = item("Show Simulator", #selector(toggleSimulator))
         simulator.state = isSimulatorShown() ? .on : .off
@@ -252,6 +272,12 @@ import EdgeWidgets
 
     @objc private func toggleUnlocked() {
         displayManager.unlocked.toggle()
+    }
+
+    @objc private func toggleTouchOtherApps() {
+        let on = !defaults.bool(forKey: Self.touchOtherAppsKey)
+        defaults.set(on, forKey: Self.touchOtherAppsKey)
+        touchInjector?.touchOtherApps = on
     }
 
     @objc private func toggleLoginItem() {

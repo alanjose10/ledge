@@ -124,4 +124,32 @@ private func throwsFailed(_ body: () throws -> Void) -> Bool {
         #expect(throwsFailed { try model.switchPage(.name("A")) })
         #expect(throwsFailed { try model.switchPage(.index(0)) })
     }
+    // A switch to a different page calls the page callback with the new index; a switch to the same page does not.
+    @Test func pageChangeCallback() throws {
+        let model = DashboardModel()
+        var calls: [Int] = []
+        model.onPageChange = { calls.append($0) }
+        model.apply(layout: layout(pages: ["A", "B"]), error: nil)
+        try model.switchPage(.next)
+        #expect(calls == [1])
+        let single = DashboardModel()
+        var singleCalls: [Int] = []
+        single.onPageChange = { singleCalls.append($0) }
+        single.apply(layout: layout(pages: ["A"]), error: nil)
+        try single.switchPage(.next)
+        #expect(singleCalls.isEmpty)
+    }
+
+    // A reload that moves the page to the first page calls the page callback.
+    @Test func reloadPageChangeCallback() throws {
+        let model = DashboardModel()
+        model.apply(layout: layout(pages: ["A", "B", "C"]), error: nil)
+        try model.switchPage(.name("C"))
+        var calls: [Int] = []
+        model.onPageChange = { calls.append($0) }
+        model.apply(layout: layout(pages: ["A", "B"]), error: nil)
+        #expect(calls == [0])
+        model.apply(layout: layout(pages: ["A", "B"]), error: nil)
+        #expect(calls == [0])
+    }
 }

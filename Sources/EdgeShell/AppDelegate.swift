@@ -38,6 +38,15 @@ private final class LayoutProblemBox: Sendable {
     private var weatherStart: Task<Void, Never>?
     /// Each layout change waits for the one before it, so the cities apply in order.
     private var weatherApply: Task<Void, Never>?
+    /// Nil in private mode. It starts at the first layout with a volume control.
+    private var volume: VolumeService?
+    /// The delete of the stale level topics, then the start of the level services. The quit path waits for it.
+    private var levelStart: Task<Void, Never>?
+    private var volumeStarted = false
+    /// Nil in private mode. It starts at the first layout with an Edge brightness control.
+    private var brightness: EdgeBrightnessService?
+    private var brightnessStarted = false
+    private var model: DashboardModel?
     /// Nil in private mode. It starts at the first layout with a calendar tile.
     private var calendar: CalendarService?
     /// Runs in both modes. Private mode gives it a notifier that shows no prompt.
@@ -46,6 +55,7 @@ private final class LayoutProblemBox: Sendable {
     private var timerApply: Task<Void, Never>?
     private var wakeObserver: (any NSObjectProtocol)?
     private var clockObserver: (any NSObjectProtocol)?
+    private var screenObserver: (any NSObjectProtocol)?
     private var instanceLock: InstanceLock?
     private var signalSources: [any DispatchSourceSignal] = []
 
@@ -66,6 +76,8 @@ private final class LayoutProblemBox: Sendable {
         let registry = WidgetRegistry()
         registerBuiltIns(registry, loadsWebPages: mode.loadsWebPages)
         let model = DashboardModel()
+        self.model = model
+        model.onPageChange = { [weak self] in self?.pageChanged($0) }
 
         let sizeRules = registry.sizeRules
         let directory = mode.home
@@ -137,8 +149,28 @@ private final class LayoutProblemBox: Sendable {
         let notifier: any TimerNotifying = mode.sendsNotifications ? UserNotificationTimerNotifier() : SilentTimerNotifier()
         let timers = TimerService(store: store, notifier: notifier)
         self.timers = timers
+        var levels: [LevelControl: any LevelControlling] = [:]
+        if !mode.isPrivate {
+            // The old value of a level topic shows a wrong level until the service publishes. One task deletes the stale
+            // topics, and each level service starts after it, so a late delete never removes a first value.
+            levelStart = Task {
+                _ = await store.delete(LevelControl.volume.topic)
+                _ = await store.delete(LevelControl.edgeBrightness.topic)
+            }
+        }
+        if mode.controlsVolume {
+            let volume = VolumeService(store: store, output: CoreAudioOutput())
+            self.volume = volume
+            levels[.volume] = volume
+        }
+        if mode.controlsEdgeBrightness {
+            let brightness = EdgeBrightnessService(store: store, connector: IOAVConnector(), ids: Self.edgeDisplayIDs)
+            self.brightness = brightness
+            levels[.edgeBrightness] = brightness
+        }
         let runner = ActionRunner(
-            workspace: workspace, keys: keys, commands: commands, media: media, pages: { model }, timers: timers)
+            workspace: workspace, keys: keys, commands: commands, media: media, pages: { model }, timers: timers,
+            levels: levels)
         let claude = ClaudeSessionService(store: store)
         let problemBox = layoutProblems
         let handler = EdgeRequestHandler(
@@ -185,6 +217,7 @@ private final class LayoutProblemBox: Sendable {
         // The timers run in each mode, so the observers do too.
         observeWake()
         observeClockChange()
+        observeScreenChange()
 
         if let stateService { Task { await stateService.start() } }
         var layoutStarted = false
@@ -197,6 +230,7 @@ private final class LayoutProblemBox: Sendable {
                 self?.applyTimers(TimerRoster.entries(snapshot.layout))
                 // The start asks for access only here, so the prompt shows only for a layout with a calendar tile.
                 if CalendarToday.isWanted(by: snapshot.layout) { self?.calendar?.start() }
+                self?.startLevelServices(wanted: LevelServices.wanted(snapshot.layout))
                 self?.statusItem?.refresh()
             }
             layoutStarted = true
@@ -220,6 +254,11 @@ private final class LayoutProblemBox: Sendable {
                 model: model, registry: registry, actions: actions, state: store, apps: apps, liveWebTiles: liveWebTiles)
             let panel = DashboardPanel(content: panelGrid)
             let displayManager = DisplayManager(panel: panel, defaults: defaults)
+            // `WebTyping` holds the typing state, so the end goes through it and not to the host directly.
+            displayManager.beforeDashboardOff = {
+                WebTyping.shared.end(.dashboardOff)
+                webTileWindows.closeAll()
+            }
             if mode.makesStatusItem {
                 let statusItem = StatusItemController(model: model, displayManager: displayManager, defaults: defaults,
                     setSimulatorShown: { [weak self] shown in self?.setSimulatorShown(shown) },
@@ -237,12 +276,19 @@ private final class LayoutProblemBox: Sendable {
             if mode.usesTouchDevice {
                 let touch = HIDTouchInput()
                 let conditions = SessionConditionsMonitor()
-                let injector = TouchInjector(service: touch, panel: panel, pages: model, conditions: conditions)
+                let otherApps = OtherAppSink(
+                    windows: SystemWindowList(), fronting: SystemAppFronting(), poster: PrivateEventPoster(),
+                    ownPID: ProcessInfo.processInfo.processIdentifier)
+                let injector = TouchInjector(
+                    service: touch, panel: panel, model: model, conditions: conditions, ticker: DisplayLinkTicker(),
+                    otherApps: otherApps)
+                injector.touchOtherApps = defaults.bool(forKey: StatusItemController.touchOtherAppsKey)
                 displayManager.touchInjector = injector
                 injector.screenChanged(displayManager.screen)
                 conditions.start()
                 injector.start()
                 statusItem?.touchService = touch
+                statusItem?.touchInjector = injector
                 touchInjector = injector
                 sessionConditions = conditions
             }
@@ -282,6 +328,54 @@ private final class LayoutProblemBox: Sendable {
         }
     }
 
+    private func startLevelServices(wanted: Set<LevelControl>) {
+        if wanted.contains(.volume), !volumeStarted, let volume, let previous = levelStart {
+            volumeStarted = true
+            levelStart = Task {
+                await previous.value
+                await volume.start()
+            }
+        }
+        if wanted.contains(.edgeBrightness), !brightnessStarted, let brightness, let previous = levelStart {
+            brightnessStarted = true
+            levelStart = Task {
+                await previous.value
+                await brightness.start()
+            }
+        }
+    }
+
+    /// The vendor and model number of the screen of the Edge. Nil when no Edge screen is connected.
+    @MainActor private static func edgeDisplayIDs() -> DisplayIDs? {
+        guard let screen = NSScreen.screens.first(where: { $0.localizedName.contains(TouchInjector.edgeName) }),
+              let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
+        else { return nil }
+        let display = CGDirectDisplayID(number.uint32Value)
+        return DisplayIDs(vendor: CGDisplayVendorNumber(display), product: CGDisplayModelNumber(display))
+    }
+
+    /// The touch gesture ends, so no momentum or drag goes to a view of the old page.
+    /// The Edge buttons can change the brightness, so a page with a brightness slider reads it again when it shows.
+    private func pageChanged(_ index: Int) {
+        touchInjector?.pageChanged()
+        guard brightnessStarted, let brightness,
+              LevelServices.sliders(onPage: index, of: model?.layout).contains(.edgeBrightness)
+        else { return }
+        Task { await brightness.refresh() }
+    }
+
+    /// A change of the screens can move the Edge to a different display service.
+    private func observeScreenChange() {
+        screenObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.brightnessStarted, let brightness = self.brightness else { return }
+                Task { await brightness.displayChanged() }
+            }
+        }
+    }
+
     private func applyTimers(_ entries: [String: TimerEntry]?) {
         guard let timers else { return }
         let previous = timerApply
@@ -317,6 +411,8 @@ private final class LayoutProblemBox: Sendable {
         if let calendar { Task { await calendar.didWake() } }
         // A timer can end during the sleep, and the clock can change.
         if let timers { Task { await timers.check() } }
+        // The Edge can lose its brightness setting or its DDC service during the sleep.
+        if brightnessStarted, let brightness { Task { await brightness.refresh() } }
     }
 
     /// Keeps the list for the socket, and logs the count. The widget ids go to the debug log only.
@@ -349,6 +445,10 @@ private final class LayoutProblemBox: Sendable {
         let startTask = nowPlayingStart
         self.nowPlaying = nil
         nowPlayingStart = nil
+        let volume = self.volume
+        let levelStartTask = levelStart
+        self.volume = nil
+        levelStart = nil
         let weather = self.weather
         let weatherStartTask = weatherStart
         self.weather = nil
@@ -361,11 +461,16 @@ private final class LayoutProblemBox: Sendable {
         wakeObserver = nil
         if let clockObserver { NotificationCenter.default.removeObserver(clockObserver) }
         clockObserver = nil
+        if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
+        screenObserver = nil
+        brightness = nil
         Task {
             // A stop before the start would find no poll task, and the start would then begin a poll after the quit.
             await startTask?.value
             // Before the state service stops, so that the save includes the deleted now-playing topic.
             await nowPlaying?.stop()
+            await levelStartTask?.value
+            await volume?.stop()
             await weatherStartTask?.value
             await weather?.stop()
             await stateService.stop()

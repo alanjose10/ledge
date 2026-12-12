@@ -144,6 +144,26 @@ private let example = URL(string: "https://example.com")!
         ActionRunner(workspace: FakeWorkspace(), keys: keys, commands: commands, media: media, pages: { pages })
     }
 
+    // Checks that a level action from the layout fails with "not available" until a service exists.
+    @Test func levelNotAvailable() async {
+        let runner = makeRunner()
+        let result = await runner.run(.level(control: .volume, op: .toggleMute), origin: .layout)
+        #expect(failure(result) == .failed("not available"))
+    }
+
+    // Checks that a level action goes to the service of its control, and a control with no service fails.
+    @Test func levelRoutes() async {
+        let volume = FakeLevels()
+        let runner = ActionRunner(
+            workspace: FakeWorkspace(), keys: FakeKeys(), commands: FakeCommands(), media: FakeMedia(), pages: { nil },
+            levels: [.volume: volume])
+        #expect(failure(await runner.run(.level(control: .volume, op: .set(value: 0.4, final: true)), origin: .layout)) == nil)
+        #expect(volume.calls == [.set(value: 0.4, final: true)])
+        let missing = await runner.run(.level(control: .edgeBrightness, op: .toggleMute), origin: .layout)
+        #expect(failure(missing) == .failed("not available"))
+        #expect(volume.calls.count == 1)
+    }
+
     // Checks that a media action goes to the media controller.
     @Test func mediaGoesToController() async {
         let media = FakeMedia()
@@ -324,5 +344,13 @@ private let example = URL(string: "https://example.com")!
         #expect(ActionRunner.logKind(of: .unsupported(kind: "secret-/Users/x")) == "unsupported")
         #expect(ActionRunner.logKind(of: .page(.next)) == "page")
         #expect(ActionRunner.logKind(of: .shell(command: "x", cwd: nil)) == "shell")
+    }
+
+    // Checks that only a non-final level set logs at the debug level, so a slider drag gives one info or error line.
+    @Test func dragSetLogsAtDebug() {
+        #expect(ActionRunner.logsAtDebug(.level(control: .volume, op: .set(value: 0.4, final: false))))
+        #expect(!ActionRunner.logsAtDebug(.level(control: .volume, op: .set(value: 0.4, final: true))))
+        #expect(!ActionRunner.logsAtDebug(.level(control: .edgeBrightness, op: .toggleMute)))
+        #expect(!ActionRunner.logsAtDebug(.page(.next)))
     }
 }

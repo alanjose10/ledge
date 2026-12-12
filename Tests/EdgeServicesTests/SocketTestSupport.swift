@@ -142,6 +142,13 @@ final class FakeTimers: TimerControlling {
     }
 }
 
+/// Records each level call.
+final class FakeLevels: LevelControlling {
+    private let recorded = Mutex<[LevelOp]>([])
+    var calls: [LevelOp] { recorded.withLock { $0 } }
+    func perform(_ op: LevelOp) async throws { recorded.withLock { $0.append(op) } }
+}
+
 @MainActor final class RecordingPages: PageSwitching {
     var targets: [PageTarget] = []
 

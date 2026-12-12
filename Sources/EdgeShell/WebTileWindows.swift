@@ -21,6 +21,14 @@ import WebKit
         tiles.windowHost = self
     }
 
+    /// Closes each window as its close button does. Each live page goes back to its tile.
+    func closeAll() {
+        // A copy, because each close removes its controller from the dictionary.
+        for controller in Array(controllers.values) {
+            controller.window.close()
+        }
+    }
+
     func open(_ entry: OpenWebTileEntry) {
         guard let tile = tiles.tile(for: entry.widgetID) else {
             EdgeLog.layout.info("The web tile is not loaded in the panel, so no window opened")

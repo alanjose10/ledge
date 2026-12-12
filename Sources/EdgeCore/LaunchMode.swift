@@ -42,6 +42,10 @@ public struct LaunchMode: Sendable, Equatable {
     public var loadsWebPages: Bool { !isPrivate }
     /// Private mode never opens the touch device, so it never asks for the Input Monitoring permission.
     public var usesTouchDevice: Bool { !isPrivate }
+    /// Private mode has no volume service, so the `level` action fails there.
+    public var controlsVolume: Bool { !isPrivate }
+    /// Private mode never writes DDC/CI to the Edge.
+    public var controlsEdgeBrightness: Bool { !isPrivate }
     /// A private home that is a file, a symlink or not usable stops the app. The normal mode runs on with no socket.
     public var quitsWhenHomeUnusable: Bool { isPrivate }
 

@@ -15,6 +15,8 @@ public enum WidgetTheme {
     static let tertiary = Color(red: 0.92, green: 0.92, blue: 0.96).opacity(0.3)
     static let fill = Color(red: 0.47, green: 0.47, blue: 0.5).opacity(0.36)
     static let separator = Color(red: 0.33, green: 0.33, blue: 0.35).opacity(0.65)
+    /// The empty part of a slider pill, as in Control Center. It is lighter than `fill`, so the pill shows on black.
+    static let sliderTrack = Color(red: 0.47, green: 0.47, blue: 0.5).opacity(0.5)
 
     // Fixed colors, so the accent color of the system does not change the dashboard.
     static let blue = Color(red: 0.04, green: 0.52, blue: 1)
@@ -23,7 +25,7 @@ public enum WidgetTheme {
     static let red = Color(red: 1, green: 0.27, blue: 0.23)
     static let yellow = Color(red: 1, green: 0.84, blue: 0.04)
     /// The bar of an event in progress. A fixed color, as the system accent color must not change the dashboard.
-    static let highlight = Color(red: 0.39, green: 0.82, blue: 1)
+    public static let highlight = Color(red: 0.39, green: 0.82, blue: 1)
     static let gray = Color(red: 0.56, green: 0.56, blue: 0.58)
     /// The pulse of a finished timer. A fixed color, because the timer config has no color field.
     static let timerFinished = orange

@@ -12,14 +12,19 @@ import EdgeServices
     private var observer: (any NSObjectProtocol)?
 
     private(set) var target: DisplayInfo?
-    /// The screen of the target, where the panel is. Nil when the panel is not shown.
+    /// The screen of the target, where the panel is when the dashboard is on. Nil when no display is the target.
     private(set) var screen: NSScreen?
     /// Nil in private mode, and until the app makes the touch input.
-    weak var touchInjector: TouchInjector?
+    weak var touchInjector: TouchInjector? {
+        didSet { touchInjector?.dashboardOn = dashboardOn }
+    }
+    /// Ends typing mode and closes each "Open Web Tile" window. Off calls it before the panel orders out.
+    var beforeDashboardOff: (@MainActor () -> Void)?
 
     init(panel: DashboardPanel, defaults: UserDefaults = .standard) {
         self.panel = panel
         self.defaults = defaults
+        defaults.register(defaults: [StatusItemController.dashboardOnKey: true])
     }
 
     var displays: [DisplayInfo] {
@@ -48,6 +53,27 @@ import EdgeServices
         }
     }
 
+    /// False when the "Dashboard On/Off" item hides the panel. The touch device stays seized. On by default.
+    var dashboardOn: Bool {
+        get { defaults.bool(forKey: StatusItemController.dashboardOnKey) }
+        set {
+            defaults.set(newValue, forKey: StatusItemController.dashboardOnKey)
+            EdgeLog.display.info("dashboard on=\(newValue, privacy: .public)")
+            touchInjector?.dashboardOn = newValue
+            perform(DashboardPanelPlan.switched(on: newValue, hasTarget: screen != nil))
+        }
+    }
+
+    private func perform(_ steps: [PanelStep]) {
+        for step in steps {
+            switch step {
+            case .beforeOff: beforeDashboardOff?()
+            case .detach: panel.detach()
+            case .attach: if let screen { panel.attach(to: screen) }
+            }
+        }
+    }
+
     private func applyUnlocked() {
         let unlocked = self.unlocked
         EdgeLog.display.info("unlocked=\(unlocked, privacy: .public)")
@@ -58,6 +84,8 @@ import EdgeServices
         guard observer == nil else { return }
         // Before the first attach, so that an unlocked panel orders in on the current Space only.
         applyUnlocked()
+        // `refresh` reads the saved state, so an off dashboard never shows at launch.
+        EdgeLog.display.info("dashboard on=\(self.dashboardOn, privacy: .public)")
         observer = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -81,18 +109,14 @@ import EdgeServices
             // Before the panel moves, so that the injector ends a gesture with the old frame. `postEvent` is
             // asynchronous, so the events it queues can still arrive after the move.
             touchInjector?.screenChanged(screen)
-            if unlocked, oldUUID != target.uuid {
-                // Unlocked, the attach keeps a shown panel on its Space, which is on the old display. Ordered out,
-                // the panel orders in on the current Space of the new display.
-                panel.detach()
-            }
-            panel.attach(to: screen)
+            perform(DashboardPanelPlan.refresh(
+                dashboardOn: dashboardOn, hasTarget: true, movedUnlocked: unlocked && oldUUID != target.uuid))
         } else {
             target = nil
             screen = nil
             EdgeLog.display.info("no target")
             touchInjector?.screenChanged(nil)
-            panel.detach()
+            perform(DashboardPanelPlan.refresh(dashboardOn: dashboardOn, hasTarget: false, movedUnlocked: false))
         }
     }
 

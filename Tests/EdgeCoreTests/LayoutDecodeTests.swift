@@ -48,4 +48,14 @@ private let specExample = """
         #expect(SizeRule.atLeast(GridSize(columns: 3, rows: 2)).allows(GridSize(columns: 3, rows: 4)))
         #expect(SizeRule.atLeast(GridSize(columns: 3, rows: 2)).allows(GridSize(columns: 4, rows: 1)) == false)
     }
+
+    // Checks that a list of minimums accepts a size at or above one of them, and refuses a size below all.
+    @Test func atLeastOneOfRule() {
+        let rule = SizeRule.atLeastOneOf([GridSize(columns: 1, rows: 2), GridSize(columns: 2, rows: 1)])
+        #expect(rule.allows(GridSize(columns: 1, rows: 2)))
+        #expect(rule.allows(GridSize(columns: 2, rows: 1)))
+        #expect(rule.allows(GridSize(columns: 5, rows: 3)))
+        #expect(rule.allows(GridSize(columns: 1, rows: 1)) == false)
+        #expect(SizeRule.atLeastOneOf([]).allows(GridSize(columns: 4, rows: 4)) == false)
+    }
 }

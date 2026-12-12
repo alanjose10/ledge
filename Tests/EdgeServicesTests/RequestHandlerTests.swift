@@ -272,4 +272,19 @@ private func action(_ text: String) throws -> JSONValue {
         #expect(failureCode(reply) == .forbidden)
         #expect(timers.calls.isEmpty)
     }
+
+    // Checks that the socket cannot run a level action, and that the level service gets no call.
+    @Test func levelActionForbidden() async throws {
+        let levels = FakeLevels()
+        let runner = ActionRunner(
+            workspace: RecordingWorkspace(), keys: FakeKeys(), commands: FakeCommands(), media: FakeMedia(), pages: { nil },
+            levels: [.volume: levels, .edgeBrightness: levels])
+        let store = StateStore()
+        let handler = EdgeRequestHandler(store: store, runner: runner, reload: {}, claude: ClaudeSessionService(store: store))
+        for control in ["volume", "edgeBrightness"] {
+            let reply = await handler.handle(.action(try action(#"{"kind":"level","control":"\#(control)","op":"set","value":0.3}"#)))
+            #expect(failureCode(reply) == .forbidden)
+        }
+        #expect(levels.calls.isEmpty)
+    }
 }
