@@ -2,21 +2,21 @@
 # Publishes local status data for a `Status` page. See README, "Status page example".
 #
 # Usage: status-feed.sh [--loop <seconds>]
-#   EDGE_PORTS    Ports to show as services, as "name:port" pairs. Example: "db:5432 api:8080".
-#   EDGE_GITHUB   Set to 1 to show pull requests that wait for your review. Uses `gh` and the network.
-#   EDGE_DRY_RUN  Set to 1 to print each command and publish nothing.
-#   EDGECTL       The edgectl command. The default is `edgectl`.
+#   LEDGE_PORTS    Ports to show as services, as "name:port" pairs. Example: "db:5432 api:8080".
+#   LEDGE_GITHUB   Set to 1 to show pull requests that wait for your review. Uses `gh` and the network.
+#   LEDGE_DRY_RUN  Set to 1 to print each command and publish nothing.
+#   LEDGECTL       The ledgectl command. The default is `ledgectl`.
 set -u
 
-edgectl_cmd="${EDGECTL:-edgectl}"
+ledgectl_cmd="${LEDGECTL:-ledgectl}"
 ttl=300
 
 publish() {
-  if [ "${EDGE_DRY_RUN:-0}" = "1" ]; then
+  if [ "${LEDGE_DRY_RUN:-0}" = "1" ]; then
     printf 'publish %s %s\n' "$1" "$2"
   else
     # A stopped app is not an error for a feed.
-    "$edgectl_cmd" publish "$1" "$2" --ttl "$ttl" >/dev/null 2>&1 || true
+    "$ledgectl_cmd" publish "$1" "$2" --ttl "$ttl" >/dev/null 2>&1 || true
   fi
 }
 
@@ -48,7 +48,7 @@ disk() {
 
 services() {
   local items="" pair name port state
-  for pair in ${EDGE_PORTS:-}; do
+  for pair in ${LEDGE_PORTS:-}; do
     name="${pair%%:*}"
     port="${pair##*:}"
     # Only simple names and port numbers go into the JSON text.
@@ -61,7 +61,7 @@ services() {
 }
 
 github() {
-  [ "${EDGE_GITHUB:-0}" = "1" ] || return 0
+  [ "${LEDGE_GITHUB:-0}" = "1" ] || return 0
   local count color
   count="$(gh search prs --review-requested=@me --state=open --json number --jq 'length' 2>/dev/null)"
   case "$count" in ''|*[!0-9]*) return ;; esac

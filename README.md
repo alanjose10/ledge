@@ -1,6 +1,6 @@
-# Edge Dashboard
+# Ledge
 
-Edge Dashboard is a macOS app for the Corsair Xeneon Edge, a 2560×720 touch strip.
+Ledge is a macOS app for the Corsair Xeneon Edge, a 2560×720 touch strip.
 It shows a grid of widgets and shortcut buttons in a panel that covers the full display.
 The panel stays on all Spaces, unless **Unlock Edge** is on. It never takes the focus from the active app.
 To lend the Edge to another app for a short time, see [Unlock the Edge](#unlock-the-edge).
@@ -15,10 +15,10 @@ You need macOS 15 or later and a Swift 6 toolchain.
 
 ```sh
 make test     # run the unit tests
-make app      # build and sign build/EdgeDashboard.app
+make app      # build and sign build/Ledge.app
 make run      # stop the app, build it, then open it
 make stop     # stop the app
-make install  # put a link to edgectl in ~/.local/bin
+make install  # put a link to ledgectl in ~/.local/bin
 make clean    # remove the build output
 ```
 
@@ -40,7 +40,7 @@ To use a different identity, set `CODESIGN_IDENTITY`. See [Signature and permiss
 
 ## The layout file
 
-The layout is in `~/Library/Application Support/EdgeDashboard/layout.json`.
+The layout is in `~/Library/Application Support/Ledge/layout.json`.
 On the first start, the app makes the folder and writes a default layout.
 The app never replaces a `layout.json` that exists. To get the default layout again, delete the file and start the app.
 The app loads the file again each time you save it.
@@ -61,7 +61,7 @@ The default layout has one page, `Main`, on a grid of 16 columns and 4 rows:
 - A clock, the [Claude Code sessions](#claude-code-sessions) and [Now playing](#now-playing).
 - Buttons that open apps of macOS: Safari (b1), Terminal (b2), Music (b3) and System Settings (b4).
 - A `core.text` tile on the topic `note`. Its placeholder is a command that sets the text:
-  `edgectl publish note '"Hello"'`.
+  `ledgectl publish note '"Hello"'`.
 
 The default layout has no web widget and no `shell`, `keystroke` or `open-url` action.
 So a first start runs no command, and the app makes no network request of its own.
@@ -159,30 +159,30 @@ A fault in the file never stops the app:
 - If the file does not load, the app keeps the last good layout. The menu bar item shows a warning symbol and the error.
 - If one widget has a problem, an error tile with the cause replaces that widget. The other widgets work.
 
-## edgectl
+## ledgectl
 
-`edgectl` is a command line client for the app. It is in `build/EdgeDashboard.app/Contents/MacOS/edgectl`.
+`ledgectl` is a command line client for the app. It is in `build/Ledge.app/Contents/MacOS/ledgectl`.
 Run `make app`, then `make install`. This puts a link to it in `~/.local/bin`.
 Make sure that `~/.local/bin` is in your `PATH`.
 
 ```sh
-edgectl ping                                         # prints ok when the app runs
-edgectl publish build.status '{"text":"green"}'      # sets the value of a topic
-edgectl publish build.status '{"text":"busy"}' --ttl 60  # the value expires after 60 s
-echo '"from stdin"' | edgectl publish note.text -    # reads the value from stdin
-edgectl state get build.status                       # prints the value as JSON
-edgectl state list build                             # prints each topic that starts with "build"
-edgectl state delete build.status                    # removes the topic
-edgectl state watch 'build.*'                        # prints each change until you stop it
-edgectl page Work                                    # shows the page "Work"
-edgectl page next                                    # shows the next page (or "previous")
-edgectl reload                                       # loads layout.json again
-edgectl media toggle                                 # play or pause (also next or previous)
-edgectl layout problems                              # prints each problem of the layout
-edgectl help                                         # prints the usage
+ledgectl ping                                         # prints ok when the app runs
+ledgectl publish build.status '{"text":"green"}'      # sets the value of a topic
+ledgectl publish build.status '{"text":"busy"}' --ttl 60  # the value expires after 60 s
+echo '"from stdin"' | ledgectl publish note.text -    # reads the value from stdin
+ledgectl state get build.status                       # prints the value as JSON
+ledgectl state list build                             # prints each topic that starts with "build"
+ledgectl state delete build.status                    # removes the topic
+ledgectl state watch 'build.*'                        # prints each change until you stop it
+ledgectl page Work                                    # shows the page "Work"
+ledgectl page next                                    # shows the next page (or "previous")
+ledgectl reload                                       # loads layout.json again
+ledgectl media toggle                                 # play or pause (also next or previous)
+ledgectl layout problems                              # prints each problem of the layout
+ledgectl help                                         # prints the usage
 ```
 
-`edgectl claude-hook` with no other argument is the hook command for Claude Code. Do not run it yourself.
+`ledgectl claude-hook` with no other argument is the hook command for Claude Code. Do not run it yourself.
 See [Claude Code sessions](#claude-code-sessions).
 
 The value is JSON. A bare word is not JSON, so put a string in double quotes: `'"hello"'`.
@@ -197,7 +197,7 @@ Exit codes:
 | Code | Meaning |
 |---|---|
 | `0` | The command succeeded. |
-| `1` | The command failed. `edgectl` prints the error code and a message, for example `edgectl: not_found: topic not found`. |
+| `1` | The command failed. `ledgectl` prints the error code and a message, for example `ledgectl: not_found: topic not found`. |
 | `2` | The app does not run. |
 
 `layout problems` prints one line for each widget problem: the widget id, the page index (from 0) and a code, with tabs between them.
@@ -208,22 +208,22 @@ The list stops after 500 problems, and a last line `-`, `-`, `more` then shows t
 In the id, each character that is not printable ASCII shows as `?`. An id longer than 256 bytes is cut and ends with `...`.
 It exits with `0` and prints nothing when the layout has no problems, and with `1` when it has problems.
 
-Set `EDGE_SOCKET` to use a different socket path.
+Set `LEDGE_SOCKET` to use a different socket path.
 
 ## Run an isolated instance
 
-Set `EDGE_DASHBOARD_HOME` to an absolute path to run a second instance next to your own, for example for an automated check.
-The app and `edgectl` then use that folder for all files: `layout.json`, `state.json`, `edge.sock` and `instance.lock`.
-If the socket path in that folder is too long for a socket address, the socket goes to `edge-<hash>.sock` in the temporary folder of your user.
-`edgectl` finds the same path. Two spellings of one folder give one path.
+Set `LEDGE_HOME` to an absolute path to run a second instance next to your own, for example for an automated check.
+The app and `ledgectl` then use that folder for all files: `layout.json`, `state.json`, `ledge.sock` and `instance.lock`.
+If the socket path in that folder is too long for a socket address, the socket goes to `ledge-<hash>.sock` in the temporary folder of your user.
+`ledgectl` finds the same path. Two spellings of one folder give one path.
 These values are an error: an empty value, a relative path, and a path to the default folder, also with another case,
-a double slash or a symlink. `edgectl` then exits with `2`, and the app quits at start. Neither uses the default folder.
+a double slash or a symlink. `ledgectl` then exits with `2`, and the app quits at start. Neither uses the default folder.
 The app also quits with `2` when the folder is a file or a symlink, or when it cannot make the folder.
 
 In this private mode the app:
 
 - makes no panel and no menu bar item, so nothing covers a display;
-- shows no simulator window, unless `EDGE_DASHBOARD_SIMULATOR=1`;
+- shows no simulator window, unless `LEDGE_SIMULATOR=1`;
 - never changes the login item, and never reads or writes its saved settings;
 - never asks for a permission, has the now-playing poll off, and sends no weather request;
 - does not read the calendar, so a calendar tile shows `No calendar access`, and sends no timer notification (a timer still works);
@@ -233,14 +233,14 @@ In this private mode the app:
 - loads no web page. A web widget shows the text `Web pages are off in private mode.`
 
 The `page` action, the layout store, the state store and the socket server run.
-Run `swift build` first. The app binary is `.build/debug/EdgeShell`.
+Run `swift build` first. The app binary is `.build/debug/LedgeShell`.
 
 ```sh
 home=$(mktemp -d)
-EDGE_DASHBOARD_HOME=$home .build/debug/EdgeShell & pid=$!
+LEDGE_HOME=$home .build/debug/LedgeShell & pid=$!
 sleep 1
-EDGE_DASHBOARD_HOME=$home .build/debug/edgectl ping
-EDGE_DASHBOARD_HOME=$home .build/debug/edgectl layout problems
+LEDGE_HOME=$home .build/debug/ledgectl ping
+LEDGE_HOME=$home .build/debug/ledgectl layout problems
 kill $pid
 ```
 
@@ -250,12 +250,12 @@ To examine a style change with no panel, draw each page of a layout into a PNG f
 The window is never shown. The web widget loads no page, and the tiles show fixed sample state.
 
 ```sh
-EDGE_SNAPSHOT_DIR=/tmp/edge-pages swift test --filter SnapshotTests
+LEDGE_SNAPSHOT_DIR=/tmp/ledge-pages swift test --filter SnapshotTests
 ```
 
 Make the folder first. The test writes one file for each page, with the name `page-<index>-<name>.png`.
-Without `EDGE_SNAPSHOT_LAYOUT`, the test uses the default layout. Set it to the path of a layout file to draw that file.
-Without `EDGE_SNAPSHOT_DIR`, the test does not run.
+Without `LEDGE_SNAPSHOT_LAYOUT`, the test uses the default layout. Set it to the path of a layout file to draw that file.
+Without `LEDGE_SNAPSHOT_DIR`, the test does not run.
 
 ## State
 
@@ -264,15 +264,15 @@ The app keeps a store of topics. Each topic has a JSON value. Widgets show the v
 - A topic name has segments of `a-z`, `0-9`, `_` and `-`, with a dot between them, for example `build.status`.
 - A topic name has at most 128 characters.
 - A value is at most 262,144 bytes as JSON text.
-- A value has at most 32 levels of arrays and objects. A request also has at most 32 levels, and its outer object is one of them. Thus a value from `edgectl` has at most 31 levels.
+- A value has at most 32 levels of arrays and objects. A request also has at most 32 levels, and its outer object is one of them. Thus a value from `ledgectl` has at most 31 levels.
 - The store holds at most 1000 topics.
 - A value with a TTL (`--ttl <seconds>`) expires after that time. A new publish replaces the value and the TTL.
 - A TTL is at most 315,360,000 s (10 years). If `state.json` has an expiry that is later, the app changes it to 10 years from the start.
 - The topics `core.volume` and `core.edge-brightness` hold the level of the volume and of the Edge brightness. Scripts can read them. See [Slider](#slider).
-- The `core.`, `claude.`, `weather.` and `timer.` prefixes are reserved for the app. `edgectl` cannot write or delete a topic in them. It gets the error `reserved_topic`. Only `edgectl claude-hook` writes a `claude.` topic. The one exception: `edgectl state delete` can remove a session row, `claude.session.<id>`.
-  `edgectl state get`, `list` and `watch` can still read `weather.` and `timer.` topics.
+- The `core.`, `claude.`, `weather.` and `timer.` prefixes are reserved for the app. `ledgectl` cannot write or delete a topic in them. It gets the error `reserved_topic`. Only `ledgectl claude-hook` writes a `claude.` topic. The one exception: `ledgectl state delete` can remove a session row, `claude.session.<id>`.
+  `ledgectl state get`, `list` and `watch` can still read `weather.` and `timer.` topics.
 - The topic `calendar` and each topic under `calendar.` are private. The app uses `calendar.today` for the events of your calendars. A private topic is in memory only and never goes into `state.json`.
-  `edgectl` cannot get, watch, write or delete a private topic. It gets the error `forbidden`. `state list` and a wide `state watch` pattern skip private topics.
+  `ledgectl` cannot get, watch, write or delete a private topic. It gets the error `forbidden`. `state list` and a wide `state watch` pattern skip private topics.
 - The app saves the store in `state.json` in the config folder (without private topics). The file has mode `0600`. The app writes it at most 1 s after a change, and when it quits.
 - At start, the app loads `state.json` and drops the expired values. If the file is not valid, the app renames it to `state.json.bad` and starts with an empty store. A file with more than 34 levels (the list, the entry and 32 levels of value) is not valid.
 
@@ -288,8 +288,8 @@ Each topic widget shows the value of its `topic`. When the topic has no value, t
 ```
 
 ```sh
-edgectl publish build.status '{"title":"Build","text":"green","color":"#34C759"}'
-edgectl publish build.status '"green"'
+ledgectl publish build.status '{"title":"Build","text":"green","color":"#34C759"}'
+ledgectl publish build.status '"green"'
 ```
 
 `core.progress` shows a bar. `value` is from 0 to 1. `state` is `running`, `ok` or `failed`:
@@ -300,7 +300,7 @@ edgectl publish build.status '"green"'
 ```
 
 ```sh
-edgectl publish tests.progress '{"label":"api tests","value":0.4,"state":"running"}'
+ledgectl publish tests.progress '{"label":"api tests","value":0.4,"state":"running"}'
 ```
 
 `core.status-list` shows one row for each item. `state` is `ok`, `warn`, `error`, `running` or `idle`:
@@ -311,7 +311,7 @@ edgectl publish tests.progress '{"label":"api tests","value":0.4,"state":"runnin
 ```
 
 ```sh
-edgectl publish services.status '{"items":[{"label":"api","state":"ok"},{"label":"db","state":"warn","detail":"slow"}]}'
+ledgectl publish services.status '{"items":[{"label":"api","state":"ok"},{"label":"db","state":"warn","detail":"slow"}]}'
 ```
 
 A `core.button` with a `stateTopic` changes its look from the value of that topic.
@@ -324,8 +324,8 @@ The value is an object with optional `icon`, `label`, `color` and `badge` fields
 ```
 
 ```sh
-edgectl publish mic.state '{"icon":"mic.slash","label":"Muted","color":"#FF3B30"}'
-edgectl publish mic.state '{"badge":3}'
+ledgectl publish mic.state '{"icon":"mic.slash","label":"Muted","color":"#FF3B30"}'
+ledgectl publish mic.state '{"badge":3}'
 ```
 
 ### Status page example
@@ -336,16 +336,16 @@ edgectl publish mic.state '{"badge":3}'
 |---|---|---|
 | `mac.power` | `core.text` | The battery charge and the power source. |
 | `mac.disk` | `core.progress` | The used part of the data volume. |
-| `dev.services` | `core.status-list` | One row for each local port in `EDGE_PORTS`. |
-| `github.reviews` | `core.text` | The pull requests that wait for your review. Only with `EDGE_GITHUB=1`. |
+| `dev.services` | `core.status-list` | One row for each local port in `LEDGE_PORTS`. |
+| `github.reviews` | `core.text` | The pull requests that wait for your review. Only with `LEDGE_GITHUB=1`. |
 
 ```sh
-EDGE_PORTS="db:5432 api:8080" examples/status-feed.sh --loop 60
+LEDGE_PORTS="db:5432 api:8080" examples/status-feed.sh --loop 60
 ```
 
 Each value has a time limit of 300 seconds, so a stopped script leaves no old data.
-The script uses the network only with `EDGE_GITHUB=1`, through `gh`.
-Set `EDGE_DRY_RUN=1` to print each command and publish nothing.
+The script uses the network only with `LEDGE_GITHUB=1`, through `gh`.
+Set `LEDGE_DRY_RUN=1` to print each command and publish nothing.
 
 ## Usage widget
 
@@ -404,7 +404,7 @@ The script never renews the token. When the token is expired, the script keeps t
 The script also reads the session logs of Claude Code on this Mac to count the tokens of today.
 It takes only the token counts, the model name, the time and two identifiers from each record. Nothing from the logs leaves this Mac.
 
-Run it on a timer, for example each 5 minutes from a launchd agent, with `EDGECTL` set to the path of `edgectl`.
+Run it on a timer, for example each 5 minutes from a launchd agent, with `EDGECTL` set to the path of `ledgectl`.
 
 Besides the limits, the script publishes:
 
@@ -511,7 +511,7 @@ The app needs the Calendar permission (full access to events):
 - At the first start with a `core.calendar` in the layout, macOS asks for the permission.
 - While the app has no access and the layout has a calendar tile, the menu bar item shows **Grant Calendar Access…**.
   If you did not decide yet, it asks. If you denied the access, it opens **System Settings > Privacy & Security > Calendars**.
-  Turn on **EdgeDashboard** there.
+  Turn on **Ledge** there.
 - The app reads the calendars at each change and each minute. Nothing from the calendars leaves this Mac.
 - The data is in the private topic `calendar.today`. See [State](#state).
 
@@ -617,7 +617,7 @@ When the panel is on the Edge and the touch device is absent for 5 s, the [menu 
 The 5 s let the USB device come up after the display, at a plug-in. The warning goes away when the app finds the device.
 There is no warning before the app has the Input Monitoring permission, or when the Edge is not connected.
 
-In [private mode](#run-an-isolated-instance) (`EDGE_DASHBOARD_HOME`), the app never opens the touch device.
+In [private mode](#run-an-isolated-instance) (`LEDGE_HOME`), the app never opens the touch device.
 
 ## Slider
 
@@ -660,7 +660,7 @@ In [private mode](#run-an-isolated-instance) (`EDGE_DASHBOARD_HOME`), the app ne
 - The app starts the volume service and the brightness service only when the layout needs them: a slider, or a `level` action of a button.
 - In [private mode](#run-an-isolated-instance), a `level` action fails with the cause `not available`.
 
-The services publish two topics. Scripts can read them with `edgectl state get`. They cannot write them.
+The services publish two topics. Scripts can read them with `ledgectl state get`. They cannot write them.
 
 | Topic | Value |
 |---|---|
@@ -701,16 +701,16 @@ macOS can refuse the activation.
 
 ### Add the hooks
 
-The hooks come in a Claude Code plugin, `edge-dashboard`, in `claude-plugin/`.
+The hooks come in a Claude Code plugin, `ledge`, in `claude-plugin/`.
 The repository root is a local plugin marketplace with the same name.
-Neither the app nor `edgectl` writes the Claude Code settings.
+Neither the app nor `ledgectl` writes the Claude Code settings.
 
-1. Run `make app` and `make install`. The plugin runs `$HOME/.local/bin/edgectl`, so keep the default `BINDIR`.
+1. Run `make app` and `make install`. The plugin runs `$HOME/.local/bin/ledgectl`, so keep the default `BINDIR`.
 2. Add the marketplace and install the plugin:
 
    ```sh
    claude plugin marketplace add /path/to/this/repository
-   claude plugin install edge-dashboard@edge-dashboard
+   claude plugin install ledge@ledge
    ```
 
    These commands add `extraKnownMarketplaces` and `enabledPlugins` to `~/.claude/settings.json`.
@@ -719,40 +719,40 @@ Neither the app nor `edgectl` writes the Claude Code settings.
 
    ```json
    "extraKnownMarketplaces": {
-     "edge-dashboard": {"source": {"source": "directory", "path": "/path/to/this/repository"}}
+     "ledge": {"source": {"source": "directory", "path": "/path/to/this/repository"}}
    },
-   "enabledPlugins": {"edge-dashboard@edge-dashboard": true}
+   "enabledPlugins": {"ledge@ledge": true}
    ```
 
-3. If your settings have the `edgectl claude-hook` entries of an older version, remove them.
+3. If your settings have the `ledgectl claude-hook` entries of an older version, remove them.
    Claude Code does not merge a plugin hook with the same hook in the settings, so each event would run twice.
-4. Start a new Claude Code session. `/plugin` shows `edge-dashboard` with 13 hooks.
+4. Start a new Claude Code session. `/plugin` shows `ledge` with 13 hooks.
 
 Claude Code reads the plugin from the repository and does not copy it.
 A change to `claude-plugin/` applies at the next session start.
 
-Each hook entry runs `"$HOME/.local/bin/edgectl" claude-hook 2>/dev/null || true`.
+Each hook entry runs `"$HOME/.local/bin/ledgectl" claude-hook 2>/dev/null || true`.
 The entry has `"async": true`, so Claude Code does not wait for it.
 While the binary is absent, for example during `make app`, the hook prints nothing and exits with `0`.
-`edgectl claude-hook` never prints, always exits with `0`, and stops after 400 ms. When the app does not run,
+`ledgectl claude-hook` never prints, always exits with `0`, and stops after 400 ms. When the app does not run,
 the hook does nothing.
 
 ### What leaves the hook
 
-`edgectl claude-hook` reads the hook payload on stdin and sends only these eight fields to the app:
+`ledgectl claude-hook` reads the hook payload on stdin and sends only these eight fields to the app:
 `session_id`, `hook_event_name`, `cwd`, `tool_name`, `notification_type`, `message`, `session_title`
 and `source`. It cuts each field to a maximum length. An empty `session_id` or `hook_event_name` sends nothing.
 It also sends the time and the bundle identifier of the terminal app.
 In tmux (`TMUX` and `TMUX_PANE` are set), it also runs `tmux display-message -p -t "$TMUX_PANE" '#S'` and sends the
 session name, up to 64 characters. The call has a limit of 150 ms. If it fails or takes longer, the hook sends no name.
 If `tmux` is not on `PATH`, the hook looks in `/opt/homebrew/bin`, `/usr/local/bin` and `/usr/bin`.
-The prompt text, the tool input, the tool output and the transcript path do not leave `edgectl`.
+The prompt text, the tool input, the tool output and the transcript path do not leave `ledgectl`.
 
 Each session has the topic `claude.session.<id>`. The `claude.` namespace is reserved.
-Only `edgectl claude-hook` writes these topics. `SessionEnd` removes the row.
+Only `ledgectl claude-hook` writes these topics. `SessionEnd` removes the row.
 A row with no event for 6 hours expires.
 After a crash of Claude Code, no `SessionEnd` comes and the row stays. To remove it,
-run `edgectl state list claude.session` to find its topic, then `edgectl state delete claude.session.<id>`.
+run `ledgectl state list claude.session` to find its topic, then `ledgectl state delete claude.session.<id>`.
 
 ### Known limits
 
@@ -781,27 +781,27 @@ Chrome does not tell if the tab plays, so the widget shows no play state, no art
 The app reads the tab title through Apple Events, so it needs the Automation permission for Google Chrome:
 
 - The app never asks for the permission when it reads the title. Until you answer the prompt, the widget shows
-  "Tap play/pause to allow Edge Dashboard to control Google Chrome".
+  "Tap play/pause to allow Ledge to control Google Chrome".
 - Tap play/pause one time. macOS then asks for the permission. Click **Allow**.
-- If you denied it, the widget shows "Allow Edge Dashboard to control Google Chrome" and the settings path.
-  Open **System Settings > Privacy & Security > Automation**. Under **EdgeDashboard**, turn on **Google Chrome**.
+- If you denied it, the widget shows "Allow Ledge to control Google Chrome" and the settings path.
+  Open **System Settings > Privacy & Security > Automation**. Under **Ledge**, turn on **Google Chrome**.
 
 The controls send the system media keys. The media keys need the Accessibility permission.
 Without the permission, macOS drops the keys with no error. Thus the app sends no key, and the command fails.
-`edgectl media` then prints `action_failed`. The widget shows "Allow Accessibility to use the controls" under the title.
+`ledgectl media` then prints `action_failed`. The widget shows "Allow Accessibility to use the controls" under the title.
 The controls stay on, so a tap tries again.
 
 To grant the permission, select **Grant Accessibility Permission…** in the menu bar item.
-Then turn on **EdgeDashboard** in the Accessibility settings.
+Then turn on **Ledge** in the Accessibility settings.
 An ad-hoc build can lose the permission at each build.
 See [Signature and permissions](#signature-and-permissions).
 
 A media key goes out only when the app saw a YouTube tab with a title in the last 15 s.
-Without that tab, the command fails, and `edgectl media` prints `action_failed`.
+Without that tab, the command fails, and `ledgectl media` prints `action_failed`.
 The reason: with no media app, macOS starts the Music app when it gets a media key.
 The app never opens Chrome or a music app.
 
-To control the music from a script or a button, use `edgectl media toggle|next|previous`,
+To control the music from a script or a button, use `ledgectl media toggle|next|previous`,
 or a button with the `media` action. The app publishes the track to the topic `core.now-playing`.
 
 ## Web widget
@@ -960,8 +960,8 @@ Other limits:
 
 ## Security
 
-- `EDGE_DASHBOARD_HOME` comes from the environment of the process that starts the app. That process is trusted, as the layout file is. No socket request can change it.
-- The app has no network port. `edgectl` talks to the app through a Unix socket, `edge.sock`, in the config folder.
+- `LEDGE_HOME` comes from the environment of the process that starts the app. That process is trusted, as the layout file is. No socket request can change it.
+- The app has no network port. `ledgectl` talks to the app through a Unix socket, `ledge.sock`, in the config folder.
 - The socket has mode `0600`, and the config folder has mode `0700`. Only your user can connect.
 - If the config folder is a symlink or is not a folder, the app does not use it. The app then runs with no socket and no `state.json`, and the menu bar item shows the error.
 - The socket accepts at most 64 connections at the same time. The app closes a new connection above that number at once.
@@ -1014,11 +1014,11 @@ CODESIGN_IDENTITY="Edge Dashboard Signing" make app
 
 Grant the permission:
 
-1. Start the app with `open build/EdgeDashboard.app`.
+1. Start the app with `open build/Ledge.app`.
 2. Tap a `keystroke` button, or select **Grant Accessibility Permission…** in the menu bar item.
    **Grant Accessibility Permission…** also shows while **Touch Other Apps** is on.
-3. In **System Settings > Privacy & Security > Accessibility**, turn on **EdgeDashboard**.
-4. If EdgeDashboard is not in the list, click **+** and select `build/EdgeDashboard.app`.
+3. In **System Settings > Privacy & Security > Accessibility**, turn on **Ledge**.
+4. If Ledge is not in the list, click **+** and select `build/Ledge.app`.
 
 If you build with a different identity, macOS asks for the permission again.
 
@@ -1028,7 +1028,7 @@ Touch on the Edge needs the Input Monitoring permission. See [Touch](#touch).
 
 - The app asks once, at the first start with the Edge connected.
 - To grant it later, select **Grant Input Monitoring Permission…** in the menu bar item.
-  Then turn on **EdgeDashboard** in **System Settings > Privacy & Security > Input Monitoring**.
+  Then turn on **Ledge** in **System Settings > Privacy & Security > Input Monitoring**.
 - After a grant, open the menu bar item. The app then tries again to open the touch device.
 - The stable signature keeps the permission over a build. An ad-hoc build loses it, as for the Accessibility permission.
 
@@ -1037,7 +1037,7 @@ Touch on the Edge needs the Input Monitoring permission. See [Touch](#touch).
 - **Calendar:** `core.calendar` needs full access to events. The app asks at the first start with a calendar tile in the layout.
   To grant it later, select **Grant Calendar Access…** in the menu bar item. See [Calendar](#calendar).
 - **Notifications:** the timer end notification needs alert and sound. The app asks at the first start of a timer.
-  No menu item exists for it. To change it, use **System Settings > Notifications > EdgeDashboard**.
+  No menu item exists for it. To change it, use **System Settings > Notifications > Ledge**.
   Without the permission, the timer works and only the tile pulses.
 - The stable signature keeps both permissions over a build. An ad-hoc build can lose them.
 - In [private mode](#run-an-isolated-instance), the app asks for neither.
@@ -1048,7 +1048,7 @@ The menu bar item shows a grid symbol. It shows a warning symbol when the layout
 The menu has these items:
 
 - The layout error, if one exists.
-- **Socket not available**, if the socket did not start. `edgectl` then cannot connect.
+- **Socket not available**, if the socket did not start. `ledgectl` then cannot connect.
 - **Edge touch not connected: connect the USB-C cable again**, if the panel is on the Edge but the Edge has no touch device for 5 s. See [Touch](#touch).
 - **Grant Input Monitoring Permission…** opens the Input Monitoring settings. It shows only when the app does not have the permission.
   It does not show in private mode. See [Touch](#touch).
@@ -1066,7 +1066,7 @@ The menu has these items:
 - **Experimental: Touch Other Apps** sends a tap and a scroll on the Edge to the app under the finger. It is off by default. See [Touch in other apps](#touch-in-other-apps).
 - **Show Simulator** shows or hides the simulator window.
 - **Start at Login** starts the app when you log in. See [Start at login](#start-at-login).
-- **Quit Edge Dashboard** stops the app.
+- **Quit Ledge** stops the app.
 
 ## Dashboard On/Off
 
@@ -1147,9 +1147,9 @@ Select **Start at Login** in the menu bar item. A check mark shows that it is on
 The app reads the setting each time you open the menu.
 
 - macOS registers the path of the app. Put the app in a stable place first, for example `/Applications`.
-  If you turn it on for `build/EdgeDashboard.app`, macOS starts that build, and `make app` replaces it.
+  If you turn it on for `build/Ledge.app`, macOS starts that build, and `make app` replaces it.
 - If macOS needs your approval, the item shows **Start at Login (Approve in System Settings)**.
-  Open **System Settings > General > Login Items** and turn on **EdgeDashboard**.
+  Open **System Settings > General > Login Items** and turn on **Ledge**.
 - If macOS refuses the change, the item is not available until the app starts again. The log gets the cause.
 
 ## Manual panel checklist
@@ -1173,7 +1173,7 @@ Weather, calendar and timer checks, on the Edge:
 - [ ] A new event in Calendar shows in a few seconds. An event in progress has the highlight and goes away at its end. An all-day event shows in the top line.
 - [ ] With `calendars` set to one calendar, the events of other calendars go away.
 - [ ] Remove the Calendar access. The tile shows `No calendar access`, and the menu item shows.
-- [ ] `edgectl state get calendar.today` fails, and `state.json` has no calendar data.
+- [ ] `ledgectl state get calendar.today` fails, and `state.json` has no calendar data.
 - [ ] Tap a timer to start, pause and continue it. Hold it to reset it.
 - [ ] After a page change or a restart of the app, the time of a timer is right.
 - [ ] At the end, the timer tile pulses and one notification with a sound shows. Without the permission, only the tile pulses.
@@ -1281,7 +1281,7 @@ Momentum checks, on the Edge:
 - [ ] A swipe to the next page during a fling stops the fling, and the page changes.
 - [ ] Lock the screen during a fling. After the unlock, the page does not move.
 - [ ] Start a fling, then put the displays to sleep with `pmset displaysleepnow`. After the wake, the page does not move.
-- [ ] Change the page with `edgectl` during a fling. The fling ends. A touch that is down gives no tap on the new page.
+- [ ] Change the page with `ledgectl` during a fling. The fling ends. A touch that is down gives no tap on the new page.
 - [ ] A fling runs smoothly at the refresh rate of the Edge. It goes on while a menu of the menu bar item is open.
 - [ ] A fling does not make a dashboard window key or main. A `keystroke` button still sends its keys to the front app.
 - [ ] The log shows `fling` at the info level, with no speed. The speed shows only with `--debug`.
@@ -1294,7 +1294,7 @@ Slider checks, on the Edge:
   The fill follows the finger, and the volume changes. A tap on the speaker icon still mutes.
 - [ ] Hold a finger still on a slider for 1 s, then lift. The value does not change. Do this on a vertical and on a horizontal pill.
 - [ ] Hold the speaker icon for 1 s, then lift. The mute does not change, and the value does not change.
-- [ ] Hold a finger still on a slider, and change the page with `edgectl`. The value of the slider does not change.
+- [ ] Hold a finger still on a slider, and change the page with `ledgectl`. The value of the slider does not change.
 - [ ] Tap the speaker icon. The volume mutes. Tap again to unmute. The icon shows `speaker.slash` while muted.
 - [ ] Press a volume key. The slider shows the new value in 1 s or less.
 - [ ] Change the output to headphones. The slider shows the volume of the headphones.
@@ -1325,7 +1325,7 @@ Dashboard On/Off checks, on the Edge:
 - [ ] Open a web tile in a window, then turn the dashboard off. The window closes. After **On**, the page shows in its tile.
 - [ ] Play music in a web tile, then turn the dashboard off. The music plays on. If it stops, note it. The fallback is to keep the panel in, with alpha 0.
 - [ ] Start a 1-minute timer, then turn the dashboard off. The notification shows at the end.
-- [ ] With the dashboard off, publish a topic with `edgectl`. After **On**, the tile shows the value.
+- [ ] With the dashboard off, publish a topic with `ledgectl`. After **On**, the tile shows the value.
 - [ ] Start the app with the dashboard off. The panel never shows, not even for one frame. The switch is off.
 - [ ] With the dashboard off, unplug and plug in the Edge, change the **Display** choice, and toggle **Unlock Edge**. The panel stays out.
 - [ ] Turn the dashboard on. The panel shows on the Edge. With **Unlock Edge** on, it shows on the Space that the Edge shows now.

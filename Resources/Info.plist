@@ -5,9 +5,9 @@
 	<key>CFBundleIdentifier</key>
 	<string>io.github.alanjose10.EdgeDashboard</string>
 	<key>CFBundleName</key>
-	<string>EdgeDashboard</string>
+	<string>Ledge</string>
 	<key>CFBundleExecutable</key>
-	<string>EdgeDashboard</string>
+	<string>Ledge</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -21,8 +21,8 @@
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Edge Dashboard reads the title of the YouTube Music or YouTube tab in Google Chrome to show what plays.</string>
+	<string>Ledge reads the title of the YouTube Music or YouTube tab in Google Chrome to show what plays.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>Edge Dashboard shows the events that are left today on the Edge.</string>
+	<string>Ledge shows the events that are left today on the Edge.</string>
 </dict>
 </plist>

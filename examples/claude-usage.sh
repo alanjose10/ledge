@@ -8,10 +8,10 @@
 #
 # The script sends four numbers and no other field of the JSON. It prints nothing and always exits 0.
 #
-#   EDGECTL       The edgectl command. Default: edgectl.
-#   EDGE_DRY_RUN  Set to 1 to print the value and publish nothing.
+#   LEDGECTL       The ledgectl command. Default: ledgectl.
+#   LEDGE_DRY_RUN  Set to 1 to print the value and publish nothing.
 
-edgectl_cmd=${EDGECTL:-edgectl}
+ledgectl_cmd=${LEDGECTL:-ledgectl}
 
 value=$(jq -c '
   def window($label; $period):
@@ -26,11 +26,11 @@ value=$(jq -c '
 
 [ -n "$value" ] || exit 0
 
-if [ "${EDGE_DRY_RUN:-0}" = 1 ]; then
+if [ "${LEDGE_DRY_RUN:-0}" = 1 ]; then
   printf '%s\n' "$value"
   exit 0
 fi
 
 # The value stays for 8 days, so the weekly window shows until its reset with no session in operation.
-"$edgectl_cmd" publish usage.claude "$value" --ttl 691200 >/dev/null 2>&1
+"$ledgectl_cmd" publish usage.claude "$value" --ttl 691200 >/dev/null 2>&1
 exit 0
