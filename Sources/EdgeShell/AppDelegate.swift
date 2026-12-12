@@ -254,6 +254,11 @@ private final class LayoutProblemBox: Sendable {
                 model: model, registry: registry, actions: actions, state: store, apps: apps, liveWebTiles: liveWebTiles)
             let panel = DashboardPanel(content: panelGrid)
             let displayManager = DisplayManager(panel: panel, defaults: defaults)
+            // `WebTyping` holds the typing state, so the end goes through it and not to the host directly.
+            displayManager.beforeDashboardOff = {
+                WebTyping.shared.end(.dashboardOff)
+                webTileWindows.closeAll()
+            }
             if mode.makesStatusItem {
                 let statusItem = StatusItemController(model: model, displayManager: displayManager, defaults: defaults,
                     setSimulatorShown: { [weak self] shown in self?.setSimulatorShown(shown) },

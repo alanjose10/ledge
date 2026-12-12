@@ -20,6 +20,8 @@ import IOKit.pwr_mgt
 
     /// The "Experimental: Touch Other Apps" item. The gate reads it at each sample and each frame.
     var touchOtherApps = false
+    /// The "Dashboard On/Off" item. `DisplayManager` sets it. The gate reads it at each sample and each frame.
+    var dashboardOn = true
 
     private var flow = TouchFlow(unit: 1)
     private var screen: NSScreen?
@@ -99,6 +101,7 @@ import IOKit.pwr_mgt
         current.edgeUnlocked = !panel.joinsAllSpaces
         current.panelSpaceVisible = panel.isShownOnScreen
         current.touchOtherApps = touchOtherApps
+        current.dashboardOn = dashboardOn
         if current.panelSpaceVisible != lastLoggedSpaceVisible {
             lastLoggedSpaceVisible = current.panelSpaceVisible
             EdgeLog.touch.info("space visible=\(current.panelSpaceVisible, privacy: .public)")

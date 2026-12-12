@@ -7,6 +7,8 @@ import EdgeWidgets
 @MainActor final class StatusItemController: NSObject, NSMenuDelegate {
     static let showSimulatorKey = "showSimulator"
     static let touchOtherAppsKey = "touchOtherApps"
+    /// `DisplayManager` reads and writes it, and registers its default.
+    static let dashboardOnKey = "dashboardOn"
 
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let menu = NSMenu()
@@ -121,6 +123,10 @@ import EdgeWidgets
         let displays = NSMenuItem(title: "Display", action: nil, keyEquivalent: "")
         displays.submenu = displayMenu()
         menu.addItem(displays)
+
+        let dashboard = item("Dashboard On/Off", #selector(toggleDashboardOn))
+        dashboard.state = displayManager.dashboardOn ? .on : .off
+        menu.addItem(dashboard)
 
         // Off and on again is the recovery from a wrong Space: `setJoinsAllSpaces` orders the panel out and in.
         let unlock = item("Unlock Edge", #selector(toggleUnlocked))
@@ -259,6 +265,10 @@ import EdgeWidgets
 
     @objc private func selectDisplay(_ sender: NSMenuItem) {
         displayManager.selectedUUID = sender.representedObject as? String
+    }
+
+    @objc private func toggleDashboardOn() {
+        displayManager.dashboardOn.toggle()
     }
 
     @objc private func toggleUnlocked() {

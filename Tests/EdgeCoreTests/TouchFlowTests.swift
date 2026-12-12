@@ -119,6 +119,38 @@ import Testing
         #expect(f.frame(after: lift, 2).outputs == [RoutedOutput(sink: .panel, output: .momentum(dy: 0, phase: .end))])
     }
 
+    // Checks that a tap with the dashboard off and touch for other apps off gives no output anywhere.
+    @Test func dashboardOffDropsTap() {
+        var f = Feeder()
+        f.conditions = SessionConditions(panelOnEdge: true, dashboardOn: false)
+        let down = f.feed(100, 100)
+        #expect(down.decision == .drop)
+        #expect(down.outputs.isEmpty)
+        #expect(f.feed(100, 100, down: false).outputs.isEmpty)
+    }
+
+    // Checks that a tap with the dashboard off and touch for other apps on goes to the other app, not the panel.
+    @Test func dashboardOffTapGoesToOtherApp() {
+        var f = Feeder()
+        f.conditions = Self.otherApp
+        let p = CGPoint(x: 100, y: 100)
+        let down = f.feed(100, 100)
+        #expect(down.decision == .otherApp)
+        #expect(down.outputs == [RoutedOutput(sink: .otherApp, output: .press(p))])
+        #expect(f.feed(100, 100, down: false).outputs == [RoutedOutput(sink: .otherApp, output: .release(p))])
+    }
+
+    // Checks that a panel fling ends on the panel at the next frame after the dashboard turns off.
+    @Test func dashboardOffDuringCoastEndsAtNextFrame() {
+        var f = Feeder()
+        let (lift, _) = flick(&f)
+        #expect(momentumPhases(f.frame(after: lift, 2)) == [.continue])
+        f.conditions = SessionConditions(panelOnEdge: true, dashboardOn: false)
+        let next = f.frame(after: lift, 3)
+        #expect(next.outputs == [RoutedOutput(sink: .panel, output: .momentum(dy: 0, phase: .end))])
+        #expect(!next.needsFrames)
+    }
+
     // Checks that a touch on a locked screen ends a fling, and that the next touch after the unlock taps again.
     @Test func dropAtNewTouchClearsStopMark() {
         var f = Feeder()

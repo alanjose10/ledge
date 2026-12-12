@@ -25,6 +25,8 @@ public struct TypingGate<Tile: Hashable & Sendable>: Sendable {
 
     public enum EndReason: Sendable, Equatable {
         case focusOut, escape, returnKey, tapOutside, pageChange, sessionLocked, tileRemoved, idle, keystrokeButton
+        /// The "Dashboard On/Off" item hid the panel.
+        case dashboardOff
         /// The window of the tile is not the key window, or the app stopped being active.
         case keyLost
     }
