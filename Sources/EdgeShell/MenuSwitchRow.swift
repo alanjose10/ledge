@@ -1,4 +1,6 @@
 import AppKit
+import EdgeWidgets
+import SwiftUI
 
 /// A menu row with a title on the left and a small switch on the right, as the Tailscale item has.
 /// The row sets its state from the owner each time the menu opens, so the owner stays the one source of truth.
@@ -33,14 +35,35 @@ import AppKit
         toggle.autoresizingMask = [.minXMargin]
         addSubview(toggle)
 
+        // One element for the row, so VoiceOver reads the title with the state and can press it.
+        setAccessibilityElement(true)
         setAccessibilityRole(.checkBox)
         setAccessibilityLabel(title)
+        label.setAccessibilityElement(false)
+        toggle.setAccessibilityElement(false)
     }
 
     required init?(coder: NSCoder) { nil }
 
-    // A click on the row, on the title or on the switch, moves the switch.
-    override func mouseDown(with event: NSEvent) {
+    // Every point of the row is the row, so a click on the title or the switch has one target.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        bounds.contains(convert(point, from: superview)) ? self : nil
+    }
+
+    // The toggle runs on mouse up only, so one click gives one toggle, also after a drag from the status item.
+    override func mouseUp(with event: NSEvent) {
+        guard bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
+        flip()
+    }
+
+    override func accessibilityValue() -> Any? { toggle.isOn ? "on" : "off" }
+
+    override func accessibilityPerformPress() -> Bool {
+        flip()
+        return true
+    }
+
+    private func flip() {
         toggle.isOn.toggle()
         onChange(toggle.isOn)
     }
@@ -62,7 +85,7 @@ import AppKit
 
     override func draw(_ dirtyRect: NSRect) {
         let track = NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2)
-        (isOn ? NSColor.controlAccentColor : NSColor.tertiaryLabelColor).setFill()
+        (isOn ? NSColor(WidgetTheme.highlight) : NSColor.tertiaryLabelColor).setFill()
         track.fill()
         let inset: CGFloat = 2
         let diameter = bounds.height - 2 * inset

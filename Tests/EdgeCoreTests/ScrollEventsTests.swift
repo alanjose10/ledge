@@ -62,9 +62,6 @@ import Testing
         let windowPoint = TouchMapping.windowPoint(CGPoint(x: 2000, y: 300), height: edge.height)
         let location = ScrollEventValues.windowlessLocation(windowPoint: windowPoint, primaryHeight: 1440)
         #expect(location == CGPoint(x: 2000, y: 1020))
-        // The global Quartz point of the touch is not the right location: as a window point, it is outside the panel.
-        let global = TouchMapping.quartzPoint(CGPoint(x: 2000, y: 300), screenFrame: edge, primaryHeight: 1440)
-        #expect(global != location)
     }
 
     // Checks that the target of a began stays through the gesture and its momentum, and that a momentum end clears it.

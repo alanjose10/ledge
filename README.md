@@ -1304,7 +1304,7 @@ Slider checks, on the Edge:
 
 Dashboard On/Off checks, on the Edge:
 
-- [ ] The menu item is above **Reload Layout**. The switch shows its colour at once when the menu opens. The title lines up with the other titles. The switch shows that the dashboard is on. The state stays after a quit and a start.
+- [ ] The menu item is above **Reload Layout**. The switch shows its color at once when the menu opens. The title lines up with the other titles. A click on the title toggles the switch. VoiceOver reads "Dashboard" with its state and can toggle it. The switch shows that the dashboard is on. The state stays after a quit and a start.
 - [ ] Turn the dashboard off. The Edge shows a normal desktop. No dashboard window becomes key or main, and the front app stays active.
 - [ ] With the dashboard off, a touch does nothing, and the log shows `drop`. A touch never clicks on the main display.
 - [ ] Turn the dashboard off in typing mode of a web tile. Typing mode ends, and the keys go back to the front app.
