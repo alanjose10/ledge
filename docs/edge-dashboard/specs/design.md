@@ -774,6 +774,7 @@ Each milestone ends with a usable app.
 | 3 | Claude Code, music, web | `claude-hook`, `ClaudeSessionMapper`, `claude.sessions`. `NowPlayingService` with the Chrome backend, `core.now-playing`. `core.web`. Start at login. | The owner uses the dashboard for a full work day. |
 | 4 | Touch | The spike of §11.2, then direct HID input (`m4-touch.md`): seize, gestures, injection into the panel, the gate for the locked screen, `holdAction`. | Done 2026-12-11: each hardware check passes. |
 | 5 | Day at a glance | Weather, calendar and timer tiles (`m5-day-at-a-glance.md`). Built 2026-12-11; the deviations are in `../plans/m5-deviations.md`. | The three tiles run for a full work day on the Edge. Owner hardware checks pending. |
+| 6 | Touch polish and sliders | Momentum after a touch scroll. `core.slider` for the system volume and the Edge brightness (DDC/CI). Experimental touch for other apps on a Space without the panel (`m6-touch-polish-sliders.md`). | The manual checks pass on the Edge, and the owner uses the sliders and momentum for a full work day. |
 
 ### 14.1 Later improvements
 
@@ -786,7 +787,6 @@ Widgets and actions:
   calendar tile itself is milestone 5 (`m5-day-at-a-glance.md`).
 - **Call controls:** mute the microphone and turn the camera on or off. The tile shows the
   real state.
-- **Sliders:** system volume and display brightness, set with a finger drag.
 - **GitHub:** open pull requests, reviews that wait for the owner, and CI results.
 - **To-dos:** a list from a to-do app that the owner ticks off with a tap. Todoist first.
 - **Now playing from any app:** artist, artwork and play state (MediaRemote or a
@@ -803,13 +803,10 @@ Platform:
 
 Touch and display:
 
-- **Momentum after a touch scroll:** a flick goes on and slows down, as on a trackpad.
 - **Edge brightness by time of day:** the Edge dims in the evening and goes dark when the
-  main display sleeps.
+  main display sleeps. It can use the DDC/CI path of milestone 6.
 - **Long mouse click:** decide whether the mouse gets the touch hold rule of
   `m4-touch.md`.
-- **Touch for other apps:** while **Unlock Edge** is on and the Edge shows another Space,
-  a touch goes to the app there as a real click. Today the app drops it (`edge-unlock.md`).
 
 Distribution (a free and a paid version; the split and its feature gate are decided at
 that time):
@@ -848,6 +845,7 @@ A handoff document for each milestone goes in `../plans/handoff-m<N>.md`.
 
 ## 17. Decision log
 
+- 2026-12-12: Milestone 6 is "Touch polish and sliders" (`m6-touch-polish-sliders.md`): momentum scroll, `core.slider` for volume and Edge brightness, and experimental touch for other apps. These three items leave §14.1. Edge brightness by time of day stays there.
 - 2026-12-11: The web tile can play music (`web-tile-media.md`). It has the options `autoplay`, `keepData` and `keyboard`, and it stays loaded across page changes (§10.6). The keyboard-focus anti-goal (§2, §6.1) has one exception: typing mode in a `keyboard: true` web tile. The deviations are in `plans/web-tile-media-deviations.md`.
 
 - 2026-12-11: Milestone 5 is built. §2, §5, §5.1, §5.2, §6.5, §9.1 to §9.3, §10.10, §12, §13 and §14 now show the weather, calendar and timer tiles. The weather and timer items leave §14.1. The deviations are in `../plans/m5-deviations.md`.
