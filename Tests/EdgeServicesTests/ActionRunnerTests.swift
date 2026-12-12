@@ -151,6 +151,19 @@ private let example = URL(string: "https://example.com")!
         #expect(failure(result) == .failed("not available"))
     }
 
+    // Checks that a level action goes to the service of its control, and a control with no service fails.
+    @Test func levelRoutes() async {
+        let volume = FakeLevels()
+        let runner = ActionRunner(
+            workspace: FakeWorkspace(), keys: FakeKeys(), commands: FakeCommands(), media: FakeMedia(), pages: { nil },
+            levels: [.volume: volume])
+        #expect(failure(await runner.run(.level(control: .volume, op: .set(value: 0.4, final: true)), origin: .layout)) == nil)
+        #expect(volume.calls == [.set(value: 0.4, final: true)])
+        let missing = await runner.run(.level(control: .edgeBrightness, op: .toggleMute), origin: .layout)
+        #expect(failure(missing) == .failed("not available"))
+        #expect(volume.calls.count == 1)
+    }
+
     // Checks that a media action goes to the media controller.
     @Test func mediaGoesToController() async {
         let media = FakeMedia()

@@ -38,6 +38,11 @@ private final class LayoutProblemBox: Sendable {
     private var weatherStart: Task<Void, Never>?
     /// Each layout change waits for the one before it, so the cities apply in order.
     private var weatherApply: Task<Void, Never>?
+    /// Nil in private mode. It starts at the first layout with a volume control.
+    private var volume: VolumeService?
+    /// The delete of the stale level topics, then the start of the level services. The quit path waits for it.
+    private var levelStart: Task<Void, Never>?
+    private var volumeStarted = false
     /// Nil in private mode. It starts at the first layout with a calendar tile.
     private var calendar: CalendarService?
     /// Runs in both modes. Private mode gives it a notifier that shows no prompt.
@@ -137,8 +142,21 @@ private final class LayoutProblemBox: Sendable {
         let notifier: any TimerNotifying = mode.sendsNotifications ? UserNotificationTimerNotifier() : SilentTimerNotifier()
         let timers = TimerService(store: store, notifier: notifier)
         self.timers = timers
+        var levels: [LevelControl: any LevelControlling] = [:]
+        if mode.controlsVolume {
+            let volume = VolumeService(store: store, output: CoreAudioOutput())
+            self.volume = volume
+            levels[.volume] = volume
+            // The old value of a level topic shows a wrong level until the service publishes. One task deletes the stale
+            // topics, and each level service starts after it, so a late delete never removes a first value.
+            levelStart = Task {
+                _ = await store.delete(LevelControl.volume.topic)
+                _ = await store.delete(LevelControl.edgeBrightness.topic)
+            }
+        }
         let runner = ActionRunner(
-            workspace: workspace, keys: keys, commands: commands, media: media, pages: { model }, timers: timers)
+            workspace: workspace, keys: keys, commands: commands, media: media, pages: { model }, timers: timers,
+            levels: levels)
         let claude = ClaudeSessionService(store: store)
         let problemBox = layoutProblems
         let handler = EdgeRequestHandler(
@@ -197,6 +215,7 @@ private final class LayoutProblemBox: Sendable {
                 self?.applyTimers(TimerRoster.entries(snapshot.layout))
                 // The start asks for access only here, so the prompt shows only for a layout with a calendar tile.
                 if CalendarToday.isWanted(by: snapshot.layout) { self?.calendar?.start() }
+                self?.startLevelServices(wanted: LevelServices.wanted(snapshot.layout))
                 self?.statusItem?.refresh()
             }
             layoutStarted = true
@@ -282,6 +301,16 @@ private final class LayoutProblemBox: Sendable {
         }
     }
 
+    private func startLevelServices(wanted: Set<LevelControl>) {
+        if wanted.contains(.volume), !volumeStarted, let volume, let previous = levelStart {
+            volumeStarted = true
+            levelStart = Task {
+                await previous.value
+                await volume.start()
+            }
+        }
+    }
+
     private func applyTimers(_ entries: [String: TimerEntry]?) {
         guard let timers else { return }
         let previous = timerApply
@@ -349,6 +378,10 @@ private final class LayoutProblemBox: Sendable {
         let startTask = nowPlayingStart
         self.nowPlaying = nil
         nowPlayingStart = nil
+        let volume = self.volume
+        let levelStartTask = levelStart
+        self.volume = nil
+        levelStart = nil
         let weather = self.weather
         let weatherStartTask = weatherStart
         self.weather = nil
@@ -366,6 +399,8 @@ private final class LayoutProblemBox: Sendable {
             await startTask?.value
             // Before the state service stops, so that the save includes the deleted now-playing topic.
             await nowPlaying?.stop()
+            await levelStartTask?.value
+            await volume?.stop()
             await weatherStartTask?.value
             await weather?.stop()
             await stateService.stop()
