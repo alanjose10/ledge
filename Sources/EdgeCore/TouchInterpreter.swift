@@ -9,6 +9,17 @@ public enum TouchTuning {
     /// The device sends a report about every 8 ms while the finger is down, also when it is still.
     public static let releaseGapSeconds: TimeInterval = 0.1
 
+    // The values below are in points at scale 1. Multiply each by `unit`.
+    public static let velocityWindowSeconds: TimeInterval = 0.1
+    public static let velocitySampleLimit = 32
+    public static let maxFlingSpeed: CGFloat = 6000
+    public static let minFlingSpeed: CGFloat = 150
+    public static let momentumStopSpeed: CGFloat = 20
+    public static let momentumMaxSeconds: TimeInterval = 4
+    public static let momentumDecayPerMs: CGFloat = 0.998
+    public static let momentumFirstStep: TimeInterval = 1.0 / 60
+    public static let dragDeadZone: CGFloat = 4
+
     /// A longer gap between two samples of a touch means that the release was lost.
     public static func isLostRelease(gap: TimeInterval) -> Bool {
         gap > releaseGapSeconds
