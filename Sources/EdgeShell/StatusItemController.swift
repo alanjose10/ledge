@@ -100,6 +100,13 @@ import EdgeWidgets
             menu.addItem(.separator())
         }
 
+        let dashboard = NSMenuItem()
+        dashboard.view = MenuSwitchRow(title: "Dashboard", isOn: displayManager.dashboardOn) { [displayManager] isOn in
+            displayManager.dashboardOn = isOn
+        }
+        menu.addItem(dashboard)
+        menu.addItem(.separator())
+
         let hasStore = layoutStore != nil
         menu.addItem(item("Reload Layout", #selector(reloadLayout), enabled: hasStore && canReload))
         menu.addItem(item("Open Layout File", #selector(openLayoutFile), enabled: hasStore))
@@ -123,12 +130,6 @@ import EdgeWidgets
         let displays = NSMenuItem(title: "Display", action: nil, keyEquivalent: "")
         displays.submenu = displayMenu()
         menu.addItem(displays)
-
-        let dashboard = NSMenuItem()
-        dashboard.view = MenuSwitchRow(title: "Dashboard", isOn: displayManager.dashboardOn) { [displayManager] isOn in
-            displayManager.dashboardOn = isOn
-        }
-        menu.addItem(dashboard)
 
         // Off and on again is the recovery from a wrong Space: `setJoinsAllSpaces` orders the panel out and in.
         let unlock = item("Unlock Edge", #selector(toggleUnlocked))

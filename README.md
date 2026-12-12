@@ -1043,13 +1043,13 @@ The menu has these items:
 - **Grant Calendar Access…** asks for the Calendar permission when you did not decide yet. If you denied it, it opens the Calendars settings.
   It shows only when the app does not have full access and the layout has a `core.calendar` widget.
 - **Grant Accessibility Permission…** opens the Accessibility settings. It shows only when the app does not have the permission, and the layout has a `keystroke` action, a `media` action or a `core.now-playing` widget, or **Touch Other Apps** is on.
+- **Dashboard** shows or hides the dashboard. A switch on the right of the row shows that it is on. See [Dashboard On/Off](#dashboard-onoff). It is above **Reload Layout**, with a separator below it.
 - **Reload Layout** loads the layout file again.
 - **Open Layout File** opens `layout.json` in its default app.
 - **Reveal Config Folder** shows the file in the Finder.
 - **Page** selects the page.
 - **Open Web Tile** moves the page of a `core.web` tile with `keepData` into a window. It shows only when the layout has such a tile. See [Open a web tile in a window](#open-a-web-tile-in-a-window).
 - **Display** selects the display for the panel. **Automatic** selects a display named `XENEON EDGE`, or else a 2560×720 display. The main display is not available.
-- **Dashboard** shows or hides the dashboard. A switch on the right of the row shows that it is on. See [Dashboard On/Off](#dashboard-onoff).
 - **Unlock Edge** puts the panel on one Space of the Edge only. See [Unlock the Edge](#unlock-the-edge).
 - **Experimental: Touch Other Apps** sends a tap and a scroll on the Edge to the app under the finger. It is off by default. See [Touch in other apps](#touch-in-other-apps).
 - **Show Simulator** shows or hides the simulator window.
@@ -1304,7 +1304,7 @@ Slider checks, on the Edge:
 
 Dashboard On/Off checks, on the Edge:
 
-- [ ] The menu item is before **Unlock Edge**. The switch shows that the dashboard is on. The state stays after a quit and a start.
+- [ ] The menu item is above **Reload Layout**. The switch shows its colour at once when the menu opens. The title lines up with the other titles. The switch shows that the dashboard is on. The state stays after a quit and a start.
 - [ ] Turn the dashboard off. The Edge shows a normal desktop. No dashboard window becomes key or main, and the front app stays active.
 - [ ] With the dashboard off, a touch does nothing, and the log shows `drop`. A touch never clicks on the main display.
 - [ ] Turn the dashboard off in typing mode of a web tile. Typing mode ends, and the keys go back to the front app.
