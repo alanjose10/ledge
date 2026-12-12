@@ -815,6 +815,8 @@ Touch and display:
 - **Edge screen off:** turn the screen of the Edge off with the DDC/CI power command (VCP
   0xD6). It needs the same power-command spike as the item above. Risk: the Edge can leave
   the display list while its screen is off, and macOS then moves the windows and the Spaces.
+- **Sideways scroll in web tiles:** a sideways drag on a web tile scrolls its content, for
+  example a carousel. Today a sideways swipe always changes the page. Parked on 2026-12-12.
 - **Long mouse click:** decide whether the mouse gets the touch hold rule of
   `m4-touch.md`.
 
