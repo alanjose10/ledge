@@ -63,6 +63,16 @@ struct SliderGesture: Equatable {
     }
 }
 
+enum SliderGeometry {
+    /// Half the height of a one-row tile in the default 4-row grid, in points at unit 1. Thus each 1xN and Nx1 tile
+    /// stays a full pill, and a larger tile, such as 2x2, does not become a circle.
+    static let maxCornerRadius: CGFloat = 86
+
+    static func cornerRadius(for size: CGSize, unit: CGFloat) -> CGFloat {
+        max(0, min(min(size.width, size.height) / 2, maxCornerRadius * unit))
+    }
+}
+
 public enum SliderWidget: BuiltInWidget {
     public static let type = "core.slider"
     public static let displayName = "Slider"
@@ -198,7 +208,8 @@ private struct SliderTile: View {
 
     private func pill(_ display: SliderWidget.Display, size: CGSize, axis: SliderAxis) -> some View {
         // The default continuous style has a near-flat tip, which shows as a light line at each end of the pill.
-        let shape = Capsule(style: .circular)
+        let shape = RoundedRectangle(
+            cornerRadius: SliderGeometry.cornerRadius(for: size, unit: unit), style: .circular)
         let parts = SliderWidget.split(
             level: display.problem == nil ? display.level ?? 0 : 0, in: size, axis: axis)
         return ZStack(alignment: .topLeading) {
@@ -231,7 +242,7 @@ private struct SliderTile: View {
             Image(systemName: symbol)
                 .font(.system(size: min(40 * unit, short * 0.3), weight: .semibold))
                 .symbolVariant(.fill)
-                .foregroundStyle(onFill ? WidgetTheme.blue : light)
+                .foregroundStyle(onFill ? WidgetTheme.highlight : light)
                 .frame(width: icon.width, height: icon.height)
                 .offset(x: icon.minX, y: icon.minY)
             if let problem = display.problem {
@@ -240,7 +251,7 @@ private struct SliderTile: View {
                 Text(verbatim: SliderWidget.percentText(level))
                     .font(.system(size: min(22 * unit, short * 0.25), weight: .semibold))
                     .monospacedDigit()
-                    .foregroundStyle(onFill ? WidgetTheme.blue : WidgetTheme.secondary)
+                    .foregroundStyle(onFill ? WidgetTheme.highlight : WidgetTheme.secondary)
                     .frame(width: far.width, height: far.height)
                     .offset(x: far.minX, y: far.minY)
             }

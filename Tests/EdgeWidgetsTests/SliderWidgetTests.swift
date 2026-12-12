@@ -44,6 +44,14 @@ import EdgeCore
         #expect(!hit.contains(CGPoint(x: 400, y: 86)))
     }
 
+    // Checks that 1x2 and 3x1 tiles of the default grid are full pills, and that a 2x2 tile gets the cap, not a circle.
+    @Test func cornerRadius() {
+        #expect(SliderGeometry.cornerRadius(for: CGSize(width: 152, height: 352), unit: 1) == 76)
+        #expect(SliderGeometry.cornerRadius(for: CGSize(width: 472, height: 172), unit: 1) == 86)
+        #expect(SliderGeometry.cornerRadius(for: CGSize(width: 312, height: 352), unit: 1) == 86)
+        #expect(SliderGeometry.cornerRadius(for: CGSize(width: 624, height: 704), unit: 2) == 172)
+    }
+
     // Checks that the fill grows from the bottom of a tall pill and from the left of a wide pill.
     @Test func fillRect() {
         #expect(SliderWidget.fillRect(level: 0.42, in: CGSize(width: 100, height: 200), axis: .vertical)
