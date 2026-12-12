@@ -124,8 +124,10 @@ import EdgeWidgets
         displays.submenu = displayMenu()
         menu.addItem(displays)
 
-        let dashboard = item("Dashboard On/Off", #selector(toggleDashboardOn))
-        dashboard.state = displayManager.dashboardOn ? .on : .off
+        let dashboard = NSMenuItem()
+        dashboard.view = MenuSwitchRow(title: "Dashboard", isOn: displayManager.dashboardOn) { [displayManager] isOn in
+            displayManager.dashboardOn = isOn
+        }
         menu.addItem(dashboard)
 
         // Off and on again is the recovery from a wrong Space: `setJoinsAllSpaces` orders the panel out and in.
@@ -265,10 +267,6 @@ import EdgeWidgets
 
     @objc private func selectDisplay(_ sender: NSMenuItem) {
         displayManager.selectedUUID = sender.representedObject as? String
-    }
-
-    @objc private func toggleDashboardOn() {
-        displayManager.dashboardOn.toggle()
     }
 
     @objc private func toggleUnlocked() {

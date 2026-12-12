@@ -594,7 +594,7 @@ The app drops each touch in these states:
 - The screen is locked, or the screen saver shows, or another user session is active.
 - The displays sleep. The first touch only wakes them.
 - **Unlock Edge** is on, and the Edge shows a Space without the panel.
-- **Dashboard On/Off** is off.
+- The **Dashboard** switch is off.
 
 With **Touch Other Apps** on, the app sends a touch in the last two states to the app under the finger. See [Touch in other apps](#touch-in-other-apps).
 The app still drops the touch in the first two states.
@@ -968,7 +968,7 @@ Other limits:
 - The weather service sends requests to Open-Meteo (`geocoding-api.open-meteo.com` and `api.open-meteo.com`).
   Only the city name (one time) and the position of the city leave the Mac. They go with no account and no key.
   Private mode sends no request. The app has no other network call of its own.
-  The sliders, **Dashboard On/Off** and **Touch Other Apps** send nothing off the Mac.
+  The sliders, the **Dashboard** switch and **Touch Other Apps** send nothing off the Mac.
 - The web widget gets keyboard input only in two places. See [Type in a web tile](#type-in-a-web-tile) and [Open a web tile in a window](#open-a-web-tile-in-a-window).
   - Typing mode, on a tile with `keyboard: true`. Only a real tap on a text field starts it.
   - The **Open Web Tile** window of a tile, and its pop-ups. A `keystroke` button takes the keyboard from them before it sends its keys.
@@ -1047,7 +1047,7 @@ The menu has these items:
 - **Page** selects the page.
 - **Open Web Tile** moves the page of a `core.web` tile with `keepData` into a window. It shows only when the layout has such a tile. See [Open a web tile in a window](#open-a-web-tile-in-a-window).
 - **Display** selects the display for the panel. **Automatic** selects a display named `XENEON EDGE`, or else a 2560×720 display. The main display is not available.
-- **Dashboard On/Off** shows or hides the dashboard. A check mark shows that it is on. See [Dashboard On/Off](#dashboard-onoff).
+- **Dashboard** shows or hides the dashboard. A switch on the right of the row shows that it is on. See [Dashboard On/Off](#dashboard-onoff).
 - **Unlock Edge** puts the panel on one Space of the Edge only. See [Unlock the Edge](#unlock-the-edge).
 - **Experimental: Touch Other Apps** sends a tap and a scroll on the Edge to the app under the finger. It is off by default. See [Touch in other apps](#touch-in-other-apps).
 - **Show Simulator** shows or hides the simulator window.
@@ -1057,7 +1057,7 @@ The menu has these items:
 ## Dashboard On/Off
 
 Use this to turn the dashboard off for a time, so that the Edge shows a normal desktop.
-Select **Dashboard On/Off** in the menu bar item. A check mark shows that it is on.
+Use the **Dashboard** switch in the menu bar item. The switch shows that the dashboard is on. A click on the title also moves the switch. The menu stays open after the click.
 The app saves the setting. It is on by default. In [private mode](#run-an-isolated-instance), the item does not apply.
 
 When you turn the dashboard off, the app does these steps in this order:
@@ -1299,7 +1299,7 @@ Slider checks, on the Edge:
 
 Dashboard On/Off checks, on the Edge:
 
-- [ ] The menu item is before **Unlock Edge**. A check mark shows that the dashboard is on. The state stays after a quit and a start.
+- [ ] The menu item is before **Unlock Edge**. The switch shows that the dashboard is on. The state stays after a quit and a start.
 - [ ] Turn the dashboard off. The Edge shows a normal desktop. No dashboard window becomes key or main, and the front app stays active.
 - [ ] With the dashboard off, a touch does nothing, and the log shows `drop`. A touch never clicks on the main display.
 - [ ] Turn the dashboard off in typing mode of a web tile. Typing mode ends, and the keys go back to the front app.
@@ -1307,7 +1307,7 @@ Dashboard On/Off checks, on the Edge:
 - [ ] Play music in a web tile, then turn the dashboard off. The music plays on. If it stops, note it. The fallback is to keep the panel in, with alpha 0.
 - [ ] Start a 1-minute timer, then turn the dashboard off. The notification shows at the end.
 - [ ] With the dashboard off, publish a topic with `edgectl`. After **On**, the tile shows the value.
-- [ ] Start the app with the dashboard off. The panel never shows, not even for one frame. The check mark is off.
+- [ ] Start the app with the dashboard off. The panel never shows, not even for one frame. The switch is off.
 - [ ] With the dashboard off, unplug and plug in the Edge, change the **Display** choice, and toggle **Unlock Edge**. The panel stays out.
 - [ ] Turn the dashboard on. The panel shows on the Edge. With **Unlock Edge** on, it shows on the Space that the Edge shows now.
 - [ ] Turn the dashboard on with no Edge connected. Nothing shows. The panel shows when the Edge comes back.
@@ -1330,6 +1330,6 @@ Touch checks for other apps, on the Edge, with **Unlock Edge** on and an app on 
 - [ ] Do a fling in the other app, then switch the Edge to the panel and touch. The fling ends, and the dashboard gets no tap from that touch.
 - [ ] A tap on the dashboard Space operates the dashboard, and no event reaches the other app.
 - [ ] Lock the screen, also during a fling in the other app. The fling ends, and a touch does nothing.
-- [ ] Restart the app. The check mark is still on.
+- [ ] Restart the app. The switch is still on.
 - [ ] Remove the Accessibility permission. A touch on the other Space does nothing, the app does not crash, and **Grant Accessibility Permission…** shows.
 - [ ] With the dashboard off and the item on, a tap and a scroll on an app on the Edge operate it, and the cursor does not move.
