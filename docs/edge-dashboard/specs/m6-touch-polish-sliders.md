@@ -37,7 +37,7 @@ The app keeps its other work: the socket, the state, the timers and the music in
 - An experimental menu item, **Experimental: Touch Other Apps**, sends a tap and a scroll to the
   app under the finger. It acts only on a Space of the Edge without the panel, while **Unlock Edge**
   is on. It also acts while the dashboard is off.
-- A menu item, **Dashboard On/Off**, hides and shows the panel. Its state stays after a restart.
+- A menu row, **Dashboard**, with a switch, hides and shows the panel. Its state stays after a restart.
 
 ### Non-goals
 
@@ -526,8 +526,8 @@ fallback of 9.3 covers this, and the hardware check confirms it **[verify]**.
 
 ### 10.1 Menu item
 
-- **Dashboard On/Off** comes before **Unlock Edge** **[call]**. A check mark shows that the
-  dashboard is on.
+- **Dashboard** is the first row of the menu **[call]**, with a separator below it. A switch on
+  the right of the row shows that the dashboard is on.
 - The app saves it in `UserDefaults` under `dashboardOn` **[call]**, as **Start at Login** keeps its
   state. It is on by default.
 - Private mode has no menu and no panel. The item does not apply there.
@@ -731,7 +731,7 @@ Dashboard On/Off:
 - [ ] With the dashboard off, publish a topic with `edgectl`. After **On**, the tile shows the value.
 - [ ] With the dashboard off, turn on **Experimental: Touch Other Apps**. A tap on an app on the Edge
   operates it, and the cursor does not move.
-- [ ] Restart the app with the dashboard off. The dashboard stays off, and the check mark is off.
+- [ ] Restart the app with the dashboard off. The dashboard stays off, and the switch is off.
 - [ ] Turn the dashboard on. The panel shows on the Edge, also after a display change while off.
 - [ ] Turn the dashboard off during a fling. After **On**, the page does not move.
 
@@ -752,7 +752,7 @@ Touch for other apps, with **Unlock Edge** on and an app on another Space of the
 - [ ] After a tap, a keystroke button on the dashboard sends its keys to that app.
 - [ ] Switch the Edge back to the panel. A tap operates the dashboard, and no event reaches the app.
 - [ ] Lock the screen. A touch on the other Space does nothing.
-- [ ] Restart the app. The check mark is still on.
+- [ ] Restart the app. The switch is still on.
 - [ ] Remove the Accessibility permission. A touch on the other Space does nothing, and the app
   does not crash.
 
@@ -788,8 +788,8 @@ does not block the milestone.
 
 ## 19. Changes to `design.md` at build time
 
-- §6.5: **Dashboard On/Off** before **Unlock Edge**, and **Experimental: Touch Other Apps** after
-  it.
+- §6.5: **Dashboard** as the first menu row, and **Experimental: Touch Other Apps** after
+  **Unlock Edge**.
 - §9.1: `core.volume` and `core.edge-brightness`. §9.2: the `level` row. §9.3: `level` is layout
   only.
 - §10: a section for `core.slider`. §11.1: momentum, the slider drag, the `otherApp` rule and the
