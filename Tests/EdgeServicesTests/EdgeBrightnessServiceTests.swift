@@ -274,6 +274,24 @@ private func cause(of body: () async throws -> Void) async -> String? {
         #expect(fake.writes.count == count)
     }
 
+    // Checks that the read after a failed read connects again before its get and publishes the level.
+    @Test func failureReconnects() async {
+        let store = StateStore()
+        let fake = FakeDDC(replies: [reply(current: 95, max: 100), badReply, badReply, badReply])
+        let service = makeService(fake, store: store)
+        await service.start()
+        await service.refresh()
+        #expect(await published(store) == LevelTopicValue.noAnswer)
+        let failedCount = fake.events.count
+        fake.addReplies([reply(current: 70, max: 100)])
+        await service.refresh()
+        let after = Array(fake.events.dropFirst(failedCount))
+        #expect(after.first == .connect)
+        let isGet: Bool = if case .write(_, let bytes)? = after.dropFirst().first { bytes == getPacket } else { false }
+        #expect(isGet)
+        #expect(await published(store) == level(70, of: 100))
+    }
+
     // Checks that toggle mute throws "no mute" and writes nothing.
     @Test func toggleMuteRefused() async {
         let fake = FakeDDC(replies: [reply(current: 95, max: 100)])
