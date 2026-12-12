@@ -174,7 +174,7 @@ import IOKit.pwr_mgt
         }
         let panelOutputs = step.outputs.filter { $0.sink == .panel }.map(\.output)
         if !panelOutputs.isEmpty {
-            panelSink.send(panelOutputs, lastPoint: lastPoint, screen: screen)
+            panelSink.send(panelOutputs, lastPoint: lastPoint)
         }
         sendToOtherApps(step.outputs.filter { $0.sink == .otherApp }.map(\.output))
         if step.needsFrames, let screen {

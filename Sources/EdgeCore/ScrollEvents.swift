@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 
 /// Rounds the scroll steps of one gesture to whole pixels. It keeps the rest for the next step.
 public struct ScrollRounder: Sendable, Equatable {
@@ -20,7 +21,7 @@ public struct ScrollRounder: Sendable, Equatable {
     }
 }
 
-/// The values of the scroll phase fields of a `CGEvent`.
+/// The values of the fields of a scroll `CGEvent`.
 public enum ScrollEventValues {
     public static func scrollPhase(_ phase: ScrollPhase) -> Int64 {
         switch phase {
@@ -36,6 +37,23 @@ public enum ScrollEventValues {
         case .continue: 2
         case .end: 3
         }
+    }
+
+    /// The `CGEvent.timestamp` in nanoseconds for `uptime`, the seconds since the system start. AppKit reads it as
+    /// `NSEvent.timestamp`. A new `CGEvent` has 0. With 0 on its momentum events, WebKit never snaps a rubber band
+    /// back. A positive uptime thus never gives 0. A bad uptime gives 0.
+    public static func timestamp(uptime: TimeInterval) -> UInt64 {
+        guard uptime > 0 else { return 0 }
+        let nanoseconds = (uptime * 1e9).rounded()
+        guard nanoseconds < Double(UInt64.max) else { return UInt64.max }
+        return max(UInt64(nanoseconds), 1)
+    }
+
+    /// The Quartz location for a scroll event that has no window, so that its `locationInWindow` is `windowPoint`.
+    /// AppKit gives the global AppKit point of such an event as `locationInWindow`. WebKit reads that value as a point
+    /// in the window, and sends the event to the inner scroller under it.
+    public static func windowlessLocation(windowPoint: CGPoint, primaryHeight: CGFloat) -> CGPoint {
+        CGPoint(x: windowPoint.x, y: primaryHeight - windowPoint.y)
     }
 }
 

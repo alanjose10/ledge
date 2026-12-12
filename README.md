@@ -578,6 +578,8 @@ The Edge sends touch to the app, and the app operates the panel. Four gestures w
 - **Scroll:** a vertical drag scrolls the content under the finger.
   Only the web widget scrolls today.
   - A fast flick goes on after the finger leaves the screen, and it slows down. This is momentum.
+  - A scroll past the top or the bottom stretches the page. The page then springs back, as with a trackpad.
+  - A page that scrolls an inner part, as YouTube Music does, scrolls that part.
   - A slow drag that stops before the lift does not go on.
   - A new touch stops the momentum at once. That touch does not open a link, and it does not tap.
   - A swipe to another page stops the momentum, and the page changes.
@@ -1259,6 +1261,9 @@ Momentum checks, on the Edge:
   Check a local page and the YouTube Music tile. The `--debug` log shows `panel momentum begin target=WidgetWebView`.
 - [ ] A slow drag that stops before the lift does not go on.
 - [ ] A touch during a fling stops it at once. It does not open the link under the finger. The log shows `momentum stop`.
+- [ ] In a long local page, flick to the bottom and to the top. Let the fling end by itself, and also stop it with a touch.
+  Each time, the page springs back to the last row or the first row. No dark gap stays.
+- [ ] In the YouTube Music tile, a finger drag and a flick scroll the page. The page springs back at each end.
 - [ ] A swipe to the next page during a fling stops the fling, and the page changes.
 - [ ] Lock the screen during a fling. After the unlock, the page does not move.
 - [ ] Start a fling, then put the displays to sleep with `pmset displaysleepnow`. After the wake, the page does not move.

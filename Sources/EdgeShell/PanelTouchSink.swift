@@ -16,14 +16,18 @@ import EdgeServices
     private var gesture = GestureTarget<ViewRef>()
     /// A slow drag moves less than a point for each sample, so without the rest the content stalls.
     private var rounder = ScrollRounder()
+    /// Counts of one momentum, for the debug log of a fling: events sent, their pixel sum, and events with no view.
+    private var momentumSent = 0
+    private var momentumSum = 0
+    private var momentumDropped = 0
 
     init(panel: DashboardPanel, pages: any PageSwitching) {
         self.panel = panel
         self.pages = pages
     }
 
-    /// `lastPoint` is the last delivered finger point on `screen`, with a top-left origin. Scroll events go there.
-    func send(_ outputs: [TouchOutput], lastPoint: CGPoint, screen: NSScreen?) {
+    /// `lastPoint` is the last delivered finger point on the panel, with a top-left origin. Scroll events go there.
+    func send(_ outputs: [TouchOutput], lastPoint: CGPoint) {
         for output in outputs {
             switch output {
             case .press(let point):
@@ -40,14 +44,19 @@ import EdgeServices
                 let target = gesture.scroll(phase) {
                     ViewRef(view: panel.contentView?.hitTest(windowPoint(lastPoint)))
                 }
+                if phase == .began {
+                    EdgeLog.touch.debug("panel scroll target=\(Self.typeName(target?.view), privacy: .public)")
+                }
                 sendScroll(
                     whole, scrollPhase: ScrollEventValues.scrollPhase(phase), momentumPhase: 0, to: target?.view,
-                    lastPoint: lastPoint, screen: screen)
+                    lastPoint: lastPoint)
             case .momentum(let dy, let phase):
                 let whole = rounder.whole(dy, starts: phase == .begin, ends: phase == .end)
+                let view = gesture.momentum(phase)?.view
+                noteMomentum(whole, phase: phase, view: view)
                 sendScroll(
                     whole, scrollPhase: 0, momentumPhase: ScrollEventValues.momentumPhase(phase),
-                    to: gesture.momentum(phase)?.view, lastPoint: lastPoint, screen: screen)
+                    to: view, lastPoint: lastPoint)
             case .dragChanged(let point):
                 postMouse(.leftMouseDragged, at: windowPoint(point))
             case .dragEnded(let point):
@@ -57,6 +66,26 @@ import EdgeServices
                 try? pages.switchPage(target)
             }
         }
+    }
+
+    private func noteMomentum(_ whole: Int32, phase: MomentumPhase, view: NSView?) {
+        if phase == .begin {
+            momentumSent = 0
+            momentumSum = 0
+            momentumDropped = 0
+            EdgeLog.touch.debug(
+                "panel momentum begin target=\(Self.typeName(view), privacy: .public) dy=\(whole, privacy: .public)")
+        }
+        if view == nil { momentumDropped += 1 } else { momentumSent += 1 }
+        momentumSum += Int(whole)
+        if phase == .end {
+            EdgeLog.touch.debug(
+                "panel momentum end sent=\(self.momentumSent, privacy: .public) sum=\(self.momentumSum, privacy: .public) dropped=\(self.momentumDropped, privacy: .public)")
+        }
+    }
+
+    private static func typeName(_ view: NSView?) -> String {
+        view.map { String(describing: type(of: $0)) } ?? "none"
     }
 
     private func windowPoint(_ point: CGPoint) -> CGPoint {
@@ -75,8 +104,7 @@ import EdgeServices
     }
 
     private func sendScroll(
-        _ delta: Int32, scrollPhase: Int64, momentumPhase: Int64, to target: NSView?, lastPoint: CGPoint,
-        screen: NSScreen?
+        _ delta: Int32, scrollPhase: Int64, momentumPhase: Int64, to target: NSView?, lastPoint: CGPoint
     ) {
         guard let target else { return }
         // A finger that moves down gives a positive delta, so the content follows the finger.
@@ -85,11 +113,12 @@ import EdgeServices
         else { return }
         event.setIntegerValueField(.scrollWheelEventScrollPhase, value: scrollPhase)
         event.setIntegerValueField(.scrollWheelEventMomentumPhase, value: momentumPhase)
-        if let screen, let primary = NSScreen.screens.first {
-            // The first screen is the primary display, the origin of both coordinate systems. `NSScreen.main` is
-            // the screen of the key window.
-            event.location = TouchMapping.quartzPoint(
-                lastPoint, screenFrame: screen.frame, primaryHeight: primary.frame.height)
+        event.timestamp = ScrollEventValues.timestamp(uptime: ProcessInfo.processInfo.systemUptime)
+        // The first screen is the primary display, the origin of the Quartz space. `NSScreen.main` is the screen of
+        // the key window.
+        if let primary = NSScreen.screens.first {
+            event.location = ScrollEventValues.windowlessLocation(
+                windowPoint: windowPoint(lastPoint), primaryHeight: primary.frame.height)
         }
         guard let scroll = NSEvent(cgEvent: event) else { return }
         // Not `postEvent`: the event has no window, so AppKit routes it to the window under the real cursor.
