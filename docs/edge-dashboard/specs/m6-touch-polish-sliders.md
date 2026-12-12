@@ -2,7 +2,8 @@
 
 Status: draft for the owner's approval, 2026-12-12. This document is the design of milestone 6 in
 §14 of `design.md`. Its sources are the owner decisions of 2026-12-11 and 2026-12-12, the brightness
-spike and the touch-click spike (both 2026-12-11). Items that the author decided without the owner
+spike and the touch-click spike (both 2026-12-11). The owner added **Dashboard On/Off** (section 10)
+on 2026-12-12. Items that the author decided without the owner
 have the mark **[call]**. Items that need a check on the real system have the mark **[verify]**.
 
 ## 1. Intent
@@ -16,6 +17,9 @@ the brightness of the Edge. A slider tile sets each value with one finger drag.
 
 The Edge can also show a normal app on another Space (`edge-unlock.md`). Today a touch there does
 nothing. As an experiment, the owner wants a tap and a scroll there to reach that app.
+
+The owner also wants to turn the dashboard off for a time, so that the Edge shows a normal desktop.
+The app keeps its other work: the socket, the state, the timers and the music in web tiles.
 
 ## 2. Goals, non-goals, anti-goals
 
@@ -32,7 +36,8 @@ nothing. As an experiment, the owner wants a tap and a scroll there to reach tha
   Edge reports.
 - An experimental menu item, **Experimental: Touch Other Apps**, sends a tap and a scroll to the
   app under the finger. It acts only on a Space of the Edge without the panel, while **Unlock Edge**
-  is on.
+  is on. It also acts while the dashboard is off.
+- A menu item, **Dashboard On/Off**, hides and shows the panel. Its state stays after a restart.
 
 ### Non-goals
 
@@ -49,7 +54,10 @@ nothing. As an experiment, the owner wants a tap and a scroll there to reach tha
 - A touch on a window of the dashboard process on another Space of the Edge. Examples are an "Open
   Web Tile" window and its pop-ups. The app drops this touch. It never passes the touch to a hidden
   window behind it **[call]**.
-- Touch for other apps while **Unlock Edge** is off.
+- Touch for other apps while **Unlock Edge** is off and the dashboard is on.
+- Turn the screen of the Edge off with the DDC/CI power command (VCP 0xD6). The Edge can leave the
+  display list while its screen is off, and macOS then moves the windows and the Spaces. It goes to
+  §14.1 of `design.md`, next to Edge brightness by time of day.
 
 ### Anti-goals
 
@@ -61,7 +69,10 @@ The design fails, also if it works in other respects, when one of these occurs:
   exceptions: typing mode and the "Open Web Tile" window.
 - A keystroke button sends its keys to a window of the dashboard.
 - A touch on the Space of the panel reaches another app.
-- A touch on another Space reaches an app while **Touch Other Apps** is off.
+- A touch on another Space, or with the dashboard off, reaches an app while **Touch Other Apps** is
+  off.
+- With the dashboard off, a touch reaches the hidden panel or the main display.
+- With the dashboard off, the socket, the state store, the timers or the timer notifications stop.
 - A touch reaches an app while the screen is locked, the screen saver shows or the session is not
   active.
 - A tap on a slider changes its value. Only a drag changes it.
@@ -146,7 +157,7 @@ core.slider ─level action─▶ ActionRunner ─┬─▶ VolumeService ─▶
 ```
 
 The pure parts are in `EdgeCore`. They are the interpreter, the velocity estimate, the momentum
-curve and the gate. They are also the DDC packets, the write throttle, the slider math and the window
+curve and the gate, with the `dashboardOn` input. They are also the DDC packets, the write throttle, the slider math and the window
 pick. The services and the
 system calls are in `EdgeServices`, behind protocols. `EdgeShell` keeps the AppKit glue thin.
 
@@ -406,17 +417,19 @@ The DDC calls sit behind a protocol, `DDCTransport` (read and write of I2C), so 
 
 ## 8. Touch gate
 
-`SessionConditions` gets one new input, `touchOtherApps` (default `false`). `TouchDecision` gets one
-new case, `otherApp`.
+`SessionConditions` gets two new inputs: `touchOtherApps` (default `false`) and `dashboardOn`
+(default `true`). `TouchDecision` gets one new case, `otherApp`.
 
 The order of the rules **[call]**:
 
 1. Displays asleep: `wakeAndDrop`.
 2. Screen locked, screen saver, or session not active: `drop`.
-3. Panel not on the Edge: `drop`.
-4. **Unlock Edge** on and the Space of the panel hidden: `otherApp` if `touchOtherApps` is true,
+3. Panel not on the Edge: `drop`. The target display of the panel decides, also while the dashboard
+   is off.
+4. Dashboard off: `otherApp` if `touchOtherApps` is true, else `drop`.
+5. **Unlock Edge** on and the Space of the panel hidden: `otherApp` if `touchOtherApps` is true,
    else `drop`.
-5. Else: `deliver`.
+6. Else: `deliver`.
 
 The first down sample still decides for the whole touch. The lock rule now comes before the Space
 rule, so a locked screen never sends a touch to another app.
@@ -427,7 +440,8 @@ rule, so a locked screen never sends a touch to another app.
 
 - **Experimental: Touch Other Apps** comes after **Unlock Edge**. A check mark shows the state.
 - The app saves it in `UserDefaults` under `touchOtherApps` **[call]**. It is off by default.
-- The item is always available. Its tooltip says that it acts only while **Unlock Edge** is on.
+- The item is always available. Its tooltip says that it acts only while **Unlock Edge** is on or
+  the dashboard is off.
 - **Grant Accessibility Permission…** also shows while this item is on and the permission is not
   granted **[call]**.
 - Private mode has no menu, and never sends touch to another app.
@@ -496,7 +510,51 @@ The spike sender was a child of the terminal, not an app that LaunchServices sta
 is an `LSUIElement` agent that is never active. macOS can refuse its activation request. The
 fallback of 9.3 covers this, and the hardware check confirms it **[verify]**.
 
-## 10. Untrusted input
+## 10. Dashboard On/Off
+
+### 10.1 Menu item
+
+- **Dashboard On/Off** comes before **Unlock Edge** **[call]**. A check mark shows that the
+  dashboard is on.
+- The app saves it in `UserDefaults` under `dashboardOn` **[call]**, as **Start at Login** keeps its
+  state. It is on by default.
+- Private mode has no menu and no panel. The item does not apply there.
+
+### 10.2 Off
+
+The app does these steps in this order:
+
+1. It ends typing mode of a web tile, so that the panel gives the keyboard back.
+2. It closes each "Open Web Tile" window, as a layout removal does. The live page goes back to its
+   tile.
+3. It orders the panel out. The Edge then shows a normal desktop.
+
+While the dashboard is off:
+
+- The display manager keeps its target. A display change does not order the panel in.
+- The app keeps the seize of the touch device. A touch never reaches the main display.
+- The touch gate drops each touch (rule 4 of section 8). With **Touch Other Apps** on, the touch
+  goes to the app under the finger, as on another Space (section 9). `WindowPick` drops a touch on a
+  window of the dashboard process.
+- The web tiles stay loaded. Music in a web tile plays on, as on a hidden page **[verify]**. If
+  WebKit pauses the media in a window that is ordered out, the fallback is to keep the panel ordered
+  in, with alpha 0 and `ignoresMouseEvents`. Then `WindowPick` skips a window of the dashboard with
+  alpha 0 **[call]**.
+- The socket, the state store, the services, the timers and the timer notifications run as before.
+- A momentum that runs stops at the next frame, because the gate input changes (rule 5 of 6.3).
+- The simulator window does not change **[call]**.
+
+### 10.3 On
+
+- The app orders the panel in on the screen of the target. With **Unlock Edge** on, the panel goes
+  on the Space of the Edge that shows now.
+- With no target (no Edge connected), the panel stays out until the Edge comes back, as today.
+
+### 10.4 Logs
+
+- `display`: `dashboard on=<true|false>` at the info level.
+
+## 11. Untrusted input
 
 - **Touch samples.** Times come from the system clock, but the gap between two samples can be 0.
   The velocity estimate never divides by 0. The speed limit of 6.1 bounds each momentum.
@@ -514,7 +572,7 @@ fallback of 9.3 covers this, and the hardware check confirms it **[verify]**.
 - **`layout.json`.** The slider config and the `level` action decode with the rules of 7.1 and 7.4.
   A bad value gives an error tile or a failed action, never a crash.
 
-## 11. Logs and privacy
+## 12. Logs and privacy
 
 - New log categories `volume` and `brightness` **[call]**.
 - `volume`: device changes, the settable state and errors, as fixed values and codes. The name of
@@ -529,13 +587,13 @@ fallback of 9.3 covers this, and the hardware check confirms it **[verify]**.
   failure of 9.4 goes to the debug level only.
 - Nothing new leaves the Mac. DDC/CI goes over the display cable to the Edge.
 
-## 12. Private mode
+## 13. Private mode
 
 In private mode (`EDGE_DASHBOARD_HOME`), the volume and brightness services do not start. The
 sliders show "No volume control" and "Edge does not answer". `level` fails with `not available`.
 The touch device is never opened, as today. `LaunchMode` gets a flag for each service.
 
-## 13. Tests
+## 14. Tests
 
 TDD, as `AGENTS.md` asks. Each test has one plain comment line that says what it checks.
 
@@ -556,7 +614,8 @@ TDD, as `AGENTS.md` asks. Each test has one plain comment line that says what it
 - **`MomentumCurve`**: the total distance is the same at 30 Hz, at 60 Hz and with a dropped frame.
   The end below 20 points/s, the 4 s limit and the start threshold.
 - **`TouchGate`**: each rule of section 8. A locked screen with `touchOtherApps` drops. The latch
-  of the first sample holds for `otherApp`.
+  of the first sample holds for `otherApp`. With the dashboard off, a touch drops, or goes to
+  `otherApp` with `touchOtherApps`. A locked screen with the dashboard off drops.
 - **`DragTargets`**: a point in a slider, out of it, in a slider with a config error, on another
   page.
 - **`SliderMath`**: the relative change, the dead zone with no jump, the clamp and the return from
@@ -594,7 +653,7 @@ TDD, as `AGENTS.md` asks. Each test has one plain comment line that says what it
 - `SnapshotTests.sampleState` gets sample `core.volume` and `core.edge-brightness` values.
 - The real display link, CoreAudio, DDC, `postToPid` and activation get manual checks only.
 
-## 14. Changes to the README
+## 15. Changes to the README
 
 - **Touch**: momentum after a flick, and the stop with a new touch. The slider drag. Remove "There
   is no momentum".
@@ -605,15 +664,16 @@ TDD, as `AGENTS.md` asks. Each test has one plain comment line that says what it
 - **Security**: the socket cannot run `level`. The app writes only VCP code 0x10, only to the Edge.
   The private APIs: `IOAVService` for DDC, and `CGEventSetWindowLocation` and field 51 for touch in
   other apps. Nothing new leaves the Mac.
-- **The menu bar item**: **Experimental: Touch Other Apps**.
+- **The menu bar item**: **Dashboard On/Off** and **Experimental: Touch Other Apps**.
+- **Dashboard On/Off** (new section): what off hides, what runs on, and the touch rule while off.
 - **Unlock the Edge**: a new subsection for touch in other apps.
   - What works: a tap, and a vertical scroll with momentum.
   - What does not work: a drag, a hold, a swipe, menus and hover.
   - Each tap brings the app to the front.
 - **Signature and permissions**: Accessibility is also necessary for **Touch Other Apps**.
-- **Manual panel checklist**: the items of section 15.
+- **Manual panel checklist**: the items of section 16.
 
-## 15. Manual panel checklist
+## 16. Manual panel checklist
 
 Add these to the README, on the Edge:
 
@@ -645,6 +705,22 @@ Sliders:
 - [ ] With the mouse, a drag on a slider works, and a click on the track does nothing.
 - [ ] The Odyssey brightness does not change during any brightness check.
 
+Dashboard On/Off:
+
+- [ ] Turn the dashboard off. The Edge shows a normal desktop. A touch there does nothing, and the
+  log shows `drop`.
+- [ ] A touch with the dashboard off never clicks on the main display.
+- [ ] Open a web tile in a window, then turn the dashboard off. The window closes. After **On**, the
+  page shows in its tile.
+- [ ] Play music in a web tile, then turn the dashboard off. The music plays on.
+- [ ] Start a 1-minute timer, then turn the dashboard off. The notification shows at the end.
+- [ ] With the dashboard off, publish a topic with `edgectl`. After **On**, the tile shows the value.
+- [ ] With the dashboard off, turn on **Experimental: Touch Other Apps**. A tap on an app on the Edge
+  operates it, and the cursor does not move.
+- [ ] Restart the app with the dashboard off. The dashboard stays off, and the check mark is off.
+- [ ] Turn the dashboard on. The panel shows on the Edge, also after a display change while off.
+- [ ] Turn the dashboard off during a fling. After **On**, the page does not move.
+
 Touch for other apps, with **Unlock Edge** on and an app on another Space of the Edge:
 
 - [ ] With **Experimental: Touch Other Apps** off, a touch there does nothing. The log shows `drop`.
@@ -666,7 +742,7 @@ Touch for other apps, with **Unlock Edge** on and an app on another Space of the
 - [ ] Remove the Accessibility permission. A touch on the other Space does nothing, and the app
   does not crash.
 
-## 16. Risks
+## 17. Risks
 
 - **`IOAVService` is private.** A macOS update can remove or change the three functions with no
   compile error. `dlsym` turns a removal into "Edge does not answer". A change of the call
@@ -690,22 +766,24 @@ Touch for other apps, with **Unlock Edge** on and an app on another Space of the
   ignores momentum that does not come through the window, the fallback is to post the events with
   the window of the panel **[verify]**.
 
-## 17. Done when
+## 18. Done when
 
-All the manual checks of section 15 pass on the Edge. The owner uses the sliders and momentum for a
+All the manual checks of section 16 pass on the Edge. The owner uses the sliders and momentum for a
 full work day. Touch for other apps is experimental: its checks must pass, but a fail of one app
 does not block the milestone.
 
-## 18. Changes to `design.md` at build time
+## 19. Changes to `design.md` at build time
 
-- §6.5: **Experimental: Touch Other Apps** after **Unlock Edge**.
+- §6.5: **Dashboard On/Off** before **Unlock Edge**, and **Experimental: Touch Other Apps** after
+  it.
 - §9.1: `core.volume` and `core.edge-brightness`. §9.2: the `level` row. §9.3: `level` is layout
   only.
-- §10: a section for `core.slider`. §11.1: momentum, the slider drag and the `otherApp` rule.
+- §10: a section for `core.slider`. §11.1: momentum, the slider drag, the `otherApp` rule and the
+  `dashboardOn` rule.
 - §12: the `volume` and `brightness` log categories. §13: the new tests.
 - §14: milestone 6 as built.
 
-## 19. Left to the builder
+## 20. Left to the builder
 
 - Internal type names and the file layout in each target.
 - The final value of each constant in 6.1, 6.2 and 7.2, after a test on the Edge.
@@ -716,7 +794,7 @@ does not block the milestone.
 - How the injector runs the frame clock, if `FrameTicker` stays behind a protocol.
 - The tooltip text of the menu item.
 
-## 20. Decision log
+## 21. Decision log
 
 - 2026-12-11: The owner parked momentum scroll after milestone 4 (m4-touch.md).
 - 2026-12-11: The brightness spike: DDC/CI over `IOAVService` works on the Edge (0 to 100, 50 ms
@@ -758,3 +836,11 @@ does not block the milestone.
   - Other apps: the lock rule before the Space rule, the drop under a menu, and the 150 ms
     activation limit with the AX fallback.
   - The log categories `volume` and `brightness`.
+- 2026-12-12: The owner added **Dashboard On/Off** (section 10). Off ends typing mode, closes the
+  "Open Web Tile" windows and orders the panel out. The touch device stays seized. A touch drops,
+  or goes to the app under the finger with **Touch Other Apps**. The socket, the state, the timers,
+  the notifications and the music in web tiles run on. `TouchGate` gets the input `dashboardOn`.
+  **[call]**: the item comes before **Unlock Edge**, and the `UserDefaults` key is `dashboardOn`.
+- 2026-12-12: The owner parked the Edge screen off (DDC/CI VCP 0xD6). It goes to §14.1 of
+  `design.md`, next to Edge brightness by time of day, because the Edge can leave the display list
+  while its screen is off.

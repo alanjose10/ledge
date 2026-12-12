@@ -805,6 +805,9 @@ Touch and display:
 
 - **Edge brightness by time of day:** the Edge dims in the evening and goes dark when the
   main display sleeps. It can use the DDC/CI path of milestone 6.
+- **Edge screen off:** turn the screen of the Edge off with the DDC/CI power command (VCP
+  0xD6). It needs the same power-command spike as the item above. Risk: the Edge can leave
+  the display list while its screen is off, and macOS then moves the windows and the Spaces.
 - **Long mouse click:** decide whether the mouse gets the touch hold rule of
   `m4-touch.md`.
 
@@ -845,6 +848,7 @@ A handoff document for each milestone goes in `../plans/handoff-m<N>.md`.
 
 ## 17. Decision log
 
+- 2026-12-12: "Edge screen off" (DDC/CI VCP 0xD6) goes to §14.1, next to Edge brightness by time of day. It is not in milestone 6, because the Edge can leave the display list while its screen is off. Milestone 6 gets the "Dashboard On/Off" menu item.
 - 2026-12-12: Milestone 6 is "Touch polish and sliders" (`m6-touch-polish-sliders.md`): momentum scroll, `core.slider` for volume and Edge brightness, and experimental touch for other apps. These three items leave §14.1. Edge brightness by time of day stays there.
 - 2026-12-11: The web tile can play music (`web-tile-media.md`). It has the options `autoplay`, `keepData` and `keyboard`, and it stays loaded across page changes (§10.6). The keyboard-focus anti-goal (§2, §6.1) has one exception: typing mode in a `keyboard: true` web tile. The deviations are in `plans/web-tile-media-deviations.md`.
 
