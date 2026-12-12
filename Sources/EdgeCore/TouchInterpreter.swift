@@ -30,26 +30,34 @@ public enum ScrollPhase: Sendable, Equatable {
     case began, changed, ended
 }
 
+public enum MomentumPhase: Sendable, Equatable {
+    case begin, `continue`, end
+}
+
 public enum TouchOutput: Sendable, Equatable {
     case press(CGPoint)
     case release(CGPoint)
     case cancelPress
     case scroll(dy: CGFloat, phase: ScrollPhase)
     case page(PageTarget)
+    case momentum(dy: CGFloat, phase: MomentumPhase)
 }
 
 /// Turns touch samples into press, scroll and page outputs. Points have a top-left origin.
 public struct TouchInterpreter {
     private enum State {
         case idle
-        case pressing(start: CGPoint, time: TimeInterval)
-        case locked(start: CGPoint)
+        case pressing(start: CGPoint, time: TimeInterval, pressed: Bool)
+        case locked(start: CGPoint, pressed: Bool)
         case undecided(start: CGPoint)
         case swiping(start: CGPoint)
-        case scrolling(lastY: CGFloat)
+        case scrolling(lastY: CGFloat, window: VelocityWindow)
+        case coasting(curve: MomentumCurve, liftTime: TimeInterval, sentUntil: TimeInterval)
     }
 
     private var state: State = .idle
+    /// Set when a touch stopped the momentum. That touch gives no press.
+    private var stopMark = false
     private let unit: CGFloat
 
     public init(unit: CGFloat) {
@@ -60,32 +68,37 @@ public struct TouchInterpreter {
         switch state {
         case .idle:
             guard down else { return [] }
-            state = .pressing(start: point, time: time)
+            if stopMark {
+                stopMark = false
+                state = .pressing(start: point, time: time, pressed: false)
+                return []
+            }
+            state = .pressing(start: point, time: time, pressed: true)
             return [.press(point)]
 
-        case .pressing(let start, let startTime):
+        case .pressing(let start, let startTime, let pressed):
             guard down else {
                 state = .idle
                 // A fast flick can end past the slop with no sample in between.
                 if distance(from: start, to: point) > TouchTuning.slop * unit {
                     let horizontal = abs(point.x - start.x) >= TouchTuning.axisRatio * abs(point.y - start.y)
-                    return [.cancelPress] + (horizontal ? swipeOutput(start: start, end: point) : [])
+                    return cancel(pressed) + (horizontal ? swipeOutput(start: start, end: point) : [])
                 }
-                return [.release(start)]
+                return pressed ? [.release(start)] : []
             }
             if distance(from: start, to: point) > TouchTuning.slop * unit {
                 state = .undecided(start: start)
-                return [.cancelPress] + decideAxis(start: start, point: point)
+                return cancel(pressed) + decideAxis(start: start, point: point, time: time)
             }
             if time - startTime >= TouchTuning.holdSeconds {
-                state = .locked(start: start)
+                state = .locked(start: start, pressed: pressed)
             }
             return []
 
-        case .locked:
+        case .locked(_, let pressed):
             guard down else {
                 state = .idle
-                return [.cancelPress]
+                return cancel(pressed)
             }
             return []
 
@@ -94,7 +107,7 @@ public struct TouchInterpreter {
                 state = .idle
                 return []
             }
-            return decideAxis(start: start, point: point)
+            return decideAxis(start: start, point: point, time: time)
 
         case .swiping(let start):
             guard down else {
@@ -103,31 +116,82 @@ public struct TouchInterpreter {
             }
             return []
 
-        case .scrolling(let lastY):
+        case .scrolling(let lastY, var window):
             guard down else {
-                state = .idle
-                return [.scroll(dy: 0, phase: .ended)]
+                let ended = TouchOutput.scroll(dy: 0, phase: .ended)
+                guard let curve = MomentumCurve(velocity: window.velocity(unit: unit), unit: unit) else {
+                    state = .idle
+                    return [ended]
+                }
+                let first = TouchTuning.momentumFirstStep
+                state = .coasting(curve: curve, liftTime: time, sentUntil: first)
+                return [ended, .momentum(dy: curve.distance(at: first), phase: .begin)]
             }
-            state = .scrolling(lastY: point.y)
+            window.add(y: point.y, time: time)
+            state = .scrolling(lastY: point.y, window: window)
             let dy = point.y - lastY
             return dy == 0 ? [] : [.scroll(dy: dy, phase: .changed)]
+
+        case .coasting:
+            guard down else { return [] }
+            // A caller that skips stopMomentum() still gets a stop touch.
+            let stopped = stopMomentum().outputs
+            return stopped + handle(down: true, point: point, time: time)
         }
     }
 
+    /// True while the caller must send `tick(time:)` at each frame.
+    public var needsFrames: Bool {
+        if case .coasting = state { return true }
+        return false
+    }
+
+    /// Gives the momentum steps up to `time`. The sum of the steps does not depend on the tick rate.
+    public mutating func tick(time: TimeInterval) -> [TouchOutput] {
+        guard case .coasting(let curve, let liftTime, let sentUntil) = state else { return [] }
+        let elapsed = min(time - liftTime, curve.duration)
+        guard elapsed > sentUntil else { return [] }
+        let dy = curve.distance(at: elapsed) - curve.distance(at: sentUntil)
+        if elapsed >= curve.duration {
+            state = .idle
+            return [.momentum(dy: dy, phase: .end)]
+        }
+        state = .coasting(curve: curve, liftTime: liftTime, sentUntil: elapsed)
+        return [.momentum(dy: dy, phase: .continue)]
+    }
+
+    /// Ends a coast. The next touch then gives no press.
+    public mutating func stopMomentum() -> (outputs: [TouchOutput], stopped: Bool) {
+        guard case .coasting = state else { return ([], false) }
+        state = .idle
+        stopMark = true
+        return ([.momentum(dy: 0, phase: .end)], true)
+    }
+
     public mutating func reset() -> [TouchOutput] {
-        defer { state = .idle }
+        defer {
+            state = .idle
+            stopMark = false
+        }
         switch state {
-        case .pressing, .locked: return [.cancelPress]
+        case .pressing(_, _, let pressed), .locked(_, let pressed): return cancel(pressed)
         case .scrolling: return [.scroll(dy: 0, phase: .ended)]
+        case .coasting: return [.momentum(dy: 0, phase: .end)]
         case .idle, .undecided, .swiping: return []
         }
     }
 
-    private mutating func decideAxis(start: CGPoint, point: CGPoint) -> [TouchOutput] {
+    private func cancel(_ pressed: Bool) -> [TouchOutput] {
+        pressed ? [.cancelPress] : []
+    }
+
+    private mutating func decideAxis(start: CGPoint, point: CGPoint, time: TimeInterval) -> [TouchOutput] {
         let dx = abs(point.x - start.x)
         let dy = abs(point.y - start.y)
         if dy >= TouchTuning.axisRatio * dx {
-            state = .scrolling(lastY: point.y)
+            var window = VelocityWindow()
+            window.add(y: point.y, time: time)
+            state = .scrolling(lastY: point.y, window: window)
             return [.scroll(dy: point.y - start.y, phase: .began)]
         }
         if dx >= TouchTuning.axisRatio * dy {

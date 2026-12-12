@@ -83,7 +83,10 @@ import Testing
         for y in stride(from: 220, through: 260, by: 5) {
             #expect(f.feed(500, CGFloat(y)) == [.scroll(dy: 5, phase: .changed)])
         }
-        #expect(f.feed(500, 260, down: false) == [.scroll(dy: 0, phase: .ended)])
+        // The drag of 625 points/s is above the fling minimum, so the lift gives momentum too.
+        let lift = f.feed(500, 260, down: false)
+        #expect(lift.first == .scroll(dy: 0, phase: .ended))
+        #expect(lift.count == 2)
     }
 
     // Checks that jitter within 9 points stays a tap.
@@ -203,5 +206,203 @@ import Testing
         f.feed(500, 300)
         _ = f.wait(0.6, 500, 300)
         #expect(f.feed(500, 300, down: false) == [.cancelPress])
+    }
+
+    // MARK: Momentum
+
+    /// A flick: down, then y + 12 per sample (1500 points/s) for 11 samples, then the lift.
+    private func flick(_ f: inout Feeder, samples: Int = 11, step: CGFloat = 12) -> (lift: TimeInterval, out: [TouchOutput]) {
+        f.feed(500, 100)
+        var y: CGFloat = 100
+        for _ in 0..<samples {
+            y += step
+            f.feed(500, y)
+        }
+        let lift = f.time
+        return (lift, f.feed(500, y, down: false))
+    }
+
+    private func momentumDy(_ outputs: [TouchOutput]) -> [(CGFloat, MomentumPhase)] {
+        outputs.compactMap { if case .momentum(let dy, let phase) = $0 { return (dy, phase) } else { return nil } }
+    }
+
+    /// Ticks at `rate` Hz until the momentum ends. `skip` lists tick numbers to leave out.
+    private func coast(_ f: inout Feeder, lift: TimeInterval, rate: Double, skip: Set<Int> = []) -> [(CGFloat, MomentumPhase)] {
+        var all: [(CGFloat, MomentumPhase)] = []
+        var k = 0
+        while f.interpreter.needsFrames && k < 2000 {
+            k += 1
+            if skip.contains(k) { continue }
+            all += momentumDy(f.interpreter.tick(time: lift + Double(k) / rate))
+        }
+        return all
+    }
+
+    // Checks that a flick gives a begin step, continue steps and exactly one end.
+    @Test func flickGivesMomentum() {
+        var f = Feeder()
+        let (lift, out) = flick(&f)
+        #expect(out.count == 2)
+        #expect(out.first == .scroll(dy: 0, phase: .ended))
+        let begin = momentumDy(out)
+        #expect(begin.count == 1)
+        #expect(begin[0].1 == .begin)
+        #expect(abs(begin[0].0 - 24.588) < 0.01)
+        #expect(f.interpreter.needsFrames)
+        let steps = coast(&f, lift: lift, rate: 60)
+        #expect(steps.dropLast().allSatisfy { $0.1 == .continue })
+        #expect(steps.filter { $0.1 == .end }.count == 1)
+        #expect(steps.last?.1 == .end)
+        #expect(!f.interpreter.needsFrames)
+        #expect(f.interpreter.tick(time: lift + 10) == [])
+    }
+
+    // Checks that the sum of the momentum is the same at 30 Hz, at 60 Hz and with a missed tick.
+    @Test func totalSameAtAnyRate() {
+        let expected = MomentumCurve(velocity: 1500, unit: 1)!
+        let total = expected.distance(at: expected.duration)
+        #expect(abs(total - 739.26) < 0.1)
+        for (rate, skip) in [(30.0, Set<Int>()), (60.0, Set<Int>()), (60.0, Set([10]))] {
+            var f = Feeder()
+            let (lift, out) = flick(&f)
+            let steps = momentumDy(out) + coast(&f, lift: lift, rate: rate, skip: skip)
+            let sum = steps.reduce(0) { $0 + $1.0 }
+            #expect(abs(sum - total) < 0.001, "rate \(rate) skip \(skip)")
+        }
+    }
+
+    // Checks that a slow scroll of 125 points/s gives no momentum.
+    @Test func slowLiftNoMomentum() {
+        var g = Feeder()
+        g.feed(500, 100)
+        g.feed(500, 130)
+        var y: CGFloat = 130
+        for _ in 0..<10 { y += 1; g.feed(500, y) }
+        #expect(g.feed(500, y, down: false) == [.scroll(dy: 0, phase: .ended)])
+        #expect(!g.interpreter.needsFrames)
+    }
+
+    // Checks that a pause of 120 ms before the lift gives no momentum.
+    @Test func pauseBeforeLiftNoMomentum() {
+        var f = Feeder()
+        f.feed(500, 100)
+        var y: CGFloat = 100
+        for _ in 0..<11 { y += 12; f.feed(500, y) }
+        for _ in 0..<15 { f.feed(500, y) }
+        #expect(f.feed(500, y, down: false) == [.scroll(dy: 0, phase: .ended)])
+        #expect(!f.interpreter.needsFrames)
+    }
+
+    // Checks that stopMomentum ends the coast, and that it does nothing in idle.
+    @Test func stopMomentumInCoasting() {
+        var f = Feeder()
+        let (lift, _) = flick(&f)
+        let result = f.interpreter.stopMomentum()
+        #expect(result.outputs == [.momentum(dy: 0, phase: .end)])
+        #expect(result.stopped)
+        #expect(!f.interpreter.needsFrames)
+        #expect(f.interpreter.tick(time: lift + 0.5) == [])
+        var g = Feeder()
+        let idle = g.interpreter.stopMomentum()
+        #expect(idle.outputs == [])
+        #expect(!idle.stopped)
+    }
+
+    // Checks that a still touch after a stop gives no press and no release.
+    @Test func stopTouchGivesNoTap() {
+        var f = Feeder()
+        _ = flick(&f)
+        _ = f.interpreter.stopMomentum()
+        #expect(f.feed(300, 300) == [])
+        #expect(f.feed(300, 300, down: false) == [])
+    }
+
+    // Checks that a vertical drag after a stop scrolls with no cancelPress and no release.
+    @Test func stopTouchCanScroll() {
+        var f = Feeder()
+        _ = flick(&f)
+        _ = f.interpreter.stopMomentum()
+        f.feed(500, 300)
+        let began = f.feed(500, 330)
+        #expect(began == [.scroll(dy: 30, phase: .began)])
+        #expect(f.feed(500, 330, down: false) == [.scroll(dy: 0, phase: .ended)])
+    }
+
+    // Checks that a left drag of 150 points after a stop gives a page and no cancelPress.
+    @Test func stopTouchCanSwipe() {
+        var f = Feeder()
+        _ = flick(&f)
+        _ = f.interpreter.stopMomentum()
+        f.feed(1000, 300)
+        var out: [TouchOutput] = []
+        for i in 1...10 { out += f.feed(1000 - CGFloat(i) * 15, 300) }
+        out += f.feed(850, 300, down: false)
+        #expect(out == [.page(.next)])
+    }
+
+    // Checks that a still touch of 0.6 s after a stop gives nothing at its lift.
+    @Test func stopTouchHoldGivesNothing() {
+        var f = Feeder()
+        _ = flick(&f)
+        _ = f.interpreter.stopMomentum()
+        f.feed(300, 300)
+        #expect(f.wait(0.6, 300, 300) == [])
+        #expect(f.feed(300, 300, down: false) == [])
+    }
+
+    // Checks that the stop mark holds for one touch only.
+    @Test func markLastsOneTouch() {
+        var f = Feeder()
+        _ = flick(&f)
+        _ = f.interpreter.stopMomentum()
+        f.feed(300, 300)
+        f.feed(300, 300, down: false)
+        let p = CGPoint(x: 300, y: 300)
+        #expect(f.feed(300, 300) == [.press(p)])
+        #expect(f.feed(300, 300, down: false) == [.release(p)])
+    }
+
+    // Checks that reset in coasting ends the momentum and clears the stop mark.
+    @Test func resetInCoasting() {
+        var f = Feeder()
+        _ = flick(&f)
+        #expect(f.interpreter.reset() == [.momentum(dy: 0, phase: .end)])
+        #expect(!f.interpreter.needsFrames)
+        var g = Feeder()
+        _ = flick(&g)
+        _ = g.interpreter.stopMomentum()
+        #expect(g.interpreter.reset() == [])
+        let p = CGPoint(x: 300, y: 300)
+        #expect(g.feed(300, 300) == [.press(p)])
+        #expect(g.feed(300, 300, down: false) == [.release(p)])
+    }
+
+    // Checks that a down sample in coasting stops the momentum and gives no press.
+    @Test func downInCoastingStops() {
+        var f = Feeder()
+        _ = flick(&f)
+        #expect(f.feed(300, 300) == [.momentum(dy: 0, phase: .end)])
+        #expect(!f.interpreter.needsFrames)
+        #expect(f.feed(300, 300, down: false) == [])
+    }
+
+    // Checks that a lift sample in coasting gives nothing.
+    @Test func upInCoastingGivesNothing() {
+        var f = Feeder()
+        _ = flick(&f)
+        #expect(f.feed(300, 300, down: false) == [])
+        #expect(f.interpreter.needsFrames)
+    }
+
+    // Checks that a repeated tick time, a tick before the lift and a tick in idle give nothing.
+    @Test func tickClockOddities() {
+        var f = Feeder()
+        let (lift, _) = flick(&f)
+        #expect(!f.interpreter.tick(time: lift + 0.1).isEmpty)
+        #expect(f.interpreter.tick(time: lift + 0.1) == [])
+        #expect(f.interpreter.tick(time: lift - 1) == [])
+        #expect(f.interpreter.needsFrames)
+        var g = Feeder()
+        #expect(g.interpreter.tick(time: 5) == [])
     }
 }
