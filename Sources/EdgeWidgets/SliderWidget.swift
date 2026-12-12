@@ -30,6 +30,10 @@ struct SliderGesture: Equatable {
         self.deadZone = deadZone
     }
 
+    /// False when the touch is not the one that made this gesture. A cancelled touch sends no end event, so a
+    /// stale gesture must not own the next touch.
+    func continues(touchStartingAt point: CGPoint) -> Bool { point == start }
+
     private func level(at point: CGPoint) -> Double {
         SliderMath.level(start: startLevel, dx: point.x - start.x, trackLength: trackLength, deadZone: deadZone)
     }
@@ -99,6 +103,8 @@ private struct SliderTile: View {
     @State private var observer: TopicObserver
     @State private var gesture: SliderGesture?
     @State private var dragLevel: Double?
+    // Resets by itself on a cancel, which sends no `onEnded`.
+    @GestureState private var touching = false
     @State private var throttle = LevelThrottle<Double>(gap: LevelGaps.frameGap)
 
     private var padding: CGFloat { WidgetTheme.padding * unit }
@@ -128,6 +134,12 @@ private struct SliderTile: View {
                 .gesture(drag(tile: proxy.size))
         }
         .tileBackground(unit: unit)
+        .onChange(of: touching) { _, isTouching in
+            if !isTouching {
+                gesture = nil
+                dragLevel = nil
+            }
+        }
         .task { await observer.run() }
     }
 
@@ -172,8 +184,11 @@ private struct SliderTile: View {
 
     private func drag(tile: CGSize) -> some Gesture {
         DragGesture(minimumDistance: 0)
+            .updating($touching) { _, state, _ in state = true }
             .onChanged { value in
-                if gesture == nil {
+                if gesture?.continues(touchStartingAt: value.startLocation) != true {
+                    gesture = nil
+                    dragLevel = nil
                     guard case .level(let start, _) = reading else { return }
                     gesture = SliderGesture(
                         start: value.startLocation, startLevel: start,

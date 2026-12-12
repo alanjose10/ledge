@@ -168,4 +168,17 @@ import EdgeCore
         let step = g.change(to: CGPoint(x: 400, y: 60))
         #expect(step == 0.4)
     }
+
+    // Checks that a stale dragged gesture does not own a new touch, so a tap at another point sends nothing.
+    @Test func staleGestureDoesNotOwnNewTouch() {
+        var stale = gesture(onIcon: false)
+        _ = stale.change(to: CGPoint(x: 400, y: 60))
+        let newStart = CGPoint(x: 100, y: 60)
+        #expect(!stale.continues(touchStartingAt: newStart))
+        #expect(stale.continues(touchStartingAt: CGPoint(x: 300, y: 60)))
+        var fresh = SliderGesture(
+            start: newStart, startLevel: 0.4, onIcon: false, muteTap: true, trackLength: 500, deadZone: dead)
+        #expect(fresh.change(to: newStart) == nil)
+        #expect(fresh.end(at: newStart, tile: tile) == .nothing)
+    }
 }
