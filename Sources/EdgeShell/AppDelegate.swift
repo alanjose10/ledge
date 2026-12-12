@@ -271,7 +271,8 @@ private final class LayoutProblemBox: Sendable {
             if mode.usesTouchDevice {
                 let touch = HIDTouchInput()
                 let conditions = SessionConditionsMonitor()
-                let injector = TouchInjector(service: touch, panel: panel, pages: model, conditions: conditions)
+                let injector = TouchInjector(
+                    service: touch, panel: panel, model: model, conditions: conditions, ticker: DisplayLinkTicker())
                 displayManager.touchInjector = injector
                 injector.screenChanged(displayManager.screen)
                 conditions.start()
@@ -342,8 +343,10 @@ private final class LayoutProblemBox: Sendable {
         return DisplayIDs(vendor: CGDisplayVendorNumber(display), product: CGDisplayModelNumber(display))
     }
 
+    /// The touch gesture ends, so no momentum or drag goes to a view of the old page.
     /// The Edge buttons can change the brightness, so a page with a brightness slider reads it again when it shows.
     private func pageChanged(_ index: Int) {
+        touchInjector?.pageChanged()
         guard brightnessStarted, let brightness,
               LevelServices.sliders(onPage: index, of: model?.layout).contains(.edgeBrightness)
         else { return }

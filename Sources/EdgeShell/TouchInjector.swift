@@ -1,19 +1,22 @@
 import AppKit
 import EdgeCore
 import EdgeServices
+import EdgeWidgets
 import IOKit.pwr_mgt
 
 /// Turns touch samples from the Edge into mouse events, scroll events and page changes for the panel (§5.4).
+/// `TouchFlow` holds the rules. This class reads the session and the screen, and sends the results.
 @MainActor final class TouchInjector {
     static let edgeName = "XENEON EDGE"
 
     private let service: any TouchService
     private let panel: DashboardPanel
-    private let pages: any PageSwitching
+    private let model: DashboardModel
     private let conditions: SessionConditionsMonitor
+    private let ticker: any FrameTicking
+    private let panelSink: PanelTouchSink
 
-    private var gate = TouchGate()
-    private var interpreter = TouchInterpreter(unit: 1)
+    private var flow = TouchFlow(unit: 1)
     private var screen: NSScreen?
     /// The frame and the name at the last change. NSScreen can update its frame in place, so the injector keeps copies.
     private var screenKey: (frame: CGRect, name: String)?
@@ -23,25 +26,25 @@ import IOKit.pwr_mgt
     private var fingerDown = false
     /// The time of the last sample, to find a lost release.
     private var lastSampleTime: TimeInterval?
-    /// Set when a screen change cuts a touch. The rest of that touch is ignored, so it cannot start a new press.
+    /// Set when a screen or page change cuts a touch. The rest of that touch is ignored, so it cannot start a new press.
     private var ignoresUntilRelease = false
     /// The last delivered point on the screen, with a top-left origin. Scroll events go there.
     private var lastPoint = CGPoint.zero
-    private var eventNumber = 0
-    /// The part of the scroll movement that the integer deltas did not send yet. A slow drag moves less than a
-    /// point for each sample, so without it the content stalls.
-    private var scrollRemainder: CGFloat = 0
-    /// The view under the finger when the scroll began. Each event of that scroll goes to it.
-    private weak var scrollTarget: NSView?
 
-    init(service: any TouchService, panel: DashboardPanel, pages: any PageSwitching, conditions: SessionConditionsMonitor) {
+    init(
+        service: any TouchService, panel: DashboardPanel, model: DashboardModel, conditions: SessionConditionsMonitor,
+        ticker: any FrameTicking
+    ) {
         self.service = service
         self.panel = panel
-        self.pages = pages
+        self.model = model
         self.conditions = conditions
+        self.ticker = ticker
+        panelSink = PanelTouchSink(panel: panel, pages: model)
     }
 
     func start() {
+        ticker.onFrame = { [weak self] time in self?.frame(time) }
         service.onSample = { [weak self] sample in self?.handle(sample) }
         service.onDeviceRemoved = { [weak self] in self?.deviceRemoved() }
         service.start()
@@ -53,30 +56,44 @@ import IOKit.pwr_mgt
             return
         }
         // Before the new screen is stored, so that the end of a scroll still goes to the old position.
-        send(interpreter.reset())
-        if fingerDown { ignoresUntilRelease = true }
-        gate = freshGate()
+        cutGesture()
 
         self.screen = screen
         screenKey = screen.map { ($0.frame, $0.localizedName) }
         panelOnEdge = screen?.localizedName.contains(Self.edgeName) ?? false
-        interpreter = TouchInterpreter(unit: (screen?.frame.height ?? 720) / 720)
+        flow = TouchFlow(unit: (screen?.frame.height ?? 720) / 720)
         EdgeLog.touch.info("panel on edge=\(self.panelOnEdge, privacy: .public)")
+    }
+
+    /// A page change removes the views of the gesture, so no momentum or drag may go to them.
+    func pageChanged() {
+        cutGesture()
+    }
+
+    /// Ends the gesture. The rest of a touch that is down is ignored.
+    private func cutGesture() {
+        send(flow.reset())
+        if fingerDown { ignoresUntilRelease = true }
     }
 
     private func deviceRemoved() {
         // The removal comes once for each interface. The second reset gives no output.
-        send(interpreter.reset())
-        gate = freshGate()
+        send(flow.reset())
         fingerDown = false
         ignoresUntilRelease = false
     }
 
-    /// A gate with no latch, so that a release lost in an unplug cannot leave a stale decision.
-    private func freshGate() -> TouchGate {
-        var gate = TouchGate()
-        gate.conditions = self.gate.conditions
-        return gate
+    /// The gate inputs now. A touch sample and a display frame both read them here.
+    private func refreshConditions() -> SessionConditions {
+        var current = conditions.conditions
+        current.panelOnEdge = panelOnEdge
+        current.edgeUnlocked = !panel.joinsAllSpaces
+        current.panelSpaceVisible = panel.isShownOnScreen
+        if current.panelSpaceVisible != lastLoggedSpaceVisible {
+            lastLoggedSpaceVisible = current.panelSpaceVisible
+            EdgeLog.touch.info("space visible=\(current.panelSpaceVisible, privacy: .public)")
+        }
+        return current
     }
 
     private func handle(_ sample: TouchSample) {
@@ -84,8 +101,7 @@ import IOKit.pwr_mgt
         // example in a sleep, so the old touch ends here and this sample starts a new one.
         if sample.down, fingerDown, let last = lastSampleTime, TouchTuning.isLostRelease(gap: sample.time - last) {
             EdgeLog.touch.info("lost release")
-            send(interpreter.reset())
-            gate = freshGate()
+            send(flow.reset())
             ignoresUntilRelease = false
             fingerDown = false
         }
@@ -97,103 +113,58 @@ import IOKit.pwr_mgt
             return
         }
 
-        var current = conditions.conditions
-        current.panelOnEdge = panelOnEdge
-        current.edgeUnlocked = !panel.joinsAllSpaces
-        current.panelSpaceVisible = panel.isShownOnScreen
-        if current.panelSpaceVisible != lastLoggedSpaceVisible {
-            lastLoggedSpaceVisible = current.panelSpaceVisible
-            EdgeLog.touch.info("space visible=\(current.panelSpaceVisible, privacy: .public)")
+        var point: CGPoint?
+        var onDragTarget = false
+        if let screen {
+            let mapped = TouchMapping.point(sample, screenSize: screen.frame.size)
+            point = mapped
+            if isNewTouch, let layout = model.layout {
+                onDragTarget = DragTargets.contains(
+                    mapped, layout: layout, pageIndex: model.pageIndex,
+                    metrics: GridMetrics(container: screen.frame.size, grid: layout.grid))
+            }
         }
-        gate.conditions = current
-        var decision = gate.decide(down: sample.down)
-        // A stray release does not wake the displays.
-        if decision == .wakeAndDrop, !sample.down { decision = .drop }
+        let step = flow.sample(
+            refreshConditions(), down: sample.down, isNewTouch: isNewTouch, time: sample.time, point: point,
+            onDragTarget: onDragTarget)
 
-        switch decision {
+        switch step.decision {
         case .wakeAndDrop:
             EdgeLog.touch.info("wake")
             declareUserActivity()
         case .drop, .otherApp:
             if isNewTouch { EdgeLog.touch.info("drop") }
         case .deliver:
-            guard let screen else { return }
-            let point = TouchMapping.point(sample, screenSize: screen.frame.size)
-            EdgeLog.touch.debug(
-                "point down=\(sample.down, privacy: .public) x=\(point.x, privacy: .public) y=\(point.y, privacy: .public)")
-            lastPoint = point
-            send(interpreter.handle(down: sample.down, point: point, time: sample.time))
-        }
-    }
-
-    private func send(_ outputs: [TouchOutput]) {
-        for output in outputs {
-            switch output {
-            case .press(let point):
-                postMouse(.leftMouseDown, at: TouchMapping.windowPoint(point, height: panel.frame.height))
-            case .release(let point):
-                EdgeLog.touch.info("tap")
-                postMouse(.leftMouseUp, at: TouchMapping.windowPoint(point, height: panel.frame.height))
-            case .cancelPress:
-                // Outside each widget, so that no button fires.
-                postMouse(.leftMouseUp, at: CGPoint(x: -10000, y: -10000))
-            case .scroll(let dy, let phase):
-                if phase == .began { EdgeLog.touch.info("scroll") }
-                sendScroll(dy: dy, phase: phase)
-            case .momentum, .dragChanged, .dragEnded:
-                break
-            case .page(let target):
-                EdgeLog.touch.info("page \(String(describing: target), privacy: .public)")
-                try? pages.switchPage(target)
+            if let point {
+                EdgeLog.touch.debug(
+                    "point down=\(sample.down, privacy: .public) x=\(point.x, privacy: .public) y=\(point.y, privacy: .public)")
+                lastPoint = point
             }
+        case nil:
+            break
         }
+        send(step)
     }
 
-    private func postMouse(_ type: NSEvent.EventType, at location: CGPoint) {
-        eventNumber += 1
-        guard let event = NSEvent.mouseEvent(
-            with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: panel.windowNumber, context: nil, eventNumber: eventNumber, clickCount: 1,
-            pressure: type == .leftMouseDown ? 1 : 0)
-        else { return }
-        post(event)
+    private func frame(_ time: TimeInterval) {
+        send(flow.frame(refreshConditions(), time: time))
     }
 
-    private func sendScroll(dy: CGFloat, phase: ScrollPhase) {
-        if phase == .began {
-            scrollRemainder = 0
-            scrollTarget = panel.contentView?.hitTest(TouchMapping.windowPoint(lastPoint, height: panel.frame.height))
+    private func send(_ step: TouchStep) {
+        if step.momentumStopped { EdgeLog.touch.info("momentum stop") }
+        if let speed = step.flingSpeed {
+            EdgeLog.touch.info("fling")
+            EdgeLog.touch.debug("fling speed=\(speed, privacy: .public)")
         }
-        defer { if phase == .ended { scrollTarget = nil } }
-        guard let target = scrollTarget else { return }
-        let total = dy + scrollRemainder
-        let delta = total.rounded()
-        scrollRemainder = phase == .ended ? 0 : total - delta
-        // A finger that moves down gives a positive delta, so the content follows the finger.
-        guard let event = CGEvent(
-            scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: Int32(delta), wheel2: 0,
-            wheel3: 0)
-        else { return }
-        let phaseValue: Int64 = switch phase {
-        case .began: 1
-        case .changed: 2
-        case .ended: 4
+        let panelOutputs = step.outputs.filter { $0.sink == .panel }.map(\.output)
+        if !panelOutputs.isEmpty {
+            panelSink.send(panelOutputs, lastPoint: lastPoint, screen: screen)
         }
-        event.setIntegerValueField(.scrollWheelEventScrollPhase, value: phaseValue)
-        if let screen, let primary = NSScreen.screens.first {
-            // The first screen is the primary display, the origin of both coordinate systems. `NSScreen.main` is
-            // the screen of the key window.
-            event.location = TouchMapping.quartzPoint(
-                lastPoint, screenFrame: screen.frame, primaryHeight: primary.frame.height)
+        if step.needsFrames, let screen {
+            ticker.start(on: screen)
+        } else {
+            ticker.stop()
         }
-        guard let scroll = NSEvent(cgEvent: event) else { return }
-        // Not `post(_:)`: the event has no window, so AppKit routes it to the window under the real cursor.
-        target.scrollWheel(with: scroll)
-    }
-
-    /// The path for mouse events. `postEvent` puts them in the queue, where the local event monitors see them.
-    private func post(_ event: NSEvent) {
-        NSApp.postEvent(event, atStart: false)
     }
 
     private func declareUserActivity() {

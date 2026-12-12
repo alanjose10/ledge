@@ -184,6 +184,12 @@ public struct TouchInterpreter {
         return false
     }
 
+    /// The signed start speed of the coast in points per second. Nil when no momentum runs.
+    public var flingVelocity: CGFloat? {
+        if case .coasting(let curve, _, _) = state { return curve.velocity }
+        return nil
+    }
+
     /// Gives the momentum steps up to `time`. The sum of the steps does not depend on the tick rate.
     public mutating func tick(time: TimeInterval) -> [TouchOutput] {
         guard case .coasting(let curve, let liftTime, let sentUntil) = state else { return [] }
