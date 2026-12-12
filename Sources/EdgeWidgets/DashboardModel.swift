@@ -5,7 +5,11 @@ import Observation
     public private(set) var layout: ValidatedLayout?
     /// The `LayoutFileError.message` of the last load, or nil.
     public private(set) var layoutError: String?
-    public private(set) var pageIndex: Int = 0
+    public private(set) var pageIndex: Int = 0 {
+        didSet { if pageIndex != oldValue { onPageChange?(pageIndex) } }
+    }
+    /// Called when `pageIndex` gets a different value, with the new index.
+    @ObservationIgnored public var onPageChange: (@MainActor (Int) -> Void)?
 
     public var pageNames: [String] { layout?.pages.map(\.name) ?? [] }
 

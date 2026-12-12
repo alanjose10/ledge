@@ -14,4 +14,5 @@ public enum EdgeLog {
     public static let timer = Logger(subsystem: subsystem, category: "timer")
     public static let volume = Logger(subsystem: subsystem, category: "volume")
     public static let touch = Logger(subsystem: subsystem, category: "touch")
+    public static let brightness = Logger(subsystem: subsystem, category: "brightness")
 }
