@@ -36,7 +36,7 @@ private struct FakeFiles: Sendable {
     }
 }
 
-private let defaultPath = "/Users/me/Library/Application Support/Ledge"
+private let defaultPath = "/Users/me/.config/ledge"
 private let defaultHome = URL(filePath: defaultPath, directoryHint: .isDirectory)
 
 private func identity(_ inode: UInt64) -> LedgePaths.FileIdentity {
@@ -47,15 +47,15 @@ private func identity(_ inode: UInt64) -> LedgePaths.FileIdentity {
 private let files = FakeFiles(
     folders: [
         "/Users": identity(1), "/Users/me": identity(2), "/Users/me/Library": identity(3),
-        "/Users/me/Library/Application Support": identity(4), defaultPath: identity(5), "/tmp": identity(6),
+        "/Users/me/.config": identity(4), defaultPath: identity(5), "/tmp": identity(6),
         // A second name of the same folder, as a firmlink gives.
-        "/System/Volumes/Data/Users/me/Library/Application Support/Ledge": identity(5),
+        "/System/Volumes/Data/Users/me/.config/ledge": identity(5),
         "/System": identity(7), "/System/Volumes": identity(8), "/System/Volumes/Data": identity(9),
         "/System/Volumes/Data/Users": identity(10), "/System/Volumes/Data/Users/me": identity(11),
         "/System/Volumes/Data/Users/me/Library": identity(12),
-        "/System/Volumes/Data/Users/me/Library/Application Support": identity(13),
+        "/System/Volumes/Data/Users/me/.config": identity(13),
     ],
-    links: ["/link": "/Users/me/Library/Application Support", "/tmp/me": "/Users/me"])
+    links: ["/link": "/Users/me/.config", "/tmp/me": "/Users/me"])
 
 private func homeError(_ value: String, _ files: FakeFiles = files) -> LedgePaths.HomeError? {
     let result = LedgePaths.home(
@@ -74,37 +74,37 @@ private func homeError(_ value: String, _ files: FakeFiles = files) -> LedgePath
 
     // Checks that the canonical path resolves symlinks in the part that exists and keeps the rest.
     @Test func canonicalPath() {
-        #expect(LedgePaths.canonicalPath("/link/Ledge", lookup: files.lookup) == defaultPath)
+        #expect(LedgePaths.canonicalPath("/link/ledge", lookup: files.lookup) == defaultPath)
         #expect(LedgePaths.canonicalPath("/link//new/folder/", lookup: files.lookup)
-            == "/Users/me/Library/Application Support/new/folder")
+            == "/Users/me/.config/new/folder")
         #expect(LedgePaths.canonicalPath("/absent/x", lookup: files.lookup) == "/absent/x")
     }
 
     // Checks the spellings that name the default folder: a double slash, a slash at the end, another case,
     // a parent symlink and a second name with the same identity.
     @Test func spellingsOfTheDefaultAreErrors() {
-        #expect(homeError("//Users//me/Library/Application Support//Ledge") == .sameAsDefault)
+        #expect(homeError("//Users//me/.config//ledge") == .sameAsDefault)
         #expect(homeError(defaultPath + "/") == .sameAsDefault)
         #expect(homeError(defaultPath + "//") == .sameAsDefault)
-        #expect(homeError("/users/ME/library/application support/ledge") == .sameAsDefault)
-        #expect(homeError("/link/Ledge") == .sameAsDefault)
+        #expect(homeError("/users/ME/.CONFIG/ledge") == .sameAsDefault)
+        #expect(homeError("/link/ledge") == .sameAsDefault)
         #expect(homeError("/LINK/ledge/") == .sameAsDefault)
-        #expect(homeError("/tmp/me/Library/Application Support/Ledge") == .sameAsDefault)
-        #expect(homeError("/System/Volumes/Data/Users/me/Library/Application Support/Ledge") == .sameAsDefault)
+        #expect(homeError("/tmp/me/.config/ledge") == .sameAsDefault)
+        #expect(homeError("/System/Volumes/Data/Users/me/.config/ledge") == .sameAsDefault)
     }
 
     // Checks that a default folder that does not exist yet is still found through a symlink and through case.
     @Test func defaultThatDoesNotExistIsStillFound() {
         var noDefault = files
         noDefault.folders[defaultPath] = nil
-        #expect(homeError("/link/Ledge", noDefault) == .sameAsDefault)
-        #expect(homeError("/Users/ME/Library/Application Support/LEDGE", noDefault) == .sameAsDefault)
+        #expect(homeError("/link/ledge", noDefault) == .sameAsDefault)
+        #expect(homeError("/Users/ME/.config/LEDGE", noDefault) == .sameAsDefault)
     }
 
     // Checks that other folders, also next to the default folder, give private mode.
     @Test func otherFoldersArePrivate() throws {
         #expect(homeError("/tmp/h") == nil)
-        #expect(homeError("/link/Ledge2") == nil)
+        #expect(homeError("/link/ledge2") == nil)
         #expect(homeError(defaultPath + "/child") == nil)
         let home = try LedgePaths.home(
             environment: ["LEDGE_HOME": "//tmp//h/"], defaultDirectory: defaultHome, lookup: files.lookup).get()
@@ -114,7 +114,7 @@ private func homeError(_ value: String, _ files: FakeFiles = files) -> LedgePath
     // Checks that two spellings of one long home give one fallback socket path.
     @Test func fallbackSocketUsesCanonicalHome() {
         let name = String(repeating: "h", count: 120)
-        let real = URL(filePath: "/Users/me/Library/Application Support/" + name, directoryHint: .isDirectory)
+        let real = URL(filePath: "/Users/me/.config/" + name, directoryHint: .isDirectory)
         let viaLink = URL(filePath: "/link//" + name + "/", directoryHint: .isDirectory)
         let socket = LedgePaths.socketPath(home: real, shortFolder: "/s", lookup: files.lookup)
         #expect(socket.hasPrefix("/s/ledge-"))

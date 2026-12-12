@@ -40,7 +40,8 @@ To use a different identity, set `CODESIGN_IDENTITY`. See [Signature and permiss
 
 ## The layout file
 
-The layout is in `~/Library/Application Support/Ledge/layout.json`.
+The layout is in the config folder, `~/.config/ledge`, as `layout.json`. The variable `XDG_CONFIG_HOME` does not change this folder.
+The folder also holds `state.json` and `ledge.sock`. Do not put these two files in a dotfiles repo.
 On the first start, the app makes the folder and writes a default layout.
 The app never replaces a `layout.json` that exists. To get the default layout again, delete the file and start the app.
 The app loads the file again each time you save it.

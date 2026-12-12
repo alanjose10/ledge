@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import LedgeCore
 
-private let defaultHome = URL(filePath: "/Users/me/Library/Application Support/Ledge", directoryHint: .isDirectory)
+private let defaultHome = URL(filePath: "/Users/me/.config/ledge", directoryHint: .isDirectory)
 
 private func path(_ url: URL) -> String {
     url.path(percentEncoded: false)
@@ -38,8 +38,8 @@ private func path(_ url: URL) -> String {
         #expect(error("~/edge") == .notAbsolute)
         #expect(error(" /tmp/x") == .notAbsolute)
         #expect(error(path(defaultHome)) == .sameAsDefault)
-        #expect(error("/Users/me/Library/Application Support/Ledge/") == .sameAsDefault)
-        #expect(error("/Users/me/Library/Application Support/x/../Ledge") == .sameAsDefault)
+        #expect(error("/Users/me/.config/ledge/") == .sameAsDefault)
+        #expect(error("/Users/me/.config/x/../ledge") == .sameAsDefault)
     }
 
     // Checks that each error message is a fixed text with no part of the value.

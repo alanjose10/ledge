@@ -70,9 +70,9 @@ public enum LedgePaths {
         }
     }
 
-    /// `~/Library/Application Support/Ledge`.
+    /// `~/.config/ledge`. `XDG_CONFIG_HOME` has no effect: only `LEDGE_HOME` changes the folder, and it starts private mode.
     public static var configDirectory: URL {
-        URL.applicationSupportDirectory.appending(path: "Ledge", directoryHint: .isDirectory)
+        URL.homeDirectory.appending(path: ".config/ledge", directoryHint: .isDirectory)
     }
 
     /// The folder for all files: `defaultDirectory`, or the value of `LEDGE_HOME`.

@@ -315,7 +315,7 @@ private func entry(_ name: String, _ value: JSONValue) -> StateEntry {
     @Test func socketPathFromEnvironment() throws {
         let home = LedgePaths.configDirectory
         let fallback = home.appending(path: "ledge.sock").path(percentEncoded: false)
-        #expect(LedgePaths.configDirectory.lastPathComponent == "Ledge")
+        #expect(home.path(percentEncoded: false) == NSHomeDirectory() + "/.config/ledge/")
         #expect(LedgePaths.socketPath(environment: [:], home: home, shortFolder: "/s") == fallback)
         #expect(LedgePaths.socketPath(environment: ["LEDGE_SOCKET": ""], home: home, shortFolder: "/s") == fallback)
         #expect(LedgePaths.socketPath(environment: ["LEDGE_SOCKET": "/tmp/x/ledge.sock"], home: home, shortFolder: "/s")
