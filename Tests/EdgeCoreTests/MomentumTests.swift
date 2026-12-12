@@ -50,14 +50,26 @@ import Testing
         #expect(velocity.isFinite)
     }
 
-    // Checks that the window keeps at most 32 samples and drops the oldest first.
-    @Test func sampleLimit() {
+    // Checks that the window drops the oldest samples first when it holds more than 32.
+    @Test func sampleLimitDropsOldest() {
         var window = VelocityWindow()
+        // Only the first 8 samples have y 0. All samples are inside the 0.1 s window.
         for index in 0..<40 {
-            window.add(y: CGFloat(index), time: Double(index) * 0.001)
+            window.add(y: index < 8 ? 0 : 1000, time: Double(index) * 0.001)
         }
-        // 32 samples left: index 8 to 39, so 31 points over 0.031 s.
-        #expect(abs(window.velocity(unit: 1) - 1000) < 0.001)
+        // The 32 newest samples all have y 1000, so the velocity is 0.
+        #expect(window.velocity(unit: 1) == 0)
+    }
+
+    // Checks that exactly 32 samples all stay, and that the 33rd drops the first.
+    @Test func sampleLimitKeepsExactly32() {
+        var window = VelocityWindow()
+        for index in 0..<32 {
+            window.add(y: index == 0 ? 0 : 100, time: Double(index) * 0.001)
+        }
+        #expect(abs(window.velocity(unit: 1) - 100 / 0.031) < 0.01)
+        window.add(y: 100, time: 0.032)
+        #expect(window.velocity(unit: 1) == 0)
     }
 
     // Checks the closed-form distance for a velocity of 1000, in both directions.
