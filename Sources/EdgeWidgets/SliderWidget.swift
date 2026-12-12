@@ -20,6 +20,8 @@ struct SliderGesture: Equatable {
     let trackLength: CGFloat
     let deadZone: CGFloat
     private(set) var dragged = false
+    /// The level of the last move. The end uses it when the end point is outside the tile.
+    private var lastLevel: Double?
 
     init(
         start: CGPoint, startLevel: Double, onIcon: Bool, muteTap: Bool, axis: SliderAxis, trackLength: CGFloat,
@@ -50,16 +52,39 @@ struct SliderGesture: Equatable {
             return nil
         }
         if abs(SliderMath.along(start, point, axis: axis)) > deadZone { dragged = true }
-        return dragged ? level(at: point) : nil
+        guard dragged else { return nil }
+        let level = level(at: point)
+        lastLevel = level
+        return level
     }
 
+    /// Only a move starts a drag, never the end point. The mouse up that cancels a held press comes far outside the
+    /// tile (`PanelTouchSink`), and a still hold must not read it as a drag to 0 or to 1.
     mutating func end(at point: CGPoint, tile: CGSize) -> Outcome {
-        _ = change(to: point)
+        let inside = CGRect(origin: .zero, size: tile).contains(point)
         if togglesMute {
-            let inside = CGRect(origin: .zero, size: tile).contains(point)
+            _ = change(to: point)
             return !dragged && inside ? .toggleMute : .nothing
         }
-        return dragged ? .final(level(at: point)) : .nothing
+        guard dragged, let lastLevel else { return .nothing }
+        return .final(inside ? level(at: point) : lastLevel)
+    }
+}
+
+/// The last level of a drag, kept after the lift. The brightness service publishes only after its read-back, so
+/// without it the pill shows the level from before the drag for a moment.
+struct SliderLift: Equatable {
+    static let limit: TimeInterval = 1
+
+    let level: Double
+    /// The time of the lift, on the clock of `now`.
+    let time: TimeInterval
+    /// The topic entry at the lift. A different entry is the next topic update, and it ends the hold.
+    let entry: StateEntry?
+
+    func level(now: TimeInterval, entry current: StateEntry?) -> Double? {
+        guard current == entry, now >= time, now - time < Self.limit else { return nil }
+        return level
     }
 }
 
@@ -150,9 +175,13 @@ public enum SliderWidget: BuiltInWidget {
         var problem: String?
     }
 
-    static func display(reading: LevelReading, dragLevel: Double?, control: LevelControl) -> Display {
-        switch reading {
-        case .level(let level, let muted): Display(level: dragLevel ?? level, muted: muted, problem: nil)
+    static func display(
+        entry: StateEntry?, dragLevel: Double?, lift: SliderLift?, now: TimeInterval, control: LevelControl
+    ) -> Display {
+        switch LevelReading.parse(entry?.value) {
+        case .level(let level, let muted):
+            Display(
+                level: dragLevel ?? lift?.level(now: now, entry: entry) ?? level, muted: muted, problem: nil)
         case .problem: Display(level: dragLevel, muted: false, problem: control.problemText)
         }
     }
@@ -173,6 +202,8 @@ private struct SliderTile: View {
     // Resets by itself on a cancel, which sends no `onEnded`.
     @GestureState private var touching = false
     @State private var throttle = LevelThrottle<Double>(gap: LevelGaps.frameGap)
+    @State private var chain = ActionChain()
+    @State private var lift: SliderLift?
 
     private var padding: CGFloat { WidgetTheme.padding * unit }
 
@@ -183,10 +214,10 @@ private struct SliderTile: View {
         _observer = State(initialValue: TopicObserver(store: state, topic: config.control.topic))
     }
 
-    private var reading: LevelReading { LevelReading.parse(observer.entry?.value) }
-
     var body: some View {
-        let display = SliderWidget.display(reading: reading, dragLevel: dragLevel, control: config.control)
+        let display = SliderWidget.display(
+            entry: observer.entry, dragLevel: dragLevel, lift: lift, now: ProcessInfo.processInfo.systemUptime,
+            control: config.control)
         GeometryReader { proxy in
             let axis = SliderMath.axis(for: proxy.size)
             pill(display, size: proxy.size, axis: axis)
@@ -204,6 +235,12 @@ private struct SliderTile: View {
             }
         }
         .task { await observer.run() }
+        .task(id: lift) {
+            // Draws the pill again at the limit, when no topic update ended the hold before.
+            guard let current = lift else { return }
+            try? await Task.sleep(for: .seconds(SliderLift.limit))
+            if lift == current { lift = nil }
+        }
     }
 
     private func pill(_ display: SliderWidget.Display, size: CGSize, axis: SliderAxis) -> some View {
@@ -278,9 +315,14 @@ private struct SliderTile: View {
             .updating($touching) { _, state, _ in state = true }
             .onChanged { value in
                 if gesture?.continues(touchStartingAt: value.startLocation) != true {
+                    // A new drag starts from the level that the pill shows, also while a lift hold shows.
+                    let shown = SliderWidget.display(
+                        entry: observer.entry, dragLevel: nil, lift: lift, now: ProcessInfo.processInfo.systemUptime,
+                        control: config.control)
                     gesture = nil
                     dragLevel = nil
-                    guard case .level(let start, _) = reading else { return }
+                    lift = nil
+                    guard shown.problem == nil, let start = shown.level else { return }
                     let length = axis == .vertical ? tile.height : tile.width
                     gesture = SliderGesture(
                         start: value.startLocation, startLevel: start,
@@ -308,14 +350,15 @@ private struct SliderTile: View {
                 switch current.end(at: value.location, tile: tile) {
                 case .nothing: break
                 case .toggleMute: send(.toggleMute)
-                case .final(let level): send(.set(value: level, final: true))
+                case .final(let level):
+                    send(.set(value: level, final: true))
+                    lift = SliderLift(
+                        level: level, time: ProcessInfo.processInfo.systemUptime, entry: observer.entry)
                 }
             }
     }
 
     private func send(_ op: LevelOp) {
-        let action = Action.level(control: config.control, op: op)
-        let actions = actions
-        Task { _ = await actions.run(action) }
+        chain.send(Action.level(control: config.control, op: op), to: actions)
     }
 }

@@ -25,6 +25,8 @@ public struct SystemAppFronting: AppFronting {
     public func setFrontmost(pid: Int32) async {
         guard pid != ProcessInfo.processInfo.processIdentifier else { return }
         let app = AXUIElementCreateApplication(pid)
+        // The default limit is about 6 s. A hung app would then hold each later touch in the chain of the sink.
+        AXUIElementSetMessagingTimeout(app, 0.25)
         let result = AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
         if result != .success {
             EdgeLog.touch.debug("other tap: the frontmost fallback failed with \(result.rawValue, privacy: .public)")
@@ -118,7 +120,9 @@ public struct PrivateEventPoster: OtherAppPosting {
     public func post(_ event: OtherAppEvent) -> Bool {
         guard let setWindowLocation = Self.setWindowLocation,
               let windowNumberField = Self.windowNumberField,
-              let cgEvent = Self.make(event)
+              let cgEvent = Self.make(event),
+              // `postToPid` does not report an app that quit.
+              NSRunningApplication(processIdentifier: event.pid) != nil
         else { return false }
         let number = Int64(event.windowNumber)
         cgEvent.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: number)

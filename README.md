@@ -628,7 +628,8 @@ In [private mode](#run-an-isolated-instance) (`EDGE_DASHBOARD_HOME`), the app ne
 - At rest, the tile shows an icon and the fill. During a drag, it also shows the percent.
 - The value changes by the distance of the drag, not by the place of the finger. The value never jumps to the finger.
   A drag of 4 points or less changes nothing.
-- A tap on the pill changes nothing.
+- A tap on the pill changes nothing. A still hold, then a lift, also changes nothing.
+- After the lift, the pill keeps the value of the drag until the tile gets the new value, for at most 1 s.
 - A tap on the speaker icon of a `volume` slider mutes the volume. A second tap unmutes it. `"muteTap": false` turns this off.
   A muted slider shows the icon `speaker.slash`. A drag on a muted slider changes the level and unmutes.
 - The mouse works in the same way: drag on the pill.
@@ -1258,6 +1259,7 @@ Momentum checks, on the Edge:
 - [ ] A touch during a fling stops it at once. It does not open the link under the finger. The log shows `momentum stop`.
 - [ ] A swipe to the next page during a fling stops the fling, and the page changes.
 - [ ] Lock the screen during a fling. After the unlock, the page does not move.
+- [ ] Start a fling, then put the displays to sleep with `pmset displaysleepnow`. After the wake, the page does not move.
 - [ ] Change the page with `edgectl` during a fling. The fling ends. A touch that is down gives no tap on the new page.
 - [ ] A fling runs smoothly at the refresh rate of the Edge. It goes on while a menu of the menu bar item is open.
 - [ ] A fling does not make a dashboard window key or main. A `keystroke` button still sends its keys to the front app.
@@ -1267,12 +1269,16 @@ Slider checks, on the Edge:
 
 - [ ] Drag the volume slider. The volume changes with the finger, and the macOS volume shows the same value. The value at the lift stays.
 - [ ] Tap the volume pill. The value does not change.
+- [ ] Hold a finger still on a slider for 1 s, then lift. The value does not change. Do this on a vertical and on a horizontal pill.
+- [ ] Hold the speaker icon for 1 s, then lift. The mute does not change, and the value does not change.
+- [ ] Hold a finger still on a slider, and change the page with `edgectl`. The value of the slider does not change.
 - [ ] Tap the speaker icon. The volume mutes. Tap again to unmute. The icon shows `speaker.slash` while muted.
 - [ ] Press a volume key. The slider shows the new value in 1 s or less.
 - [ ] Change the output to headphones. The slider shows the volume of the headphones.
 - [ ] Select an output with no volume control, for example a display over HDMI. The tile shows `No volume control`.
 - [ ] Check a device with no main volume, only channels 1 and 2. The slider sets both channels.
 - [ ] Drag the Edge brightness slider from 100 % to 10 % and back. The Edge follows with no visible lag, and the value at the lift stays.
+  The pill does not jump back to the old value after the lift.
 - [ ] Change the brightness with the buttons of the Edge, then change the page and come back. The slider shows the new value.
 - [ ] After a sleep and wake, and after an unplug and replug of the Edge, the brightness slider shows the right value.
 - [ ] With the Edge not connected, the brightness slider shows `Edge does not answer`.

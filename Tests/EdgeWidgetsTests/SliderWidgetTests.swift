@@ -95,15 +95,59 @@ import EdgeCore
         #expect(SliderWidget.percentText(0) == "0%")
     }
 
+    private func brightness(_ level: Double) -> JSONValue {
+        .object(["level": .number(level)])
+    }
+
+    private func entry(_ value: JSONValue, at seconds: TimeInterval) -> StateEntry {
+        StateEntry(topic: LevelControl.edgeBrightness.topic, value: value, updatedAt: Date(timeIntervalSince1970: seconds))
+    }
+
+    private func display(
+        _ entry: StateEntry?, drag: Double? = nil, lift: SliderLift? = nil, now: TimeInterval = 100,
+        control: LevelControl = .volume
+    ) -> SliderWidget.Display {
+        SliderWidget.display(entry: entry, dragLevel: drag, lift: lift, now: now, control: control)
+    }
+
     // Checks that a drag level replaces the reading level and that a problem shows the text of the control.
     @Test func displayRule() {
-        let reading = LevelReading.level(0.42, muted: false)
-        #expect(SliderWidget.display(reading: reading, dragLevel: nil, control: .volume)
-            == .init(level: 0.42, muted: false, problem: nil))
-        #expect(SliderWidget.display(reading: reading, dragLevel: 0.7, control: .volume)
-            == .init(level: 0.7, muted: false, problem: nil))
-        #expect(SliderWidget.display(reading: .problem, dragLevel: nil, control: .volume).problem == "No volume control")
-        #expect(SliderWidget.display(reading: .problem, dragLevel: 0.7, control: .edgeBrightness).problem == "Edge does not answer")
+        let reading = entry(LevelTopicValue.volume(level: 0.42, muted: false), at: 1)
+        let problem = entry(LevelTopicValue.noVolumeControl, at: 1)
+        #expect(display(reading) == .init(level: 0.42, muted: false, problem: nil))
+        #expect(display(reading, drag: 0.7) == .init(level: 0.7, muted: false, problem: nil))
+        #expect(display(problem).problem == "No volume control")
+        #expect(display(problem, drag: 0.7, control: .edgeBrightness).problem == "Edge does not answer")
+    }
+
+    // Checks that after the lift the pill keeps the drag level up to 1 s while the topic does not change.
+    @Test func liftHoldsUntilLimit() {
+        let before = entry(brightness(0.3), at: 1)
+        let lift = SliderLift(level: 0.8, time: 50, entry: before)
+        #expect(display(before, lift: lift, now: 50).level == 0.8)
+        #expect(display(before, lift: lift, now: 50.999).level == 0.8)
+        #expect(display(before, lift: lift, now: 51).level == 0.3)
+        #expect(display(before, lift: lift, now: 49).level == 0.3)
+    }
+
+    // Checks that the next topic update ends the hold at once, also with the same level text in a new entry.
+    @Test func topicUpdateEndsHold() {
+        let before = entry(brightness(0.3), at: 1)
+        let lift = SliderLift(level: 0.8, time: 50, entry: before)
+        let readBack = entry(brightness(0.79), at: 2)
+        #expect(display(readBack, lift: lift, now: 50.2).level == 0.79)
+        let again = entry(brightness(0.3), at: 3)
+        #expect(display(again, lift: lift, now: 50.2).level == 0.3)
+        #expect(display(nil, lift: lift, now: 50.2).problem != nil)
+    }
+
+    // Checks that a new drag level wins over the hold, and that a problem shows over the hold.
+    @Test func dragAndProblemWinOverHold() {
+        let before = entry(brightness(0.3), at: 1)
+        #expect(display(before, drag: 0.5, lift: SliderLift(level: 0.8, time: 50, entry: before), now: 50.1).level == 0.5)
+        let problem = entry(LevelTopicValue.noAnswer, at: 1)
+        let held = display(problem, lift: SliderLift(level: 0.8, time: 50, entry: problem), now: 50.1)
+        #expect(held.problem != nil)
     }
 }
 
@@ -273,5 +317,56 @@ import EdgeCore
         var g = vertical(onIcon: true)
         #expect(g.change(to: CGPoint(x: 77, y: 281)) == nil)
         #expect(g.end(at: CGPoint(x: 77, y: 281), tile: tile) == .toggleMute)
+    }
+
+    /// The point of the mouse up that cancels a held press (`PanelTouchSink`, `.cancelPress`).
+    private let far = CGPoint(x: -10000, y: -10000)
+
+    // Checks that a held press that ends at the far cancel point sets no level on a wide pill.
+    @Test func farEndSetsNothingHorizontal() {
+        var g = gesture(onIcon: false)
+        #expect(g.end(at: far, tile: tile) == .nothing)
+        var wiggle = gesture(onIcon: false)
+        #expect(wiggle.change(to: CGPoint(x: 302, y: 61)) == nil)
+        #expect(wiggle.end(at: far, tile: tile) == .nothing)
+    }
+
+    // Checks that a held press that ends at the far cancel point sets no level on a tall pill.
+    @Test func farEndSetsNothingVertical() {
+        let tall = CGSize(width: 152, height: 352)
+        var g = vertical()
+        #expect(g.end(at: far, tile: tall) == .nothing)
+        var wiggle = vertical()
+        #expect(wiggle.change(to: CGPoint(x: 77, y: 148)) == nil)
+        #expect(wiggle.end(at: far, tile: tall) == .nothing)
+    }
+
+    // Checks that a held press on the speaker icon that ends at the far cancel point does not toggle the mute.
+    @Test func farEndOnIconTogglesNothing() {
+        var wide = gesture(onIcon: true)
+        #expect(wide.end(at: far, tile: tile) == .nothing)
+        var tall = vertical(onIcon: true)
+        #expect(tall.end(at: far, tile: CGSize(width: 152, height: 352)) == .nothing)
+    }
+
+    // Checks that a still hold with no move sets nothing, also when the end point is past the dead zone in the tile.
+    @Test func endPointAloneStartsNoDrag() {
+        var g = gesture(onIcon: false)
+        #expect(g.end(at: CGPoint(x: 500, y: 60), tile: tile) == .nothing)
+        var tall = vertical()
+        #expect(tall.end(at: CGPoint(x: 76, y: 20), tile: CGSize(width: 152, height: 352)) == .nothing)
+    }
+
+    // Checks that a real drag that ends at a point outside the tile sends the last level of the drag.
+    @Test func dragEndingOutsideKeepsLastLevel() {
+        var g = gesture(onIcon: false)
+        let step = g.change(to: CGPoint(x: 354, y: 60))
+        #expect(step != nil && abs(step! - 0.5) < 1e-9)
+        let end = g.end(at: far, tile: tile)
+        guard case .final(let value) = end else {
+            Issue.record("Expected final, got \(end)")
+            return
+        }
+        #expect(abs(value - 0.5) < 1e-9)
     }
 }

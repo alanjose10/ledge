@@ -345,4 +345,12 @@ private let example = URL(string: "https://example.com")!
         #expect(ActionRunner.logKind(of: .page(.next)) == "page")
         #expect(ActionRunner.logKind(of: .shell(command: "x", cwd: nil)) == "shell")
     }
+
+    // Checks that only a non-final level set logs at the debug level, so a slider drag gives one info or error line.
+    @Test func dragSetLogsAtDebug() {
+        #expect(ActionRunner.logsAtDebug(.level(control: .volume, op: .set(value: 0.4, final: false))))
+        #expect(!ActionRunner.logsAtDebug(.level(control: .volume, op: .set(value: 0.4, final: true))))
+        #expect(!ActionRunner.logsAtDebug(.level(control: .edgeBrightness, op: .toggleMute)))
+        #expect(!ActionRunner.logsAtDebug(.page(.next)))
+    }
 }

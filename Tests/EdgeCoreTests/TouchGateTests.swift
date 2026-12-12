@@ -139,6 +139,8 @@ import Testing
         #expect(dashboardOffOther.decide(down: true) == .otherApp)
         var dashboardOffLocked = gate { $0.dashboardOn = false; $0.touchOtherApps = true; $0.screenLocked = true }
         #expect(dashboardOffLocked.decide(down: true) == .drop)
+        var dashboardOffElsewhere = gate { $0.dashboardOn = false; $0.panelOnEdge = false; $0.touchOtherApps = true }
+        #expect(dashboardOffElsewhere.decide(down: true) == .drop)
         var dashboardOffAsleep = gate { $0.dashboardOn = false; $0.displaysAsleep = true }
         #expect(dashboardOffAsleep.decide(down: true) == .wakeAndDrop)
     }

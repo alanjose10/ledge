@@ -240,4 +240,18 @@ private func waitForTopic(_ store: StateStore, _ expected: JSONValue) async -> B
         #expect(audio.device(9)?.volumes[0] == 0.4)
         #expect(audio.device(7)?.volumes[0] == 0.3)
     }
+
+    // Checks that a set after a default-device change with no listener call moves the new device only.
+    @Test func setReadsDefaultDeviceAgain() async throws {
+        let store = StateStore()
+        let audio = FakeAudio(
+            defaultDevice: 7, devices: [7: .init(volumes: [0: 0.5]), 9: .init(volumes: [0: 0.5])])
+        let service = VolumeService(store: store, output: audio)
+        await service.start()
+        audio.setDefault(9)
+        try await service.perform(.set(value: 0.4, final: true))
+        #expect(audio.device(9)?.volumes[0] == 0.4)
+        #expect(audio.device(7)?.volumes[0] == 0.5)
+        #expect(await published(store) == level(Double(Float(0.4))))
+    }
 }

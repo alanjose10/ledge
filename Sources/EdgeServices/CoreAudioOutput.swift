@@ -91,7 +91,10 @@ public final class CoreAudioOutput: AudioOutput {
         if var oldAddress = old?.address, let oldBlock = old?.block {
             AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &oldAddress, queue, oldBlock)
         }
-        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, queue, block)
+        let status = AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, queue, block)
+        if status != noErr {
+            EdgeLog.volume.info("Cannot observe the default output device. status=\(status, privacy: .public)")
+        }
     }
 
     public func observe(device: UInt32, elements: [UInt32], _ onChange: @escaping @Sendable () -> Void) {
@@ -101,7 +104,11 @@ public final class CoreAudioOutput: AudioOutput {
         added.append(Listener(address: Self.address(kAudioDevicePropertyMute), block: block))
         for listener in added {
             var address = listener.address
-            AudioObjectAddPropertyListenerBlock(device, &address, queue, listener.block)
+            let status = AudioObjectAddPropertyListenerBlock(device, &address, queue, listener.block)
+            if status != noErr {
+                EdgeLog.volume.info(
+                    "Cannot observe the output device. selector=\(address.mSelector, privacy: .public) status=\(status, privacy: .public)")
+            }
         }
         listeners.withLock { $0[device] = added }
     }

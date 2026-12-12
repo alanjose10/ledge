@@ -256,6 +256,21 @@ import Testing
         #expect(f.feed(300, 300, down: false).outputs == [RoutedOutput(sink: .otherApp, output: .release(p))])
     }
 
+    // Checks that an other-app touch that stops a panel fling ends it on the panel and gives no click in the app.
+    @Test func otherAppTouchStopsPanelFling() {
+        var f = Feeder()
+        let (lift, _) = flick(&f)
+        #expect(momentumPhases(f.frame(after: lift, 2)) == [.continue])
+        f.conditions = Self.otherApp
+        f.time = lift + 0.05
+        let stop = f.feed(300, 300)
+        #expect(stop.decision == .otherApp)
+        #expect(stop.momentumStopped)
+        #expect(stop.outputs == [RoutedOutput(sink: .panel, output: .momentum(dy: 0, phase: .end))])
+        #expect(!stop.needsFrames)
+        #expect(f.feed(300, 300, down: false).outputs.isEmpty)
+    }
+
     // Checks that a lock during a fling in another app ends the momentum in that app at the next frame.
     @Test func lockDuringOtherAppCoastEndsThere() {
         var f = Feeder()
