@@ -111,12 +111,12 @@ import Testing
         #expect(f.frame(after: lift, 4).outputs.isEmpty)
     }
 
-    // Checks that a switch to another app during a fling also ends the momentum at the next frame.
+    // Checks that a switch to another app during a panel fling ends the momentum on the panel at the next frame.
     @Test func otherAppDuringCoastEndsAtNextFrame() {
         var f = Feeder()
         let (lift, _) = flick(&f)
         f.conditions = Self.otherApp
-        #expect(outputs(f.frame(after: lift, 2)) == [.momentum(dy: 0, phase: .end)])
+        #expect(f.frame(after: lift, 2).outputs == [RoutedOutput(sink: .panel, output: .momentum(dy: 0, phase: .end))])
     }
 
     // Checks that a touch on a locked screen ends a fling, and that the next touch after the unlock taps again.
@@ -175,15 +175,72 @@ import Testing
         #expect(outputs(f.feed(105, 100)).isEmpty)
     }
 
-    // Checks that a touch for another app gives no output, also on a drag target.
-    @Test func otherAppIsDropped() {
+    // Checks that a touch for another app on a slider point taps that app and never drags.
+    @Test func otherAppIgnoresDragTarget() {
         var f = Feeder()
         f.conditions = Self.otherApp
+        let p = CGPoint(x: 100, y: 100)
         let down = f.feed(100, 100, target: true)
         #expect(down.decision == .otherApp)
-        #expect(down.outputs.isEmpty)
+        #expect(down.outputs == [RoutedOutput(sink: .otherApp, output: .press(p))])
         #expect(f.feed(105, 100).outputs.isEmpty)
-        #expect(f.feed(105, 100, down: false).outputs.isEmpty)
+        #expect(f.feed(105, 100, down: false).outputs == [RoutedOutput(sink: .otherApp, output: .release(p))])
+    }
+
+    // Checks that a fling in another app coasts there, and that a new panel touch stops it there and scrolls the panel.
+    @Test func otherAppFlickThenPanelTouch() {
+        var f = Feeder()
+        f.conditions = Self.otherApp
+        let (lift, step) = flick(&f)
+        #expect(step.decision == .otherApp)
+        #expect(step.outputs.map(\.sink) == [.otherApp, .otherApp])
+        #expect(momentumPhases(step) == [.begin])
+        #expect(step.needsFrames)
+        let coast = f.frame(after: lift, 2)
+        #expect(coast.outputs.map(\.sink) == [.otherApp])
+        #expect(momentumPhases(coast) == [.continue])
+        f.conditions = Self.clear
+        f.time = lift + 0.2
+        let stop = f.feed(300, 300)
+        #expect(stop.decision == .deliver)
+        #expect(stop.momentumStopped)
+        #expect(stop.outputs == [RoutedOutput(sink: .otherApp, output: .momentum(dy: 0, phase: .end))])
+        #expect(f.feed(300, 340).outputs == [RoutedOutput(sink: .panel, output: .scroll(dy: 40, phase: .began))])
+    }
+
+    // Checks that a still touch that stops a fling in another app gives no click in that app.
+    @Test func otherAppStopTouchGivesNoClick() {
+        var f = Feeder()
+        f.conditions = Self.otherApp
+        _ = flick(&f)
+        f.time += 0.2
+        let stop = f.feed(300, 300)
+        #expect(stop.decision == .otherApp)
+        #expect(stop.momentumStopped)
+        #expect(stop.outputs == [RoutedOutput(sink: .otherApp, output: .momentum(dy: 0, phase: .end))])
+        #expect(f.feed(300, 300, down: false).outputs.isEmpty)
+        let p = CGPoint(x: 300, y: 300)
+        #expect(f.feed(300, 300).outputs == [RoutedOutput(sink: .otherApp, output: .press(p))])
+        #expect(f.feed(300, 300, down: false).outputs == [RoutedOutput(sink: .otherApp, output: .release(p))])
+    }
+
+    // Checks that a lock during a fling in another app ends the momentum in that app at the next frame.
+    @Test func lockDuringOtherAppCoastEndsThere() {
+        var f = Feeder()
+        f.conditions = Self.otherApp
+        let (lift, _) = flick(&f)
+        f.conditions = Self.locked
+        let next = f.frame(after: lift, 2)
+        #expect(next.outputs == [RoutedOutput(sink: .otherApp, output: .momentum(dy: 0, phase: .end))])
+        #expect(!next.needsFrames)
+    }
+
+    // Checks that reset during a fling in another app ends the momentum in that app.
+    @Test func resetEndsOtherAppCoast() {
+        var f = Feeder()
+        f.conditions = Self.otherApp
+        _ = flick(&f)
+        #expect(f.flow.reset().outputs == [RoutedOutput(sink: .otherApp, output: .momentum(dy: 0, phase: .end))])
     }
 
     // Checks that sleeping displays wake once at the first sample, and that a stray release does not wake them.

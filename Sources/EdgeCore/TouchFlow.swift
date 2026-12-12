@@ -4,6 +4,8 @@ import Foundation
 /// The receiver of the outputs of one gesture.
 public enum TouchSink: Sendable, Equatable {
     case panel
+    /// The window of another app under the finger (spec 9).
+    case otherApp
 }
 
 public struct RoutedOutput: Sendable, Equatable {
@@ -41,8 +43,9 @@ public struct TouchStep: Sendable, Equatable {
     }
 }
 
-/// Joins the touch gate and the interpreter (spec 6.3, 6.4 and 7.2). It decides which touch reaches the dashboard,
-/// stops a fling at each new touch, and ends a fling when the gate no longer gives the decision of its gesture.
+/// Joins the touch gate and the interpreter (spec 6.3, 6.4, 7.2 and 9.3). It decides which touch reaches the
+/// dashboard or another app, stops a fling at each new touch, and ends a fling when the gate no longer gives the
+/// decision of its gesture. The outputs of a gesture go to the sink of that gesture.
 public struct TouchFlow {
     private var gate = TouchGate()
     private var interpreter: TouchInterpreter
@@ -70,19 +73,25 @@ public struct TouchFlow {
         // A stray release does not wake the displays.
         if decision == .wakeAndDrop, !down { decision = .drop }
         step.decision = decision
-        if isNewTouch { gesture = decision }
 
         switch decision {
-        case .deliver:
+        case .deliver, .otherApp:
+            if isNewTouch { gesture = decision }
             guard let point else { break }
-            let outputs = interpreter.handle(down: down, point: point, time: time, onDragTarget: onDragTarget)
+            // Another app has no drag targets of the dashboard.
+            let outputs = interpreter.handle(
+                down: down, point: point, time: time, onDragTarget: decision == .deliver && onDragTarget)
             step.outputs += route(outputs)
             if outputs.contains(where: Self.isMomentumBegin) {
                 step.flingSpeed = interpreter.flingVelocity.map(abs)
             }
-        case .drop, .wakeAndDrop, .otherApp:
-            // The reset clears the stop mark, so the next delivered touch can tap.
-            if isNewTouch { step.outputs += route(interpreter.reset()) }
+        case .drop, .wakeAndDrop:
+            // The reset clears the stop mark, so the next delivered touch can tap. The stop mark stays for a touch
+            // in another app, so that a touch that stops a fling gives no click there (spec 6.3 rule 4).
+            if isNewTouch {
+                step.outputs += route(interpreter.reset())
+                gesture = decision
+            }
         }
         step.needsFrames = interpreter.needsFrames
         return step
@@ -109,8 +118,10 @@ public struct TouchFlow {
         return TouchStep(outputs: outputs)
     }
 
+    /// Call it before `gesture` changes, so that the last outputs of a gesture go to the sink of that gesture.
     private func route(_ outputs: [TouchOutput]) -> [RoutedOutput] {
-        outputs.map { RoutedOutput(sink: .panel, output: $0) }
+        let sink: TouchSink = gesture == .otherApp ? .otherApp : .panel
+        return outputs.map { RoutedOutput(sink: sink, output: $0) }
     }
 
     private static func isMomentumBegin(_ output: TouchOutput) -> Bool {

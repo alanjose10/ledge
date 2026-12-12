@@ -271,13 +271,19 @@ private final class LayoutProblemBox: Sendable {
             if mode.usesTouchDevice {
                 let touch = HIDTouchInput()
                 let conditions = SessionConditionsMonitor()
+                let otherApps = OtherAppSink(
+                    windows: SystemWindowList(), fronting: SystemAppFronting(), poster: PrivateEventPoster(),
+                    ownPID: ProcessInfo.processInfo.processIdentifier)
                 let injector = TouchInjector(
-                    service: touch, panel: panel, model: model, conditions: conditions, ticker: DisplayLinkTicker())
+                    service: touch, panel: panel, model: model, conditions: conditions, ticker: DisplayLinkTicker(),
+                    otherApps: otherApps)
+                injector.touchOtherApps = defaults.bool(forKey: StatusItemController.touchOtherAppsKey)
                 displayManager.touchInjector = injector
                 injector.screenChanged(displayManager.screen)
                 conditions.start()
                 injector.start()
                 statusItem?.touchService = touch
+                statusItem?.touchInjector = injector
                 touchInjector = injector
                 sessionConditions = conditions
             }

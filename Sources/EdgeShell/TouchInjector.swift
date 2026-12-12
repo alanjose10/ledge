@@ -4,8 +4,9 @@ import EdgeServices
 import EdgeWidgets
 import IOKit.pwr_mgt
 
-/// Turns touch samples from the Edge into mouse events, scroll events and page changes for the panel (§5.4).
-/// `TouchFlow` holds the rules. This class reads the session and the screen, and sends the results.
+/// Turns touch samples from the Edge into mouse events, scroll events and page changes for the panel (§5.4), and into
+/// taps and scrolls for the window of another app (spec 9). `TouchFlow` holds the rules. This class reads the session
+/// and the screen, and sends the results.
 @MainActor final class TouchInjector {
     static let edgeName = "XENEON EDGE"
 
@@ -15,6 +16,10 @@ import IOKit.pwr_mgt
     private let conditions: SessionConditionsMonitor
     private let ticker: any FrameTicking
     private let panelSink: PanelTouchSink
+    private let otherApps: OtherAppSink
+
+    /// The "Experimental: Touch Other Apps" item. The gate reads it at each sample and each frame.
+    var touchOtherApps = false
 
     private var flow = TouchFlow(unit: 1)
     private var screen: NSScreen?
@@ -30,16 +35,20 @@ import IOKit.pwr_mgt
     private var ignoresUntilRelease = false
     /// The last delivered point on the screen, with a top-left origin. Scroll events go there.
     private var lastPoint = CGPoint.zero
+    /// The last point of a touch for another app, with the same origin. Each output for another app goes there, except
+    /// a release, which goes to its start point.
+    private var lastOtherPoint = CGPoint.zero
 
     init(
         service: any TouchService, panel: DashboardPanel, model: DashboardModel, conditions: SessionConditionsMonitor,
-        ticker: any FrameTicking
+        ticker: any FrameTicking, otherApps: OtherAppSink
     ) {
         self.service = service
         self.panel = panel
         self.model = model
         self.conditions = conditions
         self.ticker = ticker
+        self.otherApps = otherApps
         panelSink = PanelTouchSink(panel: panel, pages: model)
     }
 
@@ -89,6 +98,7 @@ import IOKit.pwr_mgt
         current.panelOnEdge = panelOnEdge
         current.edgeUnlocked = !panel.joinsAllSpaces
         current.panelSpaceVisible = panel.isShownOnScreen
+        current.touchOtherApps = touchOtherApps
         if current.panelSpaceVisible != lastLoggedSpaceVisible {
             lastLoggedSpaceVisible = current.panelSpaceVisible
             EdgeLog.touch.info("space visible=\(current.panelSpaceVisible, privacy: .public)")
@@ -132,8 +142,11 @@ import IOKit.pwr_mgt
         case .wakeAndDrop:
             EdgeLog.touch.info("wake")
             declareUserActivity()
-        case .drop, .otherApp:
+        case .drop:
             if isNewTouch { EdgeLog.touch.info("drop") }
+        case .otherApp:
+            if isNewTouch { EdgeLog.touch.info("other app") }
+            if let point { lastOtherPoint = point }
         case .deliver:
             if let point {
                 EdgeLog.touch.debug(
@@ -160,10 +173,23 @@ import IOKit.pwr_mgt
         if !panelOutputs.isEmpty {
             panelSink.send(panelOutputs, lastPoint: lastPoint, screen: screen)
         }
+        sendToOtherApps(step.outputs.filter { $0.sink == .otherApp }.map(\.output))
         if step.needsFrames, let screen {
             ticker.start(on: screen)
         } else {
             ticker.stop()
+        }
+    }
+
+    private func sendToOtherApps(_ outputs: [TouchOutput]) {
+        // The first screen is the primary display, the origin of the global Quartz space.
+        guard !outputs.isEmpty, let screen, let primary = NSScreen.screens.first else { return }
+        for output in outputs {
+            let point: CGPoint
+            if case .release(let start) = output { point = start } else { point = lastOtherPoint }
+            otherApps.send(
+                output,
+                at: TouchMapping.quartzPoint(point, screenFrame: screen.frame, primaryHeight: primary.frame.height))
         }
     }
 
