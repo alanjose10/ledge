@@ -8,7 +8,7 @@
 
 **Tech Stack:** Swift 6 language mode, SwiftUI, AppKit, IOKit HID (`IOHIDManager`), IOKit power (`IOPMAssertionDeclareUserActivity`), Swift Testing. No third-party packages.
 
-**Spec:** `docs/edge-dashboard/specs/m4-touch.md` on `alan/design-docs`, and the spike answers in the decision log of `docs/edge-dashboard/specs/design.md` (2026-12-11). Read also `handoffs/edge-dashboard/m4.md`.
+**Spec:** `docs/ledge/specs/m4-touch.md` on `alan/design-docs`, and the spike answers in the decision log of `docs/ledge/specs/design.md` (2026-12-11). Read also `handoffs/ledge/m4.md`.
 
 **Code location:** the repository root, directly on `main` (the owner's rule until version 1). The owner's app must not be stopped, and `make app` must not run while it runs.
 
@@ -224,7 +224,7 @@ Behaviour:
 
 **Files:**
 - Modify: `README.md` (manual checklist; `holdAction` in the button docs)
-- Modify on `alan/design-docs`: `docs/edge-dashboard/specs/design.md` (§6.5, §10.2, §11.1, §12, §14, with a decision log line), `docs/edge-dashboard/specs/m4-touch.md` (status), and a new `docs/edge-dashboard/plans/m4-deviations.md`
+- Modify on `alan/design-docs`: `docs/ledge/specs/design.md` (§6.5, §10.2, §11.1, §12, §14, with a decision log line), `docs/ledge/specs/m4-touch.md` (status), and a new `docs/ledge/plans/m4-deviations.md`
 
 - [ ] **Step 1: Ask the owner to quit the app.** Then build with `CODESIGN_IDENTITY="Edge Dashboard Signing" make app` and open `build/EdgeDashboard.app`.
 - [ ] **Step 2: Run each manual check of §7 of the spec with the owner.** Write each result (pass, fail, or the value tuned) in `m4-deviations.md`, with the final injection path and the corner offsets.

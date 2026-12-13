@@ -1,4 +1,4 @@
-# Edge Dashboard: Unlock Edge — Design
+# Ledge: Unlock Edge — Design
 
 Status: draft for approval.
 Owner decisions: `.superpowers/unlock/decisions.md` in the `alan/edge-unlock` worktree (2026-12-11).
@@ -130,7 +130,7 @@ The app does not keep a Space ID. macOS has no public API for one.
 
 The seize of the touch device stays in both states, so a touch never reaches the main display.
 
-`SessionConditions` in `EdgeCore` gets two inputs:
+`SessionConditions` in `LedgeCore` gets two inputs:
 
 - `edgeUnlocked`: the panel is on one Space only. Default `false`.
 - `panelSpaceVisible`: the panel shows on the Edge now. Default `true`.
@@ -165,7 +165,7 @@ The app reads the state at each touch, so it needs no observer for
 
 ## 5. Tests
 
-- `TouchGate`, in `EdgeCore`:
+- `TouchGate`, in `LedgeCore`:
   - Unlocked, with the panel Space hidden: drop.
   - Unlocked, with the panel Space visible: deliver.
   - Locked, with the panel Space hidden: deliver. The locked state ignores the Space input.

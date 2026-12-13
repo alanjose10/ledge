@@ -8,7 +8,7 @@
 
 **Tech Stack:** Swift 6.4 toolchain, Swift 6 language mode, SwiftUI, AppKit, Swift Testing (`import Testing`), `make` plus one shell script. No third-party packages.
 
-**Spec:** `docs/edge-dashboard/specs/design.md` on the branch `alan/design-docs` (worktree `.worktrees/design-docs`). Section numbers below refer to it.
+**Spec:** `docs/ledge/specs/design.md` on the branch `alan/design-docs` (worktree `.worktrees/design-docs`). Section numbers below refer to it.
 
 **Code location:** the repository root, on the branch `alan/m1-sticky-grid` made from the default branch. This plan and the spec stay on `alan/design-docs`; the code branch never carries them.
 
@@ -789,12 +789,12 @@ Menu bar item (§6.5). The button image is the system symbol `rectangle.split.3x
 - [ ] **Step 5: Check hot reload (the "done when" of §14).** Change a frame in `layout.json` in an editor and save. Expected: the grid changes in less than 1 s. Save a file with a syntax error. Expected: the grid stays, the menu bar image changes to the warning symbol, and the menu shows the error. Correct the file. Expected: the warning goes away.
 - [ ] **Step 6: Check error tiles.** Add a widget with the type `nope.widget` and a clock at the size `[0,2,1,1]`. Expected: two error tiles with their causes; the other widgets work.
 - [ ] **Step 7: Check pages.** Add a second page and a button with `{"kind":"page","to":"next"}`. Expected: the button and the `Page` submenu both change the page. A button with `{"kind":"page","name":"Missing"}` shows the failure flash.
-- [ ] **Step 8: Run the manual panel checklist of the README** on a second display, through the `Display` submenu. Record each result in `docs/edge-dashboard/plans/m1-deviations.md` on `alan/design-docs` if a result differs from the spec.
+- [ ] **Step 8: Run the manual panel checklist of the README** on a second display, through the `Display` submenu. Record each result in `docs/ledge/plans/m1-deviations.md` on `alan/design-docs` if a result differs from the spec.
 - [ ] **Step 9: Commit** with the message `Add the menu bar item, the app wiring and the app bundle`.
 
 ---
 
 ## After the last task
 
-- Write `docs/edge-dashboard/plans/handoff-m2.md` on `alan/design-docs`: what exists, the public interfaces of each target, the results of the manual checklist, each deviation from the spec, and what milestone 2 adds to `WidgetContext` (`state`) and to `Action`.
+- Write `docs/ledge/plans/handoff-m2.md` on `alan/design-docs`: what exists, the public interfaces of each target, the results of the manual checklist, each deviation from the spec, and what milestone 2 adds to `WidgetContext` (`state`) and to `Action`.
 - Milestone 2 needs a stable code signature identity (§5.2) before the first `keystroke` test. No identity exists on this Mac at this time.

@@ -8,7 +8,7 @@
 
 **Tech Stack:** Swift 6 language mode, SwiftUI, AppKit, POSIX sockets, CoreGraphics events, `Process`, Swift Testing. No third-party packages. No Network framework.
 
-**Spec:** `docs/edge-dashboard/specs/design.md` on `alan/design-docs`. Read also `docs/edge-dashboard/plans/handoff-m2.md` and `m1-deviations.md`.
+**Spec:** `docs/ledge/specs/design.md` on `alan/design-docs`. Read also `docs/ledge/plans/handoff-m2.md` and `m1-deviations.md`.
 
 **Code location:** the repository root, on a new branch `alan/m2-state-actions` made from `main`.
 

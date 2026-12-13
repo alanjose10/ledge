@@ -1,4 +1,4 @@
-# Edge Dashboard, Milestone 4: Touch — Design
+# Ledge, Milestone 4: Touch — Design
 
 Status: approved by the owner, 2026-12-11. Built and checked on the hardware, 2026-12-11. This document is the separate design that §11.2 and §14 of
 `design.md` ask for. It uses the answers of the touch spike in the decision log of
@@ -99,14 +99,14 @@ The owner picked A on 2026-12-11.
 ## 5. Architecture
 
 ```
-TouchScreen (USB HID) ──seize──▶ HIDTouchSource          (EdgeServices)
+TouchScreen (USB HID) ──seize──▶ HIDTouchSource          (LedgeServices)
                                       │ TouchSample(down, x, y, time)
                                       │ (dropped while the screen is locked, 5.6)
                                       ▼
-                                 TouchInterpreter         (EdgeCore, pure)
+                                 TouchInterpreter         (LedgeCore, pure)
                                       │ TouchOutput
                                       ▼
-                                 TouchInjector            (EdgeShell)
+                                 TouchInjector            (LedgeShell)
                      ┌────────────────┼──────────────────┐
               mouse events      scroll events      DashboardModel.switchPage
               to the panel      to the panel       (.next / .previous)
@@ -115,14 +115,14 @@ TouchScreen (USB HID) ──seize──▶ HIDTouchSource          (EdgeServices
 `TouchService` (§11.1 of `design.md`) stays the one interface for input from the Edge.
 `HIDTouchInput` replaces `PointerInput` as its implementation in the normal mode.
 
-### 5.1 `TouchReport` (EdgeCore)
+### 5.1 `TouchReport` (LedgeCore)
 
 A pure parser. It turns the bytes of report `0x07` into a `TouchSample`: `down` (bit 0
 of byte 1), and `x` and `y` as fractions from 0 to 1 of the logical ranges (16383 and
 9599), with the origin at the top left. A report with a different ID or a different
 length gives no sample.
 
-### 5.2 `HIDTouchSource` (EdgeServices)
+### 5.2 `HIDTouchSource` (LedgeServices)
 
 - Uses `IOHIDManager` with a match on vendor ID `0x27C0` and product ID `0x0859`, and
   opens with `kIOHIDOptionsTypeSeizeDevice`. It seizes each interface of the device, so
@@ -135,7 +135,7 @@ length gives no sample.
   seize, a touch clicks on the main display (anti-goal). Samples that arrive when the
   panel is not on the Edge are dropped.
 
-### 5.3 `TouchInterpreter` (EdgeCore)
+### 5.3 `TouchInterpreter` (LedgeCore)
 
 A pure state machine. Input: `TouchSample` values with their times. Output: a list of
 `TouchOutput` values. It needs no timer, because the device sends a report each 8 ms
@@ -173,7 +173,7 @@ scale 1:
 5. **Release in a drag.** A scroll gives `scroll(phase: .ended)`. A swipe gives its page
    output or nothing.
 
-### 5.4 `TouchInjector` (EdgeShell)
+### 5.4 `TouchInjector` (LedgeShell)
 
 - Maps a sample to a point on the screen of the Edge: `x` times the width and `y` times
   the height of `NSScreen.frame`, with the y axis flipped for AppKit. This works in the
@@ -222,7 +222,7 @@ The seize stays in all these states, so a touch never reaches the main display.
   `com.apple.screenIsLocked` and `com.apple.screenIsUnlocked`,
   `com.apple.screensaver.didstart` and `com.apple.screensaver.didstop`, and the
   `NSWorkspace` notifications for session activity and screen sleep **[verify]**. The
-  rule that decides "drop" is pure and in `EdgeCore`, so a test can cover it.
+  rule that decides "drop" is pure and in `LedgeCore`, so a test can cover it.
 
 ### 5.7 Permission
 
@@ -235,12 +235,12 @@ The seize stays in all these states, so a touch never reaches the main display.
 - Touch then behaves as today: it moves the cursor on the main display.
 - After a grant the seize can need a restart of the app **[verify]**. If it does, the
   menu item says so.
-- The stable signature identity `Edge Dashboard Signing` keeps the permission over a
+- The stable signature identity `Ledge Signing` keeps the permission over a
   build.
 
 ### 5.8 Private mode
 
-In private mode (`EDGE_DASHBOARD_HOME`) the app never opens the touch device and never
+In private mode (`LEDGE_HOME`) the app never opens the touch device and never
 asks for the permission. `LaunchMode` gets a flag for this, as for the other system
 features.
 

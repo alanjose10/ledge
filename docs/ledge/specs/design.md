@@ -1,4 +1,4 @@
-# Edge Dashboard for macOS — Design
+# Ledge for macOS — Design
 
 Status: draft for approval.
 Supersedes: `../archive/2026-12-draft-system-design.md`.
@@ -81,14 +81,14 @@ low cost.
 ## 5. Architecture
 
 ```
-┌───────────────────── EdgeDashboard.app (agent, no Dock icon) ─────────────────────┐
+┌───────────────────── Ledge.app (agent, no Dock icon) ─────────────────────┐
 │                                                                                   │
-│  EdgeShell (AppKit)          EdgeWidgets (SwiftUI)        EdgeCore (no UI)        │
+│  LedgeShell (AppKit)          LedgeWidgets (SwiftUI)        LedgeCore (no UI)        │
 │  ├ DisplayManager            ├ WidgetRegistry             ├ Layout model + checks │
 │  ├ DashboardPanel            ├ GridView / PageView        ├ StateStore            │
 │  ├ SimulatorWindow           └ Built-in widgets           ├ Action model          │
 │  ├ StatusItem (menu bar)                                  ├ Protocol types        │
-│  └ LayoutWatcher             EdgeServices                 └ JSONValue             │
+│  └ LayoutWatcher             LedgeServices                 └ JSONValue             │
 │                              ├ ActionRunner + executors                           │
 │                              ├ NowPlayingService                                  │
 │                              ├ WeatherService, CalendarService, TimerService      │
@@ -96,7 +96,7 @@ low cost.
 │                              └ SocketServer ◄──────────────┐                      │
 └────────────────────────────────────────────────────────────┼──────────────────────┘
                                                              │ Unix socket, JSON lines
-                 edgectl ── Claude Code hooks, shell scripts, cron
+                 ledgectl ── Claude Code hooks, shell scripts, cron
 ```
 
 Three rules carry the design:
@@ -112,24 +112,24 @@ One Swift package with these targets **[call]**:
 
 | Target | Kind | Depends on | Content |
 |---|---|---|---|
-| `EdgeCore` | library | Foundation, CoreGraphics | `JSONValue`, layout model and validation, `StateStore`, action model, protocol types and codec |
-| `EdgeServices` | library | `EdgeCore` | `ActionRunner`, executors, `NowPlayingService`, `ClaudeSessionMapper`, `WeatherService`, `CalendarService`, `TimerService`, `SocketServer` |
-| `EdgeWidgets` | library | `EdgeCore` | `WidgetRegistry`, grid views, built-in widgets |
-| `EdgeShell` | executable | all libraries | App delegate, panel, simulator, display handling, menu bar item, layout watcher |
-| `edgectl` | executable | `EdgeCore` | CLI client |
+| `LedgeCore` | library | Foundation, CoreGraphics | `JSONValue`, layout model and validation, `StateStore`, action model, protocol types and codec |
+| `LedgeServices` | library | `LedgeCore` | `ActionRunner`, executors, `NowPlayingService`, `ClaudeSessionMapper`, `WeatherService`, `CalendarService`, `TimerService`, `SocketServer` |
+| `LedgeWidgets` | library | `LedgeCore` | `WidgetRegistry`, grid views, built-in widgets |
+| `LedgeShell` | executable | all libraries | App delegate, panel, simulator, display handling, menu bar item, layout watcher |
+| `ledgectl` | executable | `LedgeCore` | CLI client |
 
-`EdgeCore` has no AppKit or SwiftUI import, so its tests run without a UI. It imports Foundation and CoreGraphics. The language
+`LedgeCore` has no AppKit or SwiftUI import, so its tests run without a UI. It imports Foundation and CoreGraphics. The language
 mode is Swift 6. The deployment target is macOS 15 **[call]**; one user means that older
 systems give no benefit.
 
 ### 5.2 App bundle and signature
 
-A script (`make app`) builds the package and assembles `EdgeDashboard.app` **[call]**. No
+A script (`make app`) builds the package and assembles `Ledge.app` **[call]**. No
 Xcode project exists. The reason is that all build steps then run from the command line.
 
-- `Info.plist` sets `LSUIElement = true`, the bundle identifier `io.github.alanjose10.EdgeDashboard`
+- `Info.plist` sets `LSUIElement = true`, the bundle identifier `io.github.alanjose10.Ledge`
   **[call]**, `NSAppleEventsUsageDescription` and `NSCalendarsFullAccessUsageDescription`.
-- `edgectl` is in `Contents/MacOS/`. `make install` puts a symlink in `~/.local/bin`.
+- `ledgectl` is in `Contents/MacOS/`. `make install` puts a symlink in `~/.local/bin`.
 - The script signs the bundle with one stable identity, given in the `CODESIGN_IDENTITY`
   variable. An Apple Development certificate or a self-signed code-signing certificate
   are both sufficient. The README tells the user how to make one.
@@ -233,7 +233,7 @@ restart.
 
 ### 7.2 File
 
-Path: `~/Library/Application Support/EdgeDashboard/layout.json`. On the first start the
+Path: `~/.config/ledge/layout.json`. On the first start the
 app writes a default layout with a clock, a now-playing widget, a Claude sessions widget
 and two buttons.
 
@@ -421,7 +421,7 @@ run code as the user.
 ### 9.4 Local API
 
 - **Socket.** A Unix domain socket at
-  `~/Library/Application Support/EdgeDashboard/edge.sock`, mode `0600`. The config folder
+  `~/.config/ledge/ledge.sock`, mode `0600`. The config folder
   has mode `0700`. No TCP port exists. The app does not follow a symlink at the config
   folder path. If the folder cannot be prepared, the app runs with state in memory only,
   with no `state.json` and no socket.
@@ -447,25 +447,25 @@ run code as the user.
 | `subscribe` | `pattern` | `ok`, then one line for each change: `{"event":"set","entry":{…}}` or `{"event":"removed","topic":"…"}` |
 | `action` | `action` | — |
 | `reload` | — | — (loads `layout.json` now) |
-| `claude-hook` | `event` (eight fields of the hook JSON), `at` (the time when `edgectl` started, in seconds since 1970), `terminal`, `tmux` | — (see §10.5) |
+| `claude-hook` | `event` (eight fields of the hook JSON), `at` (the time when `ledgectl` started, in seconds since 1970), `terminal`, `tmux` | — (see §10.5) |
 
-### 9.5 `edgectl`
+### 9.5 `ledgectl`
 
 ```sh
-edgectl publish build.status '{"state":"running","label":"api tests"}' --ttl 600
-edgectl state get build.status
-edgectl state list [prefix]
-edgectl state delete build.status
-edgectl state watch 'claude.session.*'
-edgectl page Meetings
-edgectl media toggle
-edgectl reload
-edgectl claude-hook            # reads the hook JSON from stdin
+ledgectl publish build.status '{"state":"running","label":"api tests"}' --ttl 600
+ledgectl state get build.status
+ledgectl state list [prefix]
+ledgectl state delete build.status
+ledgectl state watch 'claude.session.*'
+ledgectl page Meetings
+ledgectl media toggle
+ledgectl reload
+ledgectl claude-hook            # reads the hook JSON from stdin
 ```
 
 - Exit codes: `0` success, `1` request error, `2` the app does not run.
-- The socket path comes from the environment variable `EDGE_SOCKET` if it is set.
-- `edgectl page next` and `edgectl page previous` change to the adjacent page. Any other
+- The socket path comes from the environment variable `LEDGE_SOCKET` if it is set.
+- `ledgectl page next` and `ledgectl page previous` change to the adjacent page. Any other
   word is a page name.
 - Dates in socket messages and in `state.json` are numbers: seconds since 1970.
 - `publish` reads the value from stdin if the value argument is `-`.
@@ -575,7 +575,7 @@ state, and the time in that state. Rows are in this order: `needs-you`, `working
 `done`, `idle`. A `needs-you` row has a strong highlight, and the widget header shows the
 count. If more rows exist than fit, the last row shows "+N more".
 
-**Data flow.** Each Claude Code hook runs `edgectl claude-hook`. The CLI sends the hook
+**Data flow.** Each Claude Code hook runs `ledgectl claude-hook`. The CLI sends the hook
 JSON (eight fields of it), one environment value and, in tmux, the tmux session name to the app. `ClaudeSessionMapper` in the app turns it into
 a publish to one topic for each session: `claude.session.<session_id>`. One topic for each
 session means that hooks from parallel sessions cannot overwrite each other.
@@ -611,8 +611,8 @@ before the implementation of milestone 3]**
   answer. `done` means that the turn ended. `idle_prompt` does not change `done` to
   `needs-you` **[call]**; if it did, each finished session would get the highlight after
   a short time and the highlight would lose its value.
-- **Order.** Hooks are asynchronous and each one starts its own `edgectl` process, so
-  events can arrive out of order. `edgectl` puts its start time in `at`. The mapper keeps
+- **Order.** Hooks are asynchronous and each one starts its own `ledgectl` process, so
+  events can arrive out of order. `ledgectl` puts its start time in `at`. The mapper keeps
   the `at` of the last event that it applied for each session and ignores an older event.
 - **Clear rule.** Parallel tool calls and subagents share one `session_id`, and
   `PermissionRequest` has no `tool_use_id`. A `PostToolUse` from a different tool must
@@ -641,19 +641,19 @@ Each event sets the TTL of the topic again to 6 h, so a session that ended witho
 
 **Name.** `project` is the last path component of the first `cwd` that the session sends. A later `cwd` changes
 `cwd` and not `project`, so a move into a worktree keeps the name. Before a `cwd` the name is `session`.
-When the hook runs in tmux (`TMUX` and `TMUX_PANE` are set), `edgectl` runs
+When the hook runs in tmux (`TMUX` and `TMUX_PANE` are set), `ledgectl` runs
 `tmux display-message -p -t "$TMUX_PANE" '#S'` with a limit of 150 ms, inside the deadline of the hook, and sends the
 result as `tmux`. A failure, a timeout, or a name that is not valid (1 to 64 printable characters) sends no name.
-If `tmux` is not on `PATH`, `edgectl` tries `/opt/homebrew/bin`, `/usr/local/bin` and `/usr/bin`. The newest name
+If `tmux` is not on `PATH`, `ledgectl` tries `/opt/homebrew/bin`, `/usr/local/bin` and `/usr/bin`. The newest name
 wins. The row shows `[tmux] project`, or `project` with no tmux name.
 
-**Terminal.** `edgectl` sends, as `terminal`, the `__CFBundleIdentifier` environment value, which macOS
+**Terminal.** `ledgectl` sends, as `terminal`, the `__CFBundleIdentifier` environment value, which macOS
 sets to the bundle identifier of the app that started the process tree **[verify]**. A
 tap on a row activates that app. Focus on the exact tab or window is deferred.
 
-**Setup.** The repository holds a Claude Code plugin, `edge-dashboard`, in `claude-plugin/`. Its
-`hooks/hooks.json` runs `"$HOME/.local/bin/edgectl" claude-hook` on the 13 events. The repository root
-is a local marketplace for it. The user enables the plugin once. The app and `edgectl` never edit
+**Setup.** The repository holds a Claude Code plugin, `ledge`, in `claude-plugin/`. Its
+`hooks/hooks.json` runs `"$HOME/.local/bin/ledgectl" claude-hook` on the 13 events. The repository root
+is a local marketplace for it. The user enables the plugin once. The app and `ledgectl` never edit
 Claude Code settings **[call]**.
 
 ### 10.6 `core.web`
@@ -699,7 +699,7 @@ faint square in the shape of a 1×1 button, which takes no touch.
 
 ### 10.10 `core.weather`, `core.calendar` and `core.timer`
 
-Milestone 5 adds three tiles. A service in `EdgeServices` makes the data of each tile and publishes it to a topic. The tile follows the topic. The full design is in `m5-day-at-a-glance.md`.
+Milestone 5 adds three tiles. A service in `LedgeServices` makes the data of each tile and publishes it to a topic. The tile follows the topic. The full design is in `m5-day-at-a-glance.md`.
 
 - **`core.weather`.** Any size. It shows the weather of one city from Open-Meteo, with no account. Config: `city`, `country`, `units`. Topic: `weather.<city key>`. The rain chance is the largest chance for the rest of today.
 - **`core.calendar`.** At least 2×2. It shows the events from now to midnight from macOS Calendar. Config: `calendars`. Topic: `calendar.today`, which is private (§9.1).
@@ -743,7 +743,7 @@ after. Milestone 4 gets its own design after the spike.
 
 ## 12. Errors and logs
 
-- The app uses `os.Logger` with the subsystem `io.github.alanjose10.EdgeDashboard` and one category
+- The app uses `os.Logger` with the subsystem `io.github.alanjose10.Ledge` and one category
   for each area: `layout`, `state`, `socket`, `action`, `media`, `claude`, `display`,
   `touch`, `weather`, `calendar`, `timer`, `volume`, `brightness`. The `touch` category never has coordinates above the debug level.
 - Logs never contain state values, keystroke content or command output above the debug
@@ -754,14 +754,14 @@ after. Milestone 4 gets its own design after the spike.
 
 ## 13. Tests
 
-- **`EdgeCore` unit tests.** Layout decode and each validation rule. StateStore publish,
+- **`LedgeCore` unit tests.** Layout decode and each validation rule. StateStore publish,
   subscribe, patterns, limits, TTL with the injected clock, and persistence. Protocol
   codec. Action decode. Keys parser.
-- **`EdgeServices` unit tests.** The origin rule. `multi` sequence and stop at failure,
+- **`LedgeServices` unit tests.** The origin rule. `multi` sequence and stop at failure,
   with fake executors. `ClaudeSessionMapper` with one recorded payload for each hook event.
   The now-playing source selection with fake backends. The weather parsers and the city key, the calendar filter, `TimerState` with an injected clock, and the `timer` action.
 - **Milestone 6 tests.** Momentum velocity and curve, the slider drag and dead zone, the `level` decode and origin rule, the `otherApp` and `dashboardOn` rules of `TouchGate`, and the scroll event values.
-- **Integration tests.** A `SocketServer` on a temporary path with the real `edgectl`
+- **Integration tests.** A `SocketServer` on a temporary path with the real `ledgectl`
   binary: publish then get, a private topic, subscribe then publish, a forbidden action, a line above the
   limit, and `claude-hook` with no server (exit `0` in less than 500 ms).
 - **Manual checklist** for the panel, kept in the README. It covers: all Spaces, Mission
@@ -777,7 +777,7 @@ Each milestone ends with a usable app.
 | # | Name | Content | Done when |
 |---|---|---|---|
 | 1 | Sticky grid | Package and `make app`. Panel, simulator, `DisplayManager`, menu bar item. Layout model, validation, hot reload. Registry, `core.clock`, `core.button` with the `open-app`, `open-url` and `page` actions. | The manual panel checklist passes on a second display. An edit to `layout.json` shows in less than 1 s. |
-| 2 | State and actions | `StateStore`, `SocketServer`, `edgectl`. All action kinds and the origin rule. Generic topic widgets and the button `stateTopic`. | `edgectl publish` changes a widget. A keystroke button operates the frontmost app. |
+| 2 | State and actions | `StateStore`, `SocketServer`, `ledgectl`. All action kinds and the origin rule. Generic topic widgets and the button `stateTopic`. | `ledgectl publish` changes a widget. A keystroke button operates the frontmost app. |
 | 3 | Claude Code, music, web | `claude-hook`, `ClaudeSessionMapper`, `claude.sessions`. `NowPlayingService` with the Chrome backend, `core.now-playing`. `core.web`. Start at login. | The owner uses the dashboard for a full work day. |
 | 4 | Touch | The spike of §11.2, then direct HID input (`m4-touch.md`): seize, gestures, injection into the panel, the gate for the locked screen, `holdAction`. | Done 2026-12-11: each hardware check passes. |
 | 5 | Day at a glance | Weather, calendar and timer tiles (`m5-day-at-a-glance.md`). Built 2026-12-11; the deviations are in `../plans/m5-deviations.md`. | The three tiles run for a full work day on the Edge. Owner hardware checks pending. |
@@ -848,15 +848,16 @@ A handoff document for each milestone goes in `../plans/handoff-m<N>.md`.
 - The full key name table for `keystroke`.
 - The exact AppleScript for each music backend, and Apple Music artwork.
 - The debounce and file watch mechanism (FSEvents or a dispatch source).
-- The argument parser for `edgectl`.
+- The argument parser for `ledgectl`.
 
 ## 16. Open questions
 
 - The effect of iCUE (§11.2, question 7). iCUE is not installed on the owner's Mac.
-- The product name. "EdgeDashboard" is a placeholder in paths and in the bundle identifier.
+- The product name. "Ledge" is a placeholder in paths and in the bundle identifier.
 
 ## 17. Decision log
 
+- 2026-12-13: The app has the name Ledge. The package and the targets are `Ledge*`, the CLI is `ledgectl`, the variables are `LEDGE_*`, the bundle identifier is `io.github.alanjose10.Ledge`, and the config folder is `~/.config/ledge`. Names of the hardware keep "Edge". The specs and the pending handoff use the new names; the plans and the archive keep the old names.
 - 2026-12-12: "Edge screen off" (DDC/CI VCP 0xD6) goes to §14.1, next to Edge brightness by time of day. It is not in milestone 6, because the Edge can leave the display list while its screen is off. Milestone 6 gets the "Dashboard On/Off" menu item.
 - 2026-12-12: Milestone 6 is "Touch polish and sliders" (`m6-touch-polish-sliders.md`): momentum scroll, `core.slider` for volume and Edge brightness, and experimental touch for other apps. These three items leave §14.1. Edge brightness by time of day stays there.
 - 2026-12-11: The web tile can play music (`web-tile-media.md`). It has the options `autoplay`, `keepData` and `keyboard`, and it stays loaded across page changes (§10.6). The keyboard-focus anti-goal (§2, §6.1) has one exception: typing mode in a `keyboard: true` web tile. The deviations are in `plans/web-tile-media-deviations.md`.
@@ -879,15 +880,15 @@ A handoff document for each milestone goes in `../plans/handoff-m<N>.md`.
   - Q7: Not answered. iCUE is not installed. The display and the touch work fully without it.
   - Result: milestone 4 seizes the touch device and sends synthetic mouse events to the panel. The cursor restore fallback is not necessary.
 
-- 2026-12-10: The Claude Code hooks move into a plugin in the repository (§10.5). `edgectl claude-hook --print-settings` is removed. The owner's `~/.claude/settings.json` is a symlink, and it became a file. `edgectl` never wrote it, so the likely cause is the tool that did the hand merge. With the plugin, nobody merges hooks into a settings file.
+- 2026-12-10: The Claude Code hooks move into a plugin in the repository (§10.5). `ledgectl claude-hook --print-settings` is removed. The owner's `~/.claude/settings.json` is a symlink, and it became a file. `ledgectl` never wrote it, so the likely cause is the tool that did the hand merge. With the plugin, nobody merges hooks into a settings file.
 - 2026-12-10: New widgets `core.usage`, `claude.pet` and `core.system-graph` (§10.3, §10.7, §10.8). The usage tile gets its value from a feed script outside the app. The app itself reads no token and no session log. `examples/claude-account-usage.py` is the feed of the owner: it reads the Claude Code sign-in token from the keychain, calls the account usage endpoint, which has no documentation, and counts the tokens of the day in the session logs. The owner approved this on 2026-12-10. `examples/claude-usage.sh` is the feed with no token, from the status line data, which has the weekly window only.
 - 2026-12-10: `core.button` has `iconApp` and `iconFile`, and a 1×1 or 2×2 button is a square (§10.2). `core.now-playing` has the sizes 3×2 and 6×2 and a new look (§10.4). An empty grid cell shows a faint square (§10.9).
 - 2026-12-10: The snapshot test draws each page into a PNG file with sample state, with no panel and no web page. The README picture comes from it.
-- 2026-12-10: The widgets have one dark theme in the style of iOS. `WidgetTheme` holds the tile color, the continuous corner shape, the padding, three text levels and six fixed state colors. No widget uses the accent color of the system. A test draws the pages into PNG files when `EDGE_SNAPSHOT_DIR` is set.
+- 2026-12-10: The widgets have one dark theme in the style of iOS. `WidgetTheme` holds the tile color, the continuous corner shape, the padding, three text levels and six fixed state colors. No widget uses the accent color of the system. A test draws the pages into PNG files when `LEDGE_SNAPSHOT_DIR` is set.
 - 2026-12-10: The media keys need the Accessibility permission. A test on the real system showed that macOS drops the keys without it. The app checks the permission before a key and reports the failure. A stable signature identity keeps the permission over a build.
-- 2026-12-10: Milestone 3 as built. `at` in `claude-hook` is seconds since 1970, the wire field is `event`, and `edgectl` sends eight fields of a hook payload and one environment value (`terminal`). `edgectl claude-hook` has a deadline of 400 ms. The socket refuses `publish` under `claude.`, and `delete` there except for a `claude.session.<id>` topic. An instance lock (`flock`) comes before the socket probe. A `SessionStart` with the source `compact` changes no state. A tap on a session row activates its terminal only if that app is in operation. `core.web` keeps no site data, has no context menu, and goes back to the configured page after 120 s on a different host. Details: `plans/m3-deviations.md`.
-- 2026-12-10: A private config folder. `EDGE_DASHBOARD_HOME` gives the app and `edgectl` a separate folder, so an isolated instance can run for an automated check. In this mode the app makes no panel, no menu bar item and no window, asks for no permission, refuses each action that acts on the session, and loads no web page. A value that names the default folder is an error. The variable comes from the environment of the process that starts the app, which is as trusted as the layout file; the socket cannot set it.
-- 2026-12-10: `edgectl layout problems` and the socket op `layout-problems` report the widget problems of the loaded layout, with widget ids and fixed codes only.
+- 2026-12-10: Milestone 3 as built. `at` in `claude-hook` is seconds since 1970, the wire field is `event`, and `ledgectl` sends eight fields of a hook payload and one environment value (`terminal`). `ledgectl claude-hook` has a deadline of 400 ms. The socket refuses `publish` under `claude.`, and `delete` there except for a `claude.session.<id>` topic. An instance lock (`flock`) comes before the socket probe. A `SessionStart` with the source `compact` changes no state. A tap on a session row activates its terminal only if that app is in operation. `core.web` keeps no site data, has no context menu, and goes back to the configured page after 120 s on a different host. Details: `plans/m3-deviations.md`.
+- 2026-12-10: A private config folder. `LEDGE_HOME` gives the app and `ledgectl` a separate folder, so an isolated instance can run for an automated check. In this mode the app makes no panel, no menu bar item and no window, asks for no permission, refuses each action that acts on the session, and loads no web page. A value that names the default folder is an error. The variable comes from the environment of the process that starts the app, which is as trusted as the layout file; the socket cannot set it.
+- 2026-12-10: `ledgectl layout problems` and the socket op `layout-problems` report the widget problems of the loaded layout, with widget ids and fixed codes only.
 - 2026-12-10: Quality-of-life changes after the first real use: `"icon": "app"` on a button shows the icon of the app from the config action (never from state); the sessions widget puts `needs-you` first and has larger rows in the tall sizes; the now-playing widget permits 6 × 2; a new default layout with no command, no web widget and only apps of macOS.
 - 2026-12-10: Correction of the line below. YouTube Music does give the song in its tab title, as `<song> | YouTube Music`, while a song plays. The widget shows the song name. The first test met a state in which the title was only the site name.
 - 2026-12-10: For a YouTube Music tab the now-playing widget shows the text `YouTube Music`. A test on the real Chrome showed that this site puts no song name in its tab title. The other methods (JavaScript in the tab, the private system Now Playing data) are not used in version 1.
@@ -906,17 +907,17 @@ A handoff document for each milestone goes in `../plans/handoff-m<N>.md`.
   `Show Simulator` is on by default; the default layout of each milestone has only the
   widget types of that milestone, and the app never writes it over an existing file.
 - 2026-12-10: During milestone 1: the panel never goes on the main display, also not for a
-  saved selection; `EdgeCore` can import CoreGraphics; the file watch also reacts to
+  saved selection; `LedgeCore` can import CoreGraphics; the file watch also reacts to
   attribute changes, so a save that truncates the file is seen.
 - 2026-12-10: For milestone 2: the `media` action waits for milestone 3; the simulator is a
   panel that does not activate the app; a menu item replaces the warning mark on a
-  keystroke button; `EDGE_SOCKET` sets the socket path; dates on the wire are seconds
+  keystroke button; `LEDGE_SOCKET` sets the socket path; dates on the wire are seconds
   since 1970.
 - 2026-12-10: After the milestone 2 review: limits for nesting depth (32; 64 for the layout
   file), TTL (10 years), reply size (1 MiB) and connections (64); JSON input must be UTF-8;
   the config folder path must not be a symlink; a folder event reloads the layout only
   when `layout.json` changed.
-- 2026-12-11: Stable session names. The row name is the folder of the first `cwd`, and `edgectl` sends the tmux session name (`tmux` field, from `tmux display-message` for `TMUX_PANE`, 150 ms limit, no name on any failure). The row shows `[tmux] project`. `edgectl` now sends eight fields of a hook payload, one environment value (`__CFBundleIdentifier`) and the tmux name.
+- 2026-12-11: Stable session names. The row name is the folder of the first `cwd`, and `ledgectl` sends the tmux session name (`tmux` field, from `tmux display-message` for `TMUX_PANE`, 150 ms limit, no name on any failure). The row shows `[tmux] project`. `ledgectl` now sends eight fields of a hook payload, one environment value (`__CFBundleIdentifier`) and the tmux name.
 - 2026-12-11: Unlock Edge (`edge-unlock.md`). A menu check item, off by default, puts the
   panel on one Space of the Edge, so the owner can show a normal app there. A touch on a
   Space without the panel does nothing. The owner rejected a native full-screen window,

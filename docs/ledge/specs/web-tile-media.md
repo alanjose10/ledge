@@ -1,4 +1,4 @@
-# Edge Dashboard: YouTube Music in a Web Tile — Design (as built)
+# Ledge: YouTube Music in a Web Tile — Design (as built)
 
 Status: Built 2026-12-11 on the branch `alan/web-safari`. Hardware results: `../plans/web-tile-media-deviations.md`.
 This document is the as-built design of the media options of the `core.web` tile (§10.6 of `design.md`).
@@ -123,7 +123,7 @@ The end also:
 ### Keystroke buttons
 
 - A tap on a `keystroke` button in typing mode first ends typing mode.
-- `FocusReturn` (in `EdgeCore`) holds the noted app for 2 s after the end. A button in that time waits for the noted app, for at most 0.5 s. One button uses up the return.
+- `FocusReturn` (in `LedgeCore`) holds the noted app for 2 s after the end. A button in that time waits for the noted app, for at most 0.5 s. One button uses up the return.
 - An activation of any other app clears the return.
 - If a dashboard window still has the keyboard after the wait, the button sends no key. The action fails with the cause `dashboard has the keyboard` (`DashboardHasKeyboard`). A key that goes to the dashboard is worse than a key that does not go.
 
@@ -153,7 +153,7 @@ The panel takes no keyboard out of typing mode. For a sign-in, and for long typi
 - **Limits.** The window refuses downloads, file uploads, camera, microphone and other URL schemes. A crash of the web content reloads the page in the window.
 - **Typing mode** does not start while the page is in the window.
 
-`WebTilePlacement` (in `EdgeCore`) is the pure model: it tells where the page is (tile or window) and what each action does (open, tap, close, drop).
+`WebTilePlacement` (in `LedgeCore`) is the pure model: it tells where the page is (tile or window) and what each action does (open, tap, close, drop).
 
 ## 8. Privacy and security
 
@@ -165,7 +165,7 @@ The panel takes no keyboard out of typing mode. For a sign-in, and for long typi
 
 ## 9. Tests
 
-- `EdgeCore` holds the pure logic with tests: `TypingGate`, `FocusReturn`, `WebTilePlacement`, the rendered-widget rules for the kept tiles.
+- `LedgeCore` holds the pure logic with tests: `TypingGate`, `FocusReturn`, `WebTilePlacement`, the rendered-widget rules for the kept tiles.
 - The AppKit glue (`TypingWindowHost`, the window host) and the page script have no automatic test. The README checklist covers them on the Edge.
 
 ## 10. Decision log

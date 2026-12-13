@@ -8,7 +8,7 @@
 
 **Tech Stack:** Swift 6 language mode, SwiftUI, AppKit, WebKit, ServiceManagement, `NSAppleScript`, POSIX `flock`, Swift Testing. No third-party packages.
 
-**Spec:** `docs/edge-dashboard/specs/design.md` on `alan/design-docs` (§6.5, §9.2, §9.3, §10.4, §10.5, §10.6). Read also `docs/edge-dashboard/plans/handoff-m3.md` and `m2-deviations.md`.
+**Spec:** `docs/ledge/specs/design.md` on `alan/design-docs` (§6.5, §9.2, §9.3, §10.4, §10.5, §10.6). Read also `docs/ledge/plans/handoff-m3.md` and `m2-deviations.md`.
 
 **Code location:** the repository root, on a new branch `alan/m3-claude-music-web` made from `main`.
 

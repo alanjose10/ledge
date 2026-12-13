@@ -3,7 +3,7 @@
 **Goal:** A menu bar check item **Unlock Edge** puts the panel on one Space of the Edge. A touch
 on a Space without the panel does nothing.
 
-**Spec:** `docs/edge-dashboard/specs/edge-unlock.md` on `alan/design-docs`.
+**Spec:** `docs/ledge/specs/edge-unlock.md` on `alan/design-docs`.
 
 **Code location:** the worktree `.worktrees/edge-unlock`, branch `alan/edge-unlock`, from `main`.
 

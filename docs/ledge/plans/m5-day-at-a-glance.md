@@ -8,7 +8,7 @@
 
 **Tech Stack:** Swift 6 language mode, SwiftUI, AppKit, EventKit, UserNotifications, `URLSession`, Dispatch wall-clock timers, Swift Testing. No third-party packages.
 
-**Spec:** `docs/edge-dashboard/specs/m5-day-at-a-glance.md` on `alan/design-docs` (approved; it controls this plan), and `docs/edge-dashboard/specs/design.md`.
+**Spec:** `docs/ledge/specs/m5-day-at-a-glance.md` on `alan/design-docs` (approved; it controls this plan), and `docs/ledge/specs/design.md`.
 
 **Code location:** the repository root, directly on `main` (the owner's rule until version 1). No feature branch and no pull request.
 
@@ -25,7 +25,7 @@
 - Build and test commands: `swift build`, `swift test`, `swift test --filter <Suite>`. Run `make app` only in a task with a hardware check, and only after the owner quits the app and agrees.
 - Commit with `git add <explicit paths>`, then `git commit -m "<message>"`. The message is an imperative sentence with no prefix and no co-author line.
 - Code comments only for a reason that is not obvious. Put one plain line above each test that says what it checks.
-- `m5-deviations.md` means `.worktrees/design-docs/docs/edge-dashboard/plans/m5-deviations.md`. Each task that departs from this plan or the spec writes a dated line there. Task 12 commits it on `alan/design-docs`.
+- `m5-deviations.md` means `.worktrees/design-docs/docs/ledge/plans/m5-deviations.md`. Each task that departs from this plan or the spec writes a dated line there. Task 12 commits it on `alan/design-docs`.
 
 ## Review Focus
 
@@ -433,10 +433,10 @@ Behaviour:
 
 **Files:**
 - Modify on `main`: `README.md` (the manual checklist; sections for `core.weather`, `core.calendar` and `core.timer`; the `timer` row in "Actions"; the Calendar permission in "Signature and permissions" and "The menu bar item"; the refused prefixes and the private topic in "State")
-- Modify on `alan/design-docs` (worktree `.worktrees/design-docs`): `docs/edge-dashboard/specs/design.md` (each change of §9 of the spec, with a decision log line), `docs/edge-dashboard/specs/m5-day-at-a-glance.md` (status), and `docs/edge-dashboard/plans/m5-deviations.md` (create it if no earlier task did)
+- Modify on `alan/design-docs` (worktree `.worktrees/design-docs`): `docs/ledge/specs/design.md` (each change of §9 of the spec, with a decision log line), `docs/ledge/specs/m5-day-at-a-glance.md` (status), and `docs/ledge/plans/m5-deviations.md` (create it if no earlier task did)
 
 - [ ] **Step 1: Run the full-day check with the owner.** The three tiles run for a full work day on the Edge (§8 of the spec). Write the result in `m5-deviations.md`.
 - [ ] **Step 2: Update the README.** Add each check of §7 of the spec to the manual checklist. Give each tile its config fields and sizes from §5.2, §5.4 and §5.6, and the `timer` action from §5.7.
 - [ ] **Step 3: Commit on `main`:** `git add README.md`, then `git commit -m "Document the weather, calendar and timer tiles"`.
 - [ ] **Step 4: Update the design docs.** Make the `design.md` changes of §9 of the spec. Set the status line of `m5-day-at-a-glance.md` to built, with the date. Put each departure from the spec and each manual result in `m5-deviations.md`.
-- [ ] **Step 5: Commit on `alan/design-docs`:** `git -C .worktrees/design-docs add docs/edge-dashboard/specs/design.md docs/edge-dashboard/specs/m5-day-at-a-glance.md docs/edge-dashboard/plans/m5-deviations.md`, then `git -C .worktrees/design-docs commit -m "Record milestone 5 as built"`. Do not push.
+- [ ] **Step 5: Commit on `alan/design-docs`:** `git -C .worktrees/design-docs add docs/ledge/specs/design.md docs/ledge/specs/m5-day-at-a-glance.md docs/ledge/plans/m5-deviations.md`, then `git -C .worktrees/design-docs commit -m "Record milestone 5 as built"`. Do not push.

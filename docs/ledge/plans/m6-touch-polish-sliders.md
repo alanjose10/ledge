@@ -8,7 +8,7 @@
 
 **Tech Stack:** Swift 6 language mode, SwiftUI, AppKit, CoreAudio (`AudioObject*`), the IOKit registry, `NSScreen.displayLink(target:selector:)`, `CGEvent.postToPid`, private symbols through `dlsym`, Swift Testing. No third-party packages.
 
-**Spec:** `docs/edge-dashboard/specs/m6-touch-polish-sliders.md` on `alan/design-docs`. It controls this plan. Read all of it, with its decision log. Also read `AGENTS.md` at the repository root.
+**Spec:** `docs/ledge/specs/m6-touch-polish-sliders.md` on `alan/design-docs`. It controls this plan. Read all of it, with its decision log. Also read `AGENTS.md` at the repository root.
 
 **Code location:** branch `alan/m6-touch-polish-sliders` in the worktree `.worktrees/m6-touch-polish-sliders`, made from `origin/main` at `775ced7`. At the end, the lead opens a draft PR to `main`.
 
@@ -36,7 +36,7 @@
 - Commands: `swift build`, `swift test`, `swift test --filter <Suite>`. Run `make app` only in Task 17, after the owner quits the app and agrees.
 - The lead commits with `git add <explicit paths>` and `git commit -m "<message>"`. The message is short, imperative, in sentence case, with no prefix and no co-author line.
 - Never write the names or identifiers of the owner's employer or work projects.
-- `m6-deviations.md` means `.worktrees/design-docs/docs/edge-dashboard/plans/m6-deviations.md`. Each departure from this plan or the spec gets a dated line there. Task 17 commits it on `alan/design-docs`.
+- `m6-deviations.md` means `.worktrees/design-docs/docs/ledge/plans/m6-deviations.md`. Each departure from this plan or the spec gets a dated line there. Task 17 commits it on `alan/design-docs`.
 
 ### Tuning values (spec §6, §7.2)
 
@@ -672,7 +672,7 @@ Behaviour (spec §10):
 ### Task 17: Owner checks on the Edge and the design docs
 
 **Files:**
-- Modify on `alan/design-docs` (worktree `.worktrees/design-docs`): `docs/edge-dashboard/specs/design.md` (spec §19), `docs/edge-dashboard/specs/m6-touch-polish-sliders.md` (status), `docs/edge-dashboard/plans/m6-deviations.md`
+- Modify on `alan/design-docs` (worktree `.worktrees/design-docs`): `docs/ledge/specs/design.md` (spec §19), `docs/ledge/specs/m6-touch-polish-sliders.md` (status), `docs/ledge/plans/m6-deviations.md`
 - Modify on the branch if a check fails: the code of the task that owns the failure.
 
 - [ ] **Step 1: Ask the owner to quit the app that runs now, and to agree to the build.** Then run `CODESIGN_IDENTITY="Edge Dashboard Signing" make app` in the worktree, and open `build/EdgeDashboard.app`. Read the logs with `/usr/bin/log stream --info --predicate 'subsystem == "io.github.alanjose10.EdgeDashboard"'`.
@@ -687,4 +687,4 @@ Behaviour (spec §10):
 - [ ] **Step 5: Run `swift test` again** if any code changed. The lead commits each fix with its own message.
 - [ ] **Step 6: Open the draft PR.** Push the branch after the owner agrees. Then run `GH_TOKEN="$(gh auth token --user alanjose10)" gh pr create --draft --repo alanjose10/xenon-edge-poc-macos`. The PR body has the test count and the warning count.
 - [ ] **Step 7: Update the design docs.** Make the `design.md` changes of spec §19, with a decision log line. Set the status line of the spec to built, with the date.
-- [ ] **Step 8: The lead commits on `alan/design-docs`:** `git -C .worktrees/design-docs add docs/edge-dashboard/specs/design.md docs/edge-dashboard/specs/m6-touch-polish-sliders.md docs/edge-dashboard/plans/m6-deviations.md`, then `git -C .worktrees/design-docs commit -m "Record milestone 6 as built"`. Do not push.
+- [ ] **Step 8: The lead commits on `alan/design-docs`:** `git -C .worktrees/design-docs add docs/ledge/specs/design.md docs/ledge/specs/m6-touch-polish-sliders.md docs/ledge/plans/m6-deviations.md`, then `git -C .worktrees/design-docs commit -m "Record milestone 6 as built"`. Do not push.

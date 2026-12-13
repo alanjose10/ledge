@@ -1,4 +1,4 @@
-# Edge Dashboard, Milestone 5: Day at a Glance — Design
+# Ledge, Milestone 5: Day at a Glance — Design
 
 Status: Merged 2026-12-11 (PR #8). Owner hardware checks passed; the full day and midnight checks are open. Approved by the owner, 2026-12-11. This document is the design of milestone 5 in §14 of
 `design.md`. Its source is the talk with the owner on 2026-12-11. Items that the lead
@@ -69,7 +69,7 @@ The design fails, also if it works in other respects, when one of these occurs:
 The talk compared three approaches.
 
 **A. One service for each source, which publishes to topics (picked by the owner).** A
-service in `EdgeServices` gets the data and publishes it to StateStore topics. Each tile
+service in `LedgeServices` gets the data and publishes it to StateStore topics. Each tile
 follows its topic with `TopicObserver`, as `core.now-playing` and `core.usage` do. This
 is the pattern that exists, and scripts can read the values.
 
@@ -91,8 +91,8 @@ core.timer ─timer action─▶ ActionRunner ─▶ TimerService ─▶ timer.<
 validated layout ──▶ WeatherService (cities), TimerService (timers)
 ```
 
-All three services are in `EdgeServices`. The parsers, the filters and the state machine
-are pure and in `EdgeCore`. The tile type names are `core.weather`, `core.calendar` and
+All three services are in `LedgeServices`. The parsers, the filters and the state machine
+are pure and in `LedgeCore`. The tile type names are `core.weather`, `core.calendar` and
 `core.timer` **[call]**: the host makes their data, as for `core.now-playing`.
 
 Topics **[call]**: `weather.<city key>`, `calendar.today`, `timer.<widget id>`.
@@ -106,7 +106,7 @@ the timer topic is the saved state of the timer. Scripts can still `get`, `list`
 
 - **Cities.** The service learns the cities from the validated layout **[call]**. It
   takes the `city` and `country` of each `core.weather` widget on all pages, and skips a widget with a
-  problem. A pure function in `EdgeCore` makes the list, so a test can cover it.
+  problem. A pure function in `LedgeCore` makes the list, so a test can cover it.
 - **City key.** Join the city and the `country`, if set, with a space. Lowercase the text.
   Change each group of characters outside `a-z0-9` into one `-`. Remove a `-` at the start
   and at the end **[call]**. `"New York"` gives `weather.new-york`, and `"London"` with
@@ -159,7 +159,7 @@ code, for a city name that several countries have) **[call]**, `units` (`celsius
 | 2 or more columns, 1 row | Also the condition word, and today's high and low |
 | 2 or more columns, 2 or more rows | Also the city, the rain chance, and the next 6 hours (hour, icon, temperature) |
 
-- A pure map in `EdgeCore` turns a WMO weather code and the day flag into an SF Symbol and
+- A pure map in `LedgeCore` turns a WMO weather code and the day flag into an SF Symbol and
   a condition word.
 - The rain chance is the largest hourly chance from now to the next local midnight, so it is the chance for the rest of today. This is the decision of the owner.
   The next 6 hours start at the
@@ -175,7 +175,7 @@ code, for a city name that several countries have) **[call]**, `units` (`celsius
 
 - Reads all calendars of macOS Calendar with EventKit.
 - Publishes `calendar.today` at once on `EKEventStoreChanged`, and each minute.
-- A pure filter in `EdgeCore` selects the events: each event that ends after now and starts
+- A pure filter in `LedgeCore` selects the events: each event that ends after now and starts
   before the next midnight. An event in progress stays until it ends. All-day events go
   into a separate list.
 - The filter hides an event that the owner declined (the participant status of the
@@ -223,7 +223,7 @@ calendars). A title matches each calendar with that title. An empty list is a co
 - **Timers.** The service learns each `core.timer` widget and its `minutes` from the
   validated layout **[call]**, as the weather service learns the cities. It needs the
   duration for the first start.
-- **State machine.** `TimerState` in `EdgeCore` is pure and takes an injected clock.
+- **State machine.** `TimerState` in `LedgeCore` is pure and takes an injected clock.
   States: idle, running, paused, finished.
 
 | State | `toggle` | `reset` | End time reached |
@@ -304,7 +304,7 @@ New action kind **[call]**:
 
 ### 5.9 Private mode
 
-In private mode (`EDGE_DASHBOARD_HOME`) **[call]**:
+In private mode (`LEDGE_HOME`) **[call]**:
 
 - The weather service sends no request. The calendar service does not start. The tiles
   show "No weather data" and "No calendar access".
@@ -351,7 +351,7 @@ Add these to the manual checklist in the README:
   bar and goes away at its end. An all-day event shows in the top line.
 - With `calendars` set to one calendar, the events of other calendars go away.
 - Remove Calendar access. The tile shows "No calendar access", and the menu item shows.
-- `edgectl state get calendar.today` fails, and `state.json` has no calendar data.
+- `ledgectl state get calendar.today` fails, and `state.json` has no calendar data.
 - Tap a timer to start, pause and continue it. Hold it to reset it.
 - After a page change or a restart of the app, the time of a timer is correct.
 - At the end, the tile pulses and one notification with a sound shows. Without the
@@ -409,7 +409,7 @@ the Edge.
   `timer.` give `reserved_topic`, as under `claude.`, so scripts see one code for each host
   prefix. Private topics give `forbidden` with `private topic`. The socket `timer` action
   stays `forbidden`. A timer end found more than 10 s late sends no notification. A widget
-  descriptor gets a `checkID` check, so the error tile and `edgectl layout problems` agree
+  descriptor gets a `checkID` check, so the error tile and `ledgectl layout problems` agree
   on a bad timer id.
 - 2026-12-11: The rain chance of the weather tile is the largest chance for the rest of today, not for the whole day (owner). The forecast request asks for the hourly rain chance, and the service takes the maximum from now to the next local midnight (5.1, 5.2).
 - 2026-12-11: The menu item "Grant Calendar Access…" asks for the access if it is not decided, and opens System Settings only after a denial (5.8). The first prompt comes from the service at its start.

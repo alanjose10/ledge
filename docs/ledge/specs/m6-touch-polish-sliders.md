@@ -1,4 +1,4 @@
-# Edge Dashboard, Milestone 6: Touch Polish and Sliders — Design
+# Ledge, Milestone 6: Touch Polish and Sliders — Design
 
 Status: built, 2026-12-12. The owner checks on the Edge pass in part (see `../plans/m6-deviations.md`). This document is the design of milestone 6 in
 §14 of `design.md`. Its sources are the owner decisions of 2026-12-11 and 2026-12-12, the brightness
@@ -79,7 +79,7 @@ The design fails, also if it works in other respects, when one of these occurs:
 - The app writes a DDC/CI VCP code other than 0x10, or writes to a display that is not the Edge.
 - A socket request changes the volume or the brightness.
 - An absent private symbol stops the app from start, or crashes it.
-- `edgectl claude-hook` becomes slow or fails when the app does not run. Milestone 6 does not touch
+- `ledgectl claude-hook` becomes slow or fails when the app does not run. Milestone 6 does not touch
   it.
 
 ## 3. Constraints
@@ -109,7 +109,7 @@ The design fails, also if it works in other respects, when one of these occurs:
 
 ### 4.1 Momentum
 
-**A. Momentum in `EdgeCore`, sent as system momentum events (picked by the owner).** At the lift,
+**A. Momentum in `LedgeCore`, sent as system momentum events (picked by the owner).** At the lift,
 the touch interpreter finds the finger velocity from the last 100 ms of samples. It then makes a
 series of scroll events that decay, one for each display frame. The events have the macOS momentum
 phase marks.
@@ -146,7 +146,7 @@ Rejected, from the spike:
 ## 5. Architecture
 
 ```
-HIDTouchSource ─▶ TouchInjector ─▶ TouchGate (EdgeCore)
+HIDTouchSource ─▶ TouchInjector ─▶ TouchGate (LedgeCore)
                        │             ├─ deliver ──▶ TouchInterpreter ─▶ PanelSink ─▶ panel views
                        │             ├─ otherApp ─▶ TouchInterpreter ─▶ OtherAppSink ─▶ postToPid
                        │             └─ drop / wakeAndDrop
@@ -156,10 +156,10 @@ core.slider ─level action─▶ ActionRunner ─┬─▶ VolumeService ─▶
                                           └─▶ EdgeBrightnessService ─▶ DDC/CI ─▶ core.edge-brightness
 ```
 
-The pure parts are in `EdgeCore`. They are the interpreter, the velocity estimate, the momentum
+The pure parts are in `LedgeCore`. They are the interpreter, the velocity estimate, the momentum
 curve and the gate, with the `dashboardOn` input. They are also the DDC packets, the write throttle, the slider math and the window
 pick. The services and the
-system calls are in `EdgeServices`, behind protocols. `EdgeShell` keeps the AppKit glue thin.
+system calls are in `LedgeServices`, behind protocols. `LedgeShell` keeps the AppKit glue thin.
 
 ## 6. Momentum scroll
 
@@ -176,7 +176,7 @@ system calls are in `EdgeServices`, behind protocols. `EdgeShell` keeps the AppK
 
 ### 6.2 The momentum curve
 
-`MomentumCurve` in `EdgeCore` is pure. Its input is the start velocity and the time since the lift.
+`MomentumCurve` in `LedgeCore` is pure. Its input is the start velocity and the time since the lift.
 
 - The speed decays as on iOS: `v(t) = v0 × r^(t in ms)`, with `r = 0.998` **[call]**.
 - The distance at time `t` comes from the closed form of that decay. Each frame sends the distance
@@ -216,7 +216,7 @@ Rules:
 
 ### 6.4 Injector changes
 
-- `FrameTicker` is a protocol in `EdgeShell` with `start`, `stop` and an `onFrame(time)` call. The
+- `FrameTicker` is a protocol in `LedgeShell` with `start`, `stop` and an `onFrame(time)` call. The
   real one uses `NSScreen.displayLink(target:selector:)` on the screen of the Edge **[call]**. Tests
   of the interpreter need no ticker, because they call `tick(time:)` with fixed times.
 - A momentum event is a `CGEvent` scroll event in pixel units. Its
@@ -257,7 +257,7 @@ Rules:
 
 The interpreter needs to know at the first down sample if the finger is on a slider.
 
-- `DragTargets` in `EdgeCore` is a pure function **[call]**. Its input is the validated layout, the
+- `DragTargets` in `LedgeCore` is a pure function **[call]**. Its input is the validated layout, the
   index of the page that shows, the `GridMetrics` and the point. It gives true for a point in a
   `core.slider` tile with no problem.
 - The injector asks it at each new touch, and gives the answer to the interpreter. In the
@@ -289,7 +289,7 @@ The mouse uses the same path, because the tile sees normal mouse down, drag and 
 
 ### 7.3 Value from a drag
 
-`SliderMath` in `EdgeCore` is pure **[call]**.
+`SliderMath` in `LedgeCore` is pure **[call]**.
 
 - The value is relative to the start. The change is the movement along the slider axis past
   the dead zone, divided by the track length. Up is positive for a vertical slider. Right is
@@ -405,17 +405,17 @@ monitor itself. Two Edges on one Mac would need the serial number; this is out o
 
 **Writes.**
 
-- During a drag, at most one set each 50 ms. `BrightnessThrottle` in `EdgeCore` decides with an
+- During a drag, at most one set each 50 ms. `BrightnessThrottle` in `LedgeCore` decides with an
   injected clock: send now, or keep the newest value for later.
 - A set with `final: true` sends the newest value at once, after the 50 ms gap. Then the service
   reads 0x10 back after 70 ms **[call]**.
 - If the read-back differs from the set, the service sets once more and reads again **[call]**. It
   publishes the value that the Edge reports, not the value that it sent.
 - The raw value is `round(level × max)`, with `max` from the last read reply.
-- The only VCP code that the service writes is 0x10. The packet builder in `EdgeCore` takes no
+- The only VCP code that the service writes is 0x10. The packet builder in `LedgeCore` takes no
   other code.
 
-**Packets** (`DDCPacket` in `EdgeCore`). Chip address 0x37, data address 0x51.
+**Packets** (`DDCPacket` in `LedgeCore`). Chip address 0x37, data address 0x51.
 
 | Packet | Bytes |
 |---|---|
@@ -460,7 +460,7 @@ rule, so a locked screen never sends a touch to another app.
 
 ### 9.2 Window pick
 
-`WindowPick` in `EdgeCore` is pure **[call]**. Its input is a copy of the window list and a point
+`WindowPick` in `LedgeCore` is pure **[call]**. Its input is a copy of the window list and a point
 in global Quartz coordinates.
 
 - The window list comes from `CGWindowListCopyWindowInfo` with on-screen windows only, front to
@@ -601,7 +601,7 @@ While the dashboard is off:
 
 ## 13. Private mode
 
-In private mode (`EDGE_DASHBOARD_HOME`), the volume and brightness services do not start. The
+In private mode (`LEDGE_HOME`), the volume and brightness services do not start. The
 sliders show "No volume control" and "Edge does not answer". `level` fails with `not available`.
 The touch device is never opened, as today. `LaunchMode` gets a flag for each service.
 
@@ -728,7 +728,7 @@ Dashboard On/Off:
   page shows in its tile.
 - [ ] Play music in a web tile, then turn the dashboard off. The music plays on.
 - [ ] Start a 1-minute timer, then turn the dashboard off. The notification shows at the end.
-- [ ] With the dashboard off, publish a topic with `edgectl`. After **On**, the tile shows the value.
+- [ ] With the dashboard off, publish a topic with `ledgectl`. After **On**, the tile shows the value.
 - [ ] With the dashboard off, turn on **Experimental: Touch Other Apps**. A tap on an app on the Edge
   operates it, and the cursor does not move.
 - [ ] Restart the app with the dashboard off. The dashboard stays off, and the switch is off.
