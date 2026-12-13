@@ -405,7 +405,7 @@ The script never renews the token. When the token is expired, the script keeps t
 The script also reads the session logs of Claude Code on this Mac to count the tokens of today.
 It takes only the token counts, the model name, the time and two identifiers from each record. Nothing from the logs leaves this Mac.
 
-Run it on a timer, for example each 5 minutes from a launchd agent, with `EDGECTL` set to the path of `ledgectl`.
+Run it on a timer, for example each 5 minutes from a launchd agent, with `LEDGECTL` set to the path of `ledgectl`.
 
 Besides the limits, the script publishes:
 
@@ -850,7 +850,7 @@ The navigation limits:
 - No two tiles share a store. The `id` of the tile selects its store, so a new `id` gets a new, empty store.
 
 WebKit keeps each store in a folder with a UUID name:
-`~/Library/WebKit/io.github.alanjose10.EdgeDashboard/WebsiteDataStore/<UUID>/`.
+`~/Library/WebKit/io.github.alanjose10.Ledge/WebsiteDataStore/<UUID>/`.
 The UUID comes from the tile `id`.
 The app does not remove a store when you remove its tile or change its `id`.
 To remove the site data of all tiles, stop the app, and then remove the `WebsiteDataStore` folder.
@@ -1002,7 +1002,7 @@ Make a self-signed code signing certificate one time:
 
 1. Open Keychain Access.
 2. Select **Keychain Access > Certificate Assistant > Create a Certificate…**.
-3. Type a name, for example `Edge Dashboard Signing`.
+3. Type a name, for example `Ledge Signing`.
 4. Set **Identity Type** to **Self Signed Root**.
 5. Set **Certificate Type** to **Code Signing**.
 6. Click **Create**.
@@ -1010,7 +1010,7 @@ Make a self-signed code signing certificate one time:
 Build the app with that identity:
 
 ```sh
-CODESIGN_IDENTITY="Edge Dashboard Signing" make app
+CODESIGN_IDENTITY="Ledge Signing" make app
 ```
 
 Grant the permission:

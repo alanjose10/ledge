@@ -102,7 +102,7 @@ private func shellWords(_ line: String) -> [String] {
         }
     }
 
-    // Checks that the text tile placeholder is an ledgectl command that sets its own topic.
+    // Checks that the text tile placeholder is a ledgectl command that sets its own topic.
     @Test func textPlaceholderIsAWorkingCommand() throws {
         let text = try #require(try widgets().first { $0.type == "core.text" })
         let topicName = try #require(text.config["topic"]).decode(String.self)

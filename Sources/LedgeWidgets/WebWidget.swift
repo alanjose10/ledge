@@ -275,7 +275,7 @@ public enum WebWidget: BuiltInWidget {
 }
 
 // Same subsystem and category as `LedgeLog.layout`, which lives in LedgeServices and is not a dependency here.
-private let layoutLog = Logger(subsystem: "io.github.alanjose10.EdgeDashboard", category: "layout")
+private let layoutLog = Logger(subsystem: "io.github.alanjose10.Ledge", category: "layout")
 
 private struct WebTile: View {
     let config: WebWidget.Config

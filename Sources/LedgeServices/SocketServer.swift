@@ -70,7 +70,7 @@ public final class SocketServer: @unchecked Sendable {
             throw error
         }
 
-        let queue = DispatchQueue(label: "io.github.alanjose10.EdgeDashboard.socket.accept")
+        let queue = DispatchQueue(label: "io.github.alanjose10.Ledge.socket.accept")
         let source = DispatchSource.makeReadSource(fileDescriptor: descriptor, queue: queue)
         let closed = DispatchSemaphore(value: 0)
         source.setEventHandler { self.acceptAll(descriptor) }
@@ -215,8 +215,8 @@ private final class Connection: @unchecked Sendable {
     private let descriptor: Int32
     private let handler: any RequestHandling
     private let onClosed: @Sendable (Connection) -> Void
-    private let readQueue = DispatchQueue(label: "io.github.alanjose10.EdgeDashboard.socket.read")
-    private let writeQueue = DispatchQueue(label: "io.github.alanjose10.EdgeDashboard.socket.write")
+    private let readQueue = DispatchQueue(label: "io.github.alanjose10.Ledge.socket.read")
+    private let writeQueue = DispatchQueue(label: "io.github.alanjose10.Ledge.socket.write")
     private let readSource: any DispatchSourceRead
     private let inbound: AsyncStream<Inbound>
     private let inboundContinuation: AsyncStream<Inbound>.Continuation

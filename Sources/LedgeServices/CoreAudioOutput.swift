@@ -10,7 +10,7 @@ public final class CoreAudioOutput: AudioOutput {
         let block: AudioObjectPropertyListenerBlock
     }
 
-    private let queue = DispatchQueue(label: "io.github.alanjose10.EdgeDashboard.core-audio")
+    private let queue = DispatchQueue(label: "io.github.alanjose10.Ledge.core-audio")
     private let defaultListener = Mutex<Listener?>(nil)
     private let listeners = Mutex<[UInt32: [Listener]]>([:])
 

@@ -40,7 +40,7 @@ extension AutomationPermission {
 /// Apple Event to an app shows the Automation prompt and blocks until the user answers.
 public struct SystemScriptRunner: ScriptRunning {
     // One queue for all runners: NSAppleScript is not documented as safe to use from two threads at once.
-    private static let queue = DispatchQueue(label: "io.github.alanjose10.EdgeDashboard.applescript")
+    private static let queue = DispatchQueue(label: "io.github.alanjose10.Ledge.applescript")
     /// One compiled script for each source, so the poll does not compile its script each 5 s. Only `queue` reads
     /// or writes it, which is why the unchecked access is safe. The sources are fixed texts, so it stays small.
     nonisolated(unsafe) private static var compiled: [String: NSAppleScript] = [:]
@@ -101,7 +101,7 @@ public struct SystemScriptRunner: ScriptRunning {
 /// Reads the Automation permission with `askUserIfNeeded: false`, off the main thread.
 public struct SystemAutomation: AutomationChecking {
     // Not the script queue: a command script that waits for the prompt must not hold up the poll.
-    private static let queue = DispatchQueue(label: "io.github.alanjose10.EdgeDashboard.automation")
+    private static let queue = DispatchQueue(label: "io.github.alanjose10.Ledge.automation")
 
     public init() {}
 

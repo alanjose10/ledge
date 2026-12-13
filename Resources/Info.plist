@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleIdentifier</key>
-	<string>io.github.alanjose10.EdgeDashboard</string>
+	<string>io.github.alanjose10.Ledge</string>
 	<key>CFBundleName</key>
 	<string>Ledge</string>
 	<key>CFBundleExecutable</key>

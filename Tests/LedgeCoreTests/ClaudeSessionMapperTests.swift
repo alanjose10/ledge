@@ -104,7 +104,7 @@ private func keys(of event: ClaudeHookEvent) throws -> Set<String> {
 
     // Checks that a session row never activates the dashboard itself, and that other apps stay allowed.
     @Test func mayActivateRefusesOwnApp() {
-        let own = "io.github.alanjose10.EdgeDashboard"
+        let own = "io.github.alanjose10.Ledge"
         #expect(!ClaudeSession.mayActivate(terminal: own, ownBundleID: own))
         // Bundle identifiers compare with no regard to case.
         #expect(!ClaudeSession.mayActivate(terminal: own.uppercased(), ownBundleID: own))

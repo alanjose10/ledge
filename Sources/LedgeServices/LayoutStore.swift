@@ -21,7 +21,7 @@ public final class LayoutStore: @unchecked Sendable {
     private let directory: URL
     private let debounce: DispatchTimeInterval
     private let sizeRule: @Sendable (String) -> SizeRule?
-    private let queue = DispatchQueue(label: "io.github.alanjose10.EdgeDashboard.layout-store")
+    private let queue = DispatchQueue(label: "io.github.alanjose10.Ledge.layout-store")
 
     // All mutable state below is read and written only on `queue`.
     private var onChange: (@MainActor @Sendable (LayoutSnapshot) -> Void)?

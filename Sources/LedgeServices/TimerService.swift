@@ -19,7 +19,7 @@ public protocol WallClockAlarm: Sendable {
 /// A wall-clock deadline counts the time of a sleep, and the system moves it when the clock changes, so the alarm
 /// fires at the date and not after an amount of process time.
 public final class DispatchWallClockAlarm: WallClockAlarm {
-    private let queue = DispatchQueue(label: "io.github.alanjose10.EdgeDashboard.timer-alarm")
+    private let queue = DispatchQueue(label: "io.github.alanjose10.Ledge.timer-alarm")
     private let source = Mutex<(any DispatchSourceTimer)?>(nil)
 
     public init() {}

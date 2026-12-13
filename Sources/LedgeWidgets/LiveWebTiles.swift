@@ -4,7 +4,7 @@ import Observation
 import os
 import WebKit
 
-private let liveLog = Logger(subsystem: "io.github.alanjose10.EdgeDashboard", category: "layout")
+private let liveLog = Logger(subsystem: "io.github.alanjose10.Ledge", category: "layout")
 
 /// The window side of "Open Web Tile". LedgeShell makes the window.
 @MainActor public protocol WebTileWindowHost: AnyObject {

@@ -16,7 +16,7 @@ private struct Finished {
     var stderr: String
 }
 
-/// The stdin of an `ledgectl` process.
+/// The stdin of a `ledgectl` process.
 private enum Input {
     case none
     case text(String)

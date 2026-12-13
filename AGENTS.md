@@ -27,11 +27,11 @@ These rules apply to each AI agent that changes this repo.
 ## Build and run
 
 - `make test` runs `swift test`.
-- Build the app with `CODESIGN_IDENTITY="Edge Dashboard Signing" make app`.
+- Build the app with `CODESIGN_IDENTITY="Ledge Signing" make app`.
   An ad-hoc signature changes at each build. macOS then drops the Input Monitoring and Accessibility permissions.
 - `make install` puts a link to the `ledgectl` of `build/Ledge.app` in `~/.local/bin`. Run `make app` first.
 - Read logs with `/usr/bin/log`, because zsh has a `log` builtin. Add `--info`:
-  `/usr/bin/log stream --info --predicate 'subsystem == "io.github.alanjose10.EdgeDashboard"'`
+  `/usr/bin/log stream --info --predicate 'subsystem == "io.github.alanjose10.Ledge"'`
 - The log categories are in `Sources/LedgeServices/LedgeLog.swift`.
 - The dashboard that runs now belongs to the owner. Do not stop it or replace it without the owner's agreement.
   `make run` and `make stop` stop it.
@@ -105,7 +105,7 @@ There is no CI. No test runs automatically on a merge.
 - Write code comments only for a reason that is not obvious.
 - Update the README with each feature: config fields, sizes, actions, permissions, what leaves the Mac and checklist items.
 - Design docs (specs, plans, deviations logs, handoffs) live only on the branch `alan/design-docs`, in the worktree `.worktrees/design-docs`.
-  - Specs, plans and deviations logs go under `docs/edge-dashboard/`. Handoffs go under `handoffs/edge-dashboard/`.
+  - Specs, plans and deviations logs go under `docs/ledge/`. Handoffs go under `handoffs/ledge/`.
   - Code PRs never carry design docs.
 
 ## Look

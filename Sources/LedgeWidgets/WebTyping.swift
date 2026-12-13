@@ -13,7 +13,7 @@ import WebKit
     func endTyping()
 }
 
-private let typingLog = Logger(subsystem: "io.github.alanjose10.EdgeDashboard", category: "layout")
+private let typingLog = Logger(subsystem: "io.github.alanjose10.Ledge", category: "layout")
 
 /// Typing mode for `core.web` tiles with `keyboard: true`. It feeds a `TypingGate` with native taps, the focus
 /// messages of the pages and the keys, and applies each change through the `TypingHost`.
