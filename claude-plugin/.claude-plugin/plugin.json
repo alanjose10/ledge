@@ -1,5 +1,5 @@
 {
-  "name": "edge-dashboard",
+  "name": "ledge",
   "version": "1.0.0",
-  "description": "Sends Claude Code hook events to the Edge Dashboard app through edgectl."
+  "description": "Sends Claude Code hook events to the Ledge app through ledgectl."
 }

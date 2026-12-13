@@ -15,8 +15,8 @@ this Mac.
 
 Use `examples/claude-usage.sh` if you do not want a script to read the token.
 
-  EDGECTL       The edgectl command. Default: edgectl.
-  EDGE_DRY_RUN  Set to 1 to print the values and publish nothing.
+  LEDGECTL       The ledgectl command. Default: ledgectl.
+  LEDGE_DRY_RUN  Set to 1 to print the values and publish nothing.
 
 It needs Python 3.9 or later and `curl`. It prints nothing and always exits 0.
 """
@@ -30,8 +30,8 @@ import subprocess
 import sys
 import time
 
-EDGECTL = os.environ.get("EDGECTL", "edgectl")
-DRY_RUN = os.environ.get("EDGE_DRY_RUN") == "1"
+LEDGECTL = os.environ.get("LEDGECTL", "ledgectl")
+DRY_RUN = os.environ.get("LEDGE_DRY_RUN") == "1"
 TTL = "691200"  # 8 days, so the weekly window shows until its reset.
 WEEK = 604800
 DAY = 86400
@@ -72,7 +72,7 @@ def run(args, stdin=None, timeout=15):
 
 
 def state_get(topic):
-    text = run([EDGECTL, "state", "get", topic])
+    text = run([LEDGECTL, "state", "get", topic])
     try:
         return json.loads(text) if text else None
     except ValueError:
@@ -84,7 +84,7 @@ def publish(topic, value):
     if DRY_RUN:
         print(topic, text)
     else:
-        run([EDGECTL, "publish", topic, text, "--ttl", TTL])
+        run([LEDGECTL, "publish", topic, text, "--ttl", TTL])
 
 
 def number(value):

@@ -4,16 +4,16 @@ These rules apply to each AI agent that changes this repo.
 
 ## Project
 
-- Edge Dashboard is a Swift 6 menu bar app for macOS 15. It shows a touch dashboard on a Corsair Xeneon Edge.
-- `edgectl` is the CLI of the app.
+- Ledge is a Swift 6 menu bar app for macOS 15. It shows a touch dashboard on a Corsair Xeneon Edge.
+- `ledgectl` is the CLI of the app.
 - This is a personal project. Never write the names or identifiers of the owner's employer or work projects into the repo.
 - The targets (see `Package.swift`):
-  - `EdgeCore`: pure logic. It has no AppKit, SwiftUI, EventKit or network.
-  - `EdgeServices`: the services, the socket and the state.
-  - `EdgeWidgets`: the SwiftUI tiles.
-  - `EdgeShell`: the AppKit glue, and the app executable.
-  - `edgectl`: the CLI.
-- Put logic in `EdgeCore`, so that tests can reach it. Keep the AppKit glue thin.
+  - `LedgeCore`: pure logic. It has no AppKit, SwiftUI, EventKit or network.
+  - `LedgeServices`: the services, the socket and the state.
+  - `LedgeWidgets`: the SwiftUI tiles.
+  - `LedgeShell`: the AppKit glue, and the app executable.
+  - `ledgectl`: the CLI.
+- Put logic in `LedgeCore`, so that tests can reach it. Keep the AppKit glue thin.
 - Use Swift 6 strict concurrency. Zero compiler warnings is a rule.
 - Never break the anti-goals of the design:
   - The dashboard never takes keyboard focus, except in two places:
@@ -22,17 +22,17 @@ These rules apply to each AI agent that changes this repo.
     `canBecomeMain` stays `false` in `DashboardPanel` and `SimulatorWindow`. `canBecomeKey` is `true` only in typing mode (`TypingGate`, `WebTyping`, `TypingWindowHost`).
   - Keystroke buttons send their keys to the frontmost app, also while an "Open Web Tile" window is open.
     Before each key, no window of the dashboard can be key (`KeystrokeGate`, `TypingWindowHost.returnFocusForKeystroke`).
-  - A Claude Code hook (`edgectl claude-hook`) never becomes slow or fails when the app does not run.
+  - A Claude Code hook (`ledgectl claude-hook`) never becomes slow or fails when the app does not run.
 
 ## Build and run
 
 - `make test` runs `swift test`.
-- Build the app with `CODESIGN_IDENTITY="Edge Dashboard Signing" make app`.
+- Build the app with `CODESIGN_IDENTITY="Ledge Signing" make app`.
   An ad-hoc signature changes at each build. macOS then drops the Input Monitoring and Accessibility permissions.
-- `make install` puts a link to the `edgectl` of `build/EdgeDashboard.app` in `~/.local/bin`. Run `make app` first.
+- `make install` puts a link to the `ledgectl` of `build/Ledge.app` in `~/.local/bin`. Run `make app` first.
 - Read logs with `/usr/bin/log`, because zsh has a `log` builtin. Add `--info`:
-  `/usr/bin/log stream --info --predicate 'subsystem == "io.github.alanjose10.EdgeDashboard"'`
-- The log categories are in `Sources/EdgeServices/EdgeLog.swift`.
+  `/usr/bin/log stream --info --predicate 'subsystem == "io.github.alanjose10.Ledge"'`
+- The log categories are in `Sources/LedgeServices/LedgeLog.swift`.
 - The dashboard that runs now belongs to the owner. Do not stop it or replace it without the owner's agreement.
   `make run` and `make stop` stop it.
 - Build in a worktree. Ask the owner before you replace the app that runs.
@@ -48,25 +48,25 @@ There is no CI. No test runs automatically on a merge.
 - All three runs must pass with 0 warnings. Put the test count and the warning count in the PR body.
 - Use Swift Testing (`@Test`, `#expect`, `@Suite`). Do not use XCTest.
 - Use TDD. Write the test first. Make sure that it fails for the right reason. Then write the code.
-- Put one plain comment line above each test that says what it checks. See `Tests/EdgeCoreTests/TouchGateTests.swift`.
+- Put one plain comment line above each test that says what it checks. See `Tests/LedgeCoreTests/TouchGateTests.swift`.
 - Write useful tests:
   - Test behavior through the public interface, with real values from the spec.
   - Do not test mocks. Do not write tests that only repeat the code.
   - Cover the edges: boundaries, untrusted input and time.
   - Each test must be able to fail. Show this with a red run, or with a mutation for a behavior that exists.
 - Inject time and the outside world:
-  - Pass `now` and a clock. `EdgeCore` logic never calls `Date()` itself. See `StateStore(now:)`.
-  - Keep EventKit, notifications, the network and timers behind protocols. Use fakes in tests, as `Tests/EdgeServicesTests/ActionRunnerTests.swift` does.
+  - Pass `now` and a clock. `LedgeCore` logic never calls `Date()` itself. See `StateStore(now:)`.
+  - Keep EventKit, notifications, the network and timers behind protocols. Use fakes in tests, as `Tests/LedgeServicesTests/ActionRunnerTests.swift` does.
   - Automatic tests use no network and no EventKit.
   - Give each wait a limit. Never use a bare sleep to synchronize.
 - Socket requests, topic values, `layout.json` and web data are untrusted input. Test them as untrusted input:
   - Give each parse a limit. Cut text with `BoundedText.cut`.
   - A bad value never crashes the app.
-- Snapshot tests: `SnapshotTests` runs only when `EDGE_SNAPSHOT_DIR` is set.
-  `EDGE_SNAPSHOT_DIR=$(mktemp -d) swift test --filter SnapshotTests`
-  - Set `EDGE_SNAPSHOT_LAYOUT=<layout file>` to draw that file. Without it, the test draws the default layout.
+- Snapshot tests: `SnapshotTests` runs only when `LEDGE_SNAPSHOT_DIR` is set.
+  `LEDGE_SNAPSHOT_DIR=$(mktemp -d) swift test --filter SnapshotTests`
+  - Set `LEDGE_SNAPSHOT_LAYOUT=<layout file>` to draw that file. Without it, the test draws the default layout.
   - Open each PNG and examine it.
-  - The header of `Tests/EdgeWidgetsTests/SnapshotTests.swift` lists the other variables.
+  - The header of `Tests/LedgeWidgetsTests/SnapshotTests.swift` lists the other variables.
 - Behavior that only the hardware shows goes into the "Manual panel checklist" in the README.
   Examples: touch, Spaces, permissions and App Nap. The owner does these checks on the Edge before a PR becomes ready.
 
@@ -105,7 +105,7 @@ There is no CI. No test runs automatically on a merge.
 - Write code comments only for a reason that is not obvious.
 - Update the README with each feature: config fields, sizes, actions, permissions, what leaves the Mac and checklist items.
 - Design docs (specs, plans, deviations logs, handoffs) live only on the branch `alan/design-docs`, in the worktree `.worktrees/design-docs`.
-  - Specs, plans and deviations logs go under `docs/edge-dashboard/`. Handoffs go under `handoffs/edge-dashboard/`.
+  - Specs, plans and deviations logs go under `docs/ledge/`. Handoffs go under `handoffs/ledge/`.
   - Code PRs never carry design docs.
 
 ## Look
