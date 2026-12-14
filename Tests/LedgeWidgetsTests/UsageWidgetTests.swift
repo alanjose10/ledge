@@ -157,6 +157,24 @@ import LedgeCore
         #expect(odd?.mark == nil)
     }
 
+    // Checks that only a tile of 8 or more columns and at most 6 rows puts the windows side by side.
+    @Test func windowsSideBySideBySize() {
+        #expect(UsageWidget.windowsSideBySide(GridSize(columns: 8, rows: 4)))
+        #expect(UsageWidget.windowsSideBySide(GridSize(columns: 8, rows: 6)))
+        #expect(!UsageWidget.windowsSideBySide(GridSize(columns: 7, rows: 4)))
+        #expect(!UsageWidget.windowsSideBySide(GridSize(columns: 8, rows: 7)))
+    }
+
+    // Checks the facts and the bars: from 5 rows with the windows side by side, else from 7 rows.
+    @Test func factsBySize() {
+        #expect(!UsageWidget.showsFacts(GridSize(columns: 12, rows: 4)))
+        #expect(UsageWidget.showsFacts(GridSize(columns: 8, rows: 5)))
+        #expect(!UsageWidget.showsFacts(GridSize(columns: 6, rows: 5)))
+        #expect(!UsageWidget.showsFacts(GridSize(columns: 6, rows: 6)))
+        #expect(UsageWidget.showsFacts(GridSize(columns: 6, rows: 7)))
+        #expect(UsageWidget.showsFacts(GridSize(columns: 4, rows: 9)))
+    }
+
     // Checks that the top of the bar area leaves room above the mark and never is 0.
     @Test func seriesTopHasRoomForTheMark() {
         #expect(UsageWidget.seriesTop(.init(label: "", values: [1, 2], labels: [], mark: 10)) == 12.5)

@@ -10,12 +10,12 @@ private struct NoActions: ActionDispatching {
 
 private func web(_ config: JSONValue) -> PlacedWidget {
     PlacedWidget(
-        spec: WidgetSpec(id: "web", type: WebWidget.type, frame: GridFrame(x: 0, y: 0, w: 2, h: 1), config: config),
+        spec: WidgetSpec(id: "web", type: WebWidget.type, frame: GridFrame(x: 0, y: 0, w: 4, h: 2), config: config),
         problem: nil)
 }
 
 @MainActor @Suite struct PrivateModeWidgetsTests {
-    private let metrics = GridMetrics(container: CGSize(width: 2560, height: 720), grid: GridSize(columns: 16, rows: 4))
+    private let metrics = GridMetrics(container: CGSize(width: 2560, height: 720), grid: GridSize.required)
 
     // Checks that with no web pages the web type keeps its size rule and its config check, and makes a view.
     @Test func webTypeStaysWithNoPages() {
@@ -25,7 +25,7 @@ private func web(_ config: JSONValue) -> PlacedWidget {
             Issue.record("the web type has no atLeast size rule")
             return
         }
-        #expect(minimum == GridSize(columns: 2, rows: 1))
+        #expect(minimum == GridSize(columns: 4, rows: 2))
         let good = web(.object(["url": .string("https://example.com")]))
         #expect(registry.problem(for: good) == nil)
         let result = registry.makeView(for: good, metrics: metrics, actions: NoActions(), state: StateStore())

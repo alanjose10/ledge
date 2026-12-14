@@ -13,7 +13,8 @@ public enum LayoutFileError: Error, Sendable, Equatable {
         case .unreadable(let reason): return "The layout file cannot be read: \(reason)"
         case .unparseable(let reason): return "The layout file is not valid: \(reason)"
         case .unsupportedVersion(let version): return "The layout version \(version) is not supported."
-        case .invalidGrid: return "The grid needs at least 1 column and 1 row."
+        case .invalidGrid:
+            return "The grid must be \(GridSize.required.columns) columns and \(GridSize.required.rows) rows."
         case .noPages: return "The layout has no pages."
         case .duplicateID(let id): return "The widget id \"\(id)\" is used more than once."
         }
@@ -110,7 +111,8 @@ public enum LayoutLoader {
         guard file.version == LayoutFile.currentVersion else {
             return .failure(.unsupportedVersion(file.version))
         }
-        guard file.grid.columns >= 1, file.grid.rows >= 1 else { return .failure(.invalidGrid) }
+        let grid = GridSize(columns: file.grid.columns, rows: file.grid.rows)
+        guard grid == GridSize.required else { return .failure(.invalidGrid) }
         guard !file.pages.isEmpty else { return .failure(.noPages) }
 
         var seen = Set<String>()
@@ -118,7 +120,6 @@ public enum LayoutLoader {
             return .failure(.duplicateID(widget.id))
         }
 
-        let grid = GridSize(columns: file.grid.columns, rows: file.grid.rows)
         let pages = file.pages.map { page in
             ValidatedPage(name: page.name, widgets: place(page.widgets, in: grid, sizeRule: sizeRule))
         }

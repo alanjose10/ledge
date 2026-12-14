@@ -101,11 +101,13 @@ import LedgeCore
 
     // Checks the content level for each tile size.
     @Test func detailBySize() {
-        #expect(WeatherWidget.detail(for: GridSize(columns: 1, rows: 1)) == .compact)
-        #expect(WeatherWidget.detail(for: GridSize(columns: 1, rows: 3)) == .compact)
-        #expect(WeatherWidget.detail(for: GridSize(columns: 2, rows: 1)) == .medium)
-        #expect(WeatherWidget.detail(for: GridSize(columns: 4, rows: 1)) == .medium)
-        #expect(WeatherWidget.detail(for: GridSize(columns: 2, rows: 2)) == .full)
+        #expect(WeatherWidget.detail(for: GridSize(columns: 2, rows: 2)) == .compact)
+        #expect(WeatherWidget.detail(for: GridSize(columns: 3, rows: 2)) == .compact)
+        #expect(WeatherWidget.detail(for: GridSize(columns: 3, rows: 6)) == .compact)
+        #expect(WeatherWidget.detail(for: GridSize(columns: 4, rows: 2)) == .medium)
+        #expect(WeatherWidget.detail(for: GridSize(columns: 8, rows: 3)) == .medium)
+        #expect(WeatherWidget.detail(for: GridSize(columns: 4, rows: 4)) == .full)
+        #expect(WeatherWidget.detail(for: GridSize(columns: 6, rows: 9)) == .full)
     }
 
     // Checks the "Updated HH:MM" text in a fixed time zone.

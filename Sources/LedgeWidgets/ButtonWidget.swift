@@ -6,7 +6,8 @@ public enum ButtonWidget: BuiltInWidget {
     public static let type = "core.button"
     public static let displayName = "Button"
     public static let sizeRule = SizeRule.fixed([
-        GridSize(columns: 1, rows: 1), GridSize(columns: 2, rows: 1), GridSize(columns: 2, rows: 2),
+        GridSize(columns: 2, rows: 2), GridSize(columns: 3, rows: 3), GridSize(columns: 4, rows: 4),
+        GridSize(columns: 4, rows: 2), GridSize(columns: 6, rows: 3),
     ])
 
     public struct Config: Decodable, Sendable, Equatable {
@@ -175,17 +176,23 @@ public enum ButtonWidget: BuiltInWidget {
         return text
     }
 
-    /// The side of an app icon in grid units. An app icon is the subject of its tile, so it takes the room that the
-    /// tile has: about half of the tile height with a label, and more with no label. A cell is 160 by 180 units.
+    /// A tile with the same number of columns and rows. The other sizes use the wide look.
     static func isSquare(_ size: GridSize) -> Bool {
         size.columns == size.rows
     }
 
+    /// The scale of the symbol and the label.
+    static func contentScale(_ size: GridSize) -> CGFloat {
+        size.rows >= 3 ? 1.5 : 1
+    }
+
+    /// The side of an app icon in grid units. An app icon is the subject of its tile, so it takes the room that the
+    /// tile has: about half of the tile height with a label, and more with no label. A cell is 80 by 80 units.
     static func appIconSide(size: GridSize, hasLabel: Bool) -> CGFloat {
-        switch (size.rows > 1, size.columns > 1) {
-        case (true, _): hasLabel ? 176 : 224
-        case (false, true): hasLabel ? 88 : 124
-        case (false, false): hasLabel ? 80 : 112
+        switch size.rows {
+        case ...2: hasLabel ? 80 : 112
+        case 3: hasLabel ? 140 : 184
+        default: hasLabel ? 176 : 224
         }
     }
 
@@ -277,17 +284,12 @@ private struct ButtonTile: View {
         return WidgetTheme.color(hex: appearance.colorHex) ?? WidgetTheme.tileColor
     }
 
-    private var scale: CGFloat { size.rows > 1 ? 1.5 : 1 }
-
-    /// A grid cell is higher than it is wide. A tile with the same number of columns and rows is thus drawn
-    /// as a square in the middle of its cells.
-    private var isSquare: Bool { ButtonWidget.isSquare(size) }
+    private var scale: CGFloat { ButtonWidget.contentScale(size) }
 
     var body: some View {
         let icon = tileIcon
         let labelText = ButtonWidget.labelText(label: appearance.label, hasIcon: icon != nil, action: config.action)
-        tile(content(icon: icon, labelText: labelText))
-            .aspectRatio(isSquare ? 1 : nil, contentMode: .fit)
+        shaped(tile(content(icon: icon, labelText: labelText)))
             .overlay(alignment: .topTrailing) {
                 if let badge = appearance.badge {
                     Text(badge)
@@ -304,6 +306,16 @@ private struct ButtonTile: View {
             .task {
                 await observer?.run()
             }
+    }
+
+    /// A square tile keeps a 1:1 shape. A wide tile fills all of its cells.
+    /// An aspect ratio of nil is not correct for a wide tile: it takes the ratio of the content.
+    @ViewBuilder private func shaped(_ tile: some View) -> some View {
+        if ButtonWidget.isSquare(size) {
+            tile.aspectRatio(1, contentMode: .fit)
+        } else {
+            tile
+        }
     }
 
     private func tile(_ content: some View) -> some View {

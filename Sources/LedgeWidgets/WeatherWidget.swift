@@ -5,7 +5,7 @@ import SwiftUI
 public enum WeatherWidget: BuiltInWidget {
     public static let type = "core.weather"
     public static let displayName = "Weather"
-    public static let sizeRule = SizeRule.any
+    public static let sizeRule = SizeRule.atLeast(GridSize(columns: 2, rows: 2))
 
     public typealias Config = WeatherConfig
 
@@ -96,8 +96,8 @@ public enum WeatherWidget: BuiltInWidget {
     }
 
     static func detail(for size: GridSize) -> Detail {
-        if size.columns == 1 { return .compact }
-        if size.rows == 1 { return .medium }
+        if size.columns <= 3 { return .compact }
+        if size.rows <= 3 { return .medium }
         return .full
     }
 

@@ -4,6 +4,9 @@ public struct GridSize: Sendable, Hashable {
     public var columns: Int
     public var rows: Int
 
+    /// The one grid that a layout can use. On a 32:9 canvas, each cell is a square.
+    public static let required = GridSize(columns: 32, rows: 9)
+
     public init(columns: Int, rows: Int) {
         self.columns = columns
         self.rows = rows

@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import LedgeCore
 
-private func layout(_ widgets: String, grid: String = #"{"columns":16,"rows":4}"#) -> Data {
+private func layout(_ widgets: String, grid: String = #"{"columns":32,"rows":9}"#) -> Data {
     Data(#"{"version":1,"grid":\#(grid),"pages":[{"name":"p","widgets":[\#(widgets)]}]}"#.utf8)
 }
 
@@ -36,13 +36,29 @@ private func problems(_ widgets: String) throws -> [WidgetProblem?] {
     // Checks each file-level error: parse, version, grid, pages and duplicate id.
     @Test func fileErrors() {
         if case .unparseable = fileError("not json") {} else { Issue.record("expected .unparseable") }
-        #expect(fileError(#"{"version":2,"grid":{"columns":16,"rows":4},"pages":[{"name":"a","widgets":[]}]}"#) == .unsupportedVersion(2))
+        #expect(fileError(#"{"version":2,"grid":{"columns":32,"rows":9},"pages":[{"name":"a","widgets":[]}]}"#) == .unsupportedVersion(2))
         #expect(fileError(#"{"version":1,"grid":{"columns":0,"rows":4},"pages":[{"name":"a","widgets":[]}]}"#) == .invalidGrid)
-        #expect(fileError(#"{"version":1,"grid":{"columns":16,"rows":4},"pages":[]}"#) == .noPages)
-        let dup = #"{"version":1,"grid":{"columns":16,"rows":4},"pages":["#
+        #expect(fileError(#"{"version":1,"grid":{"columns":32,"rows":9},"pages":[]}"#) == .noPages)
+        let dup = #"{"version":1,"grid":{"columns":32,"rows":9},"pages":["#
             + #"{"name":"a","widgets":[\#(widget("a", "t.any", "[0,0,1,1]"))]},"#
             + #"{"name":"b","widgets":[\#(widget("a", "t.any", "[0,0,1,1]"))]}]}"#
         #expect(fileError(dup) == .duplicateID("a"))
+    }
+
+    // Checks that only a 32x9 grid loads: the old 16x4 grid and each near miss give .invalidGrid.
+    @Test func gridMustBe32By9() throws {
+        let text = { (columns: Int, rows: Int) in
+            #"{"version":1,"grid":{"columns":\#(columns),"rows":\#(rows)},"pages":[{"name":"a","widgets":[]}]}"#
+        }
+        #expect(try LayoutLoader.load(Data(text(32, 9).utf8), sizeRule: rules).get().grid == GridSize(columns: 32, rows: 9))
+        for (columns, rows) in [(16, 4), (32, 8), (32, 10), (31, 9), (33, 9), (64, 18), (9, 32), (0, 0), (-32, -9)] {
+            #expect(fileError(text(columns, rows)) == .invalidGrid, "grid \(columns)x\(rows)")
+        }
+    }
+
+    // Checks that the invalid-grid message names the one allowed grid.
+    @Test func invalidGridMessage() {
+        #expect(LayoutFileError.invalidGrid.message == "The grid must be 32 columns and 9 rows.")
     }
 
     // Checks the depth limit of the layout file: 64 levels load, 65 and 400 give .unparseable with no crash.
@@ -50,7 +66,7 @@ private func problems(_ widgets: String) throws -> [WidgetProblem?] {
         func text(_ depth: Int) -> String {
             // The outer object is one level, so the extra field holds depth - 1 levels.
             let extra = String(repeating: "[", count: depth - 1) + String(repeating: "]", count: depth - 1)
-            return #"{"version":1,"grid":{"columns":4,"rows":2},"pages":[{"name":"P","widgets":[]}],"extra":"# + extra + "}"
+            return #"{"version":1,"grid":{"columns":32,"rows":9},"pages":[{"name":"P","widgets":[]}],"extra":"# + extra + "}"
         }
         #expect(JSONDepth.maximum(in: Data(text(64).utf8)) == 64)
         #expect(try LayoutLoader.load(Data(text(64).utf8), sizeRule: rules).get().pages.count == 1)
@@ -70,7 +86,7 @@ private func problems(_ widgets: String) throws -> [WidgetProblem?] {
         let widgets = [
             widget("a", "t.any", "[0,0,2,2]"),
             widget("b", "nope.type", "[8,0,1,1]"),
-            widget("c", "t.any", "[15,0,2,1]"),
+            widget("c", "t.any", "[31,0,2,1]"),
             widget("d", "t.one", "[4,0,2,1]"),
             widget("e", "t.any", "[1,1,2,2]"),
             widget("f", "t.any", "[6,0,1,1]"),
@@ -93,7 +109,7 @@ private func problems(_ widgets: String) throws -> [WidgetProblem?] {
 
     // Checks that an out-of-bounds widget does not cause an overlap problem on a later widget.
     @Test func outOfBoundsWidgetDoesNotBlockOthers() throws {
-        let widgets = [widget("a", "t.any", "[14,0,4,1]"), widget("b", "t.any", "[15,0,1,1]")]
+        let widgets = [widget("a", "t.any", "[30,0,4,1]"), widget("b", "t.any", "[31,0,1,1]")]
             .joined(separator: ",")
         let result = try problems(widgets)
         #expect(result == [.outOfBounds, nil])
@@ -104,7 +120,7 @@ private func problems(_ widgets: String) throws -> [WidgetProblem?] {
         let page = { (name: String, id: String) in
             #"{"name":"\#(name)","widgets":[\#(widget(id, "t.any", "[0,0,2,2]"))]}"#
         }
-        let text = #"{"version":1,"grid":{"columns":16,"rows":4},"pages":[\#(page("a", "x")),\#(page("b", "y"))]}"#
+        let text = #"{"version":1,"grid":{"columns":32,"rows":9},"pages":[\#(page("a", "x")),\#(page("b", "y"))]}"#
         let validated = try LayoutLoader.load(Data(text.utf8), sizeRule: rules).get()
         #expect(validated.pages.flatMap(\.widgets).map(\.problem) == [nil, nil])
     }
@@ -118,7 +134,7 @@ private func problems(_ widgets: String) throws -> [WidgetProblem?] {
             let pageList = pages.enumerated()
                 .map { #"{"name":"p\#($0.offset)","widgets":[\#($0.element)]}"# }
                 .joined(separator: ",")
-            let text = #"{"version":1,"grid":{"columns":16,"rows":4},"pages":[\#(pageList)]}"#
+            let text = #"{"version":1,"grid":{"columns":32,"rows":9},"pages":[\#(pageList)]}"#
             return try LayoutLoader.load(Data(text.utf8), sizeRule: rules).get()
         }
 
@@ -147,7 +163,7 @@ private func problems(_ widgets: String) throws -> [WidgetProblem?] {
     // multi) or a now-playing widget, and for nothing else.
     @Test func needsAccessibility() throws {
         let load = { (widgets: [String]) throws -> ValidatedLayout in
-            let text = #"{"version":1,"grid":{"columns":16,"rows":4},"pages":[{"name":"p","widgets":[\#(widgets.joined(separator: ","))]}]}"#
+            let text = #"{"version":1,"grid":{"columns":32,"rows":9},"pages":[{"name":"p","widgets":[\#(widgets.joined(separator: ","))]}]}"#
             return try LayoutLoader.load(Data(text.utf8), sizeRule: rules).get()
         }
         let button = { (id: String, action: String) in

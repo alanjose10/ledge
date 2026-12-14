@@ -5,9 +5,7 @@ import SwiftUI
 public enum ClaudeSessionsWidget: BuiltInWidget {
     public static let type = "claude.sessions"
     public static let displayName = "Claude Code sessions"
-    public static let sizeRule = SizeRule.fixed([
-        GridSize(columns: 4, rows: 2), GridSize(columns: 4, rows: 4), GridSize(columns: 6, rows: 4),
-    ])
+    public static let sizeRule = SizeRule.atLeast(GridSize(columns: 8, rows: 4))
 
     static let pattern = TopicPattern.prefix("claude.session.")
 
@@ -67,9 +65,9 @@ public enum ClaudeSessionsWidget: BuiltInWidget {
         state == .needsYou
     }
 
-    /// The fixed word at the right of a needs-you row. Only the 6-column size has the width for it.
+    /// The fixed word at the right of a needs-you row. Only a tile of 10 or more columns has the width for it.
     static func stateWord(_ state: ClaudeSessionState, size: GridSize) -> String? {
-        state == .needsYou && size.columns >= 6 ? "needs you" : nil
+        state == .needsYou && size.columns >= 10 ? "needs you" : nil
     }
 
     /// The sizes of one row, in multiples of the grid unit.
@@ -84,9 +82,9 @@ public enum ClaudeSessionsWidget: BuiltInWidget {
         var cornerRadius: CGFloat
     }
 
-    /// A person reads the 4-row sizes from a distance, so their rows are about 1.36 times larger than in 4×2.
+    /// A person reads a tall tile from a distance, so its rows are about 1.36 times larger than in a 4-row tile.
     static func rowStyle(for size: GridSize) -> RowStyle {
-        size.rows >= 4
+        size.rows >= 5
             ? RowStyle(fontSize: 30, dotSize: 19, spacing: 16, rowHeight: 60, inset: 14, gap: 3, cornerRadius: 14)
             : RowStyle(fontSize: 22, dotSize: 14, spacing: 12, rowHeight: 44, inset: 10, gap: 2, cornerRadius: 10)
     }

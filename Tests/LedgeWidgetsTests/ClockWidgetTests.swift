@@ -12,6 +12,17 @@ private func config(_ json: String) throws -> ClockWidget.Config {
     let utc = TimeZone(identifier: "UTC")!
     let enUS = Locale(identifier: "en_US")
 
+    // Checks that a 2-row clock has no date and the small time, and that 3 or more rows give both large.
+    @Test func lookBySize() throws {
+        let c = try config("{}")
+        let low = GridSize(columns: 8, rows: 2), tall = GridSize(columns: 4, rows: 3)
+        #expect(!ClockWidget.showsDate(config: c, size: low))
+        #expect(ClockWidget.showsDate(config: c, size: tall))
+        #expect(!ClockWidget.showsDate(config: try config(#"{"showDate":false}"#), size: tall))
+        #expect(ClockWidget.timeSize(for: low) == 84)
+        #expect(ClockWidget.timeSize(for: tall) == 132)
+    }
+
     // An empty config gets the documented defaults.
     @Test func defaults() throws {
         let c = try config("{}")

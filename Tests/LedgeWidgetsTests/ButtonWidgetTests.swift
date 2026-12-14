@@ -212,21 +212,29 @@ private func config(_ json: String) throws -> ButtonWidget.Config {
         registerBuiltIns(registry)
         let clock = registry.sizeRule(for: "core.clock")
         let button = registry.sizeRule(for: "core.button")
-        #expect(clock?.allows(GridSize(columns: 3, rows: 2)) == true)
-        #expect(clock?.allows(GridSize(columns: 1, rows: 1)) == false)
-        #expect(button?.allows(GridSize(columns: 1, rows: 1)) == true)
-        #expect(button?.allows(GridSize(columns: 3, rows: 1)) == false)
+        #expect(clock?.allows(GridSize(columns: 4, rows: 2)) == true)
+        #expect(clock?.allows(GridSize(columns: 8, rows: 5)) == true)
+        #expect(clock?.allows(GridSize(columns: 3, rows: 2)) == false)
+        #expect(clock?.allows(GridSize(columns: 4, rows: 1)) == false)
+        #expect(button?.allows(GridSize(columns: 2, rows: 2)) == true)
+        #expect(button?.allows(GridSize(columns: 6, rows: 3)) == true)
+        #expect(button?.allows(GridSize(columns: 1, rows: 1)) == false)
+        #expect(button?.allows(GridSize(columns: 5, rows: 5)) == false)
     }
 
+    // Checks that an app icon, with and without a label, fits in each button size.
     @Test func appIconUsesTheRoomOfTheTile() {
-        let small = GridSize(columns: 1, rows: 1), wide = GridSize(columns: 2, rows: 1), large = GridSize(columns: 2, rows: 2)
-        // A cell is 160 by 180 units, and the tile content has an inset of about 16 units at each side.
-        let room: [(GridSize, CGFloat, CGFloat)] = [(small, 128, 148), (wide, 288, 148), (large, 288, 328)]
+        let large = GridSize(columns: 4, rows: 4)
+        // A cell is 80 by 80 units, and the tile content has an inset of 16 units at each side.
+        let room: [(GridSize, CGFloat, CGFloat)] = [
+            (GridSize(columns: 2, rows: 2), 128, 128), (GridSize(columns: 4, rows: 2), 288, 128),
+            (GridSize(columns: 3, rows: 3), 208, 208), (GridSize(columns: 6, rows: 3), 448, 208), (large, 288, 288),
+        ]
         for (size, width, height) in room {
             let withLabel = ButtonWidget.appIconSide(size: size, hasLabel: true)
             let alone = ButtonWidget.appIconSide(size: size, hasLabel: false)
             // The label needs one line of text and the spacing below the icon.
-            let label: CGFloat = size.rows > 1 ? 60 : 44
+            let label: CGFloat = size.rows > 2 ? 60 : 44
             #expect(alone > withLabel)
             #expect(alone <= min(width, height))
             #expect(withLabel + label <= height)
@@ -234,13 +242,28 @@ private func config(_ json: String) throws -> ButtonWidget.Config {
         }
         // The icon takes about half of the height of the largest tile.
         #expect(ButtonWidget.appIconSide(size: large, hasLabel: true) >= 160)
+        // A 3-row tile has a larger icon than a 2-row tile.
+        #expect(
+            ButtonWidget.appIconSide(size: GridSize(columns: 3, rows: 3), hasLabel: true)
+                > ButtonWidget.appIconSide(size: GridSize(columns: 2, rows: 2), hasLabel: true) * 1.5)
+    }
+
+    // Checks that tiles of 3 or more rows draw the symbol and the label 1.5 times larger.
+    @Test func contentScaleByRows() {
+        #expect(ButtonWidget.contentScale(GridSize(columns: 2, rows: 2)) == 1)
+        #expect(ButtonWidget.contentScale(GridSize(columns: 4, rows: 2)) == 1)
+        #expect(ButtonWidget.contentScale(GridSize(columns: 3, rows: 3)) == 1.5)
+        #expect(ButtonWidget.contentScale(GridSize(columns: 6, rows: 3)) == 1.5)
+        #expect(ButtonWidget.contentScale(GridSize(columns: 4, rows: 4)) == 1.5)
     }
 
     // Checks that only a tile with the same number of columns and rows is drawn as a square.
     @Test func sameCountTilesAreSquares() {
-        #expect(ButtonWidget.isSquare(GridSize(columns: 1, rows: 1)))
         #expect(ButtonWidget.isSquare(GridSize(columns: 2, rows: 2)))
-        #expect(!ButtonWidget.isSquare(GridSize(columns: 2, rows: 1)))
+        #expect(ButtonWidget.isSquare(GridSize(columns: 3, rows: 3)))
+        #expect(ButtonWidget.isSquare(GridSize(columns: 4, rows: 4)))
+        #expect(!ButtonWidget.isSquare(GridSize(columns: 4, rows: 2)))
+        #expect(!ButtonWidget.isSquare(GridSize(columns: 6, rows: 3)))
     }
 
     // A holdAction decodes as an action, and a config without it gives nil.
@@ -272,8 +295,8 @@ private func config(_ json: String) throws -> ButtonWidget.Config {
 
     // A keystroke that only a holdAction holds makes the layout need the Accessibility permission.
     @Test func needsAccessibilityFromHoldAction() throws {
-        let widget = #"{"id":"a","type":"t.any","frame":[0,0,1,1],"config":{"action":{"kind":"page","to":"next"},"holdAction":{"kind":"keystroke","keys":"cmd+l"}}}"#
-        let text = #"{"version":1,"grid":{"columns":16,"rows":4},"pages":[{"name":"p","widgets":[\#(widget)]}]}"#
+        let widget = #"{"id":"a","type":"t.any","frame":[0,0,2,2],"config":{"action":{"kind":"page","to":"next"},"holdAction":{"kind":"keystroke","keys":"cmd+l"}}}"#
+        let text = #"{"version":1,"grid":{"columns":32,"rows":9},"pages":[{"name":"p","widgets":[\#(widget)]}]}"#
         let layout = try LayoutLoader.load(Data(text.utf8), sizeRule: { _ in .any }).get()
         #expect(layout.needsAccessibility)
     }

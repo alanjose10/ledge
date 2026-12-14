@@ -4,9 +4,7 @@ import SwiftUI
 public enum ClockWidget: BuiltInWidget {
     public static let type = "core.clock"
     public static let displayName = "Clock"
-    public static let sizeRule = SizeRule.fixed([
-        GridSize(columns: 2, rows: 1), GridSize(columns: 3, rows: 2), GridSize(columns: 4, rows: 2),
-    ])
+    public static let sizeRule = SizeRule.atLeast(GridSize(columns: 4, rows: 2))
 
     public struct Config: Decodable, Sendable, Equatable {
         public var hour24: Bool?
@@ -62,6 +60,16 @@ public enum ClockWidget: BuiltInWidget {
         return formatter.string(from: date)
     }
 
+    /// A 2-row tile has room only for the time.
+    static func showsDate(config: Config, size: GridSize) -> Bool {
+        config.showDate && size.rows >= 3
+    }
+
+    /// The font size of the time in grid units.
+    static func timeSize(for size: GridSize) -> CGFloat {
+        size.rows >= 3 ? 132 : 84
+    }
+
     @MainActor public static func body(config: Config, context: WidgetContext) -> some View {
         ClockView(config: config, size: context.size, unit: context.metrics.unit)
     }
@@ -72,8 +80,8 @@ private struct ClockView: View {
     let size: GridSize
     let unit: CGFloat
 
-    private var showsDate: Bool { config.showDate && size.rows > 1 }
-    private var timeFont: CGFloat { (size.rows > 1 ? 132 : 84) * unit }
+    private var showsDate: Bool { ClockWidget.showsDate(config: config, size: size) }
+    private var timeFont: CGFloat { ClockWidget.timeSize(for: size) * unit }
 
     var body: some View {
         // The minute schedule keeps the redraw rate low when seconds are off.

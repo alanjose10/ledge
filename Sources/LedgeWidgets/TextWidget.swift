@@ -4,7 +4,7 @@ import SwiftUI
 public enum TextWidget: BuiltInWidget {
     public static let type = "core.text"
     public static let displayName = "Text"
-    public static let sizeRule = SizeRule.any
+    public static let sizeRule = SizeRule.atLeast(GridSize(columns: 2, rows: 2))
 
     public typealias Config = TopicWidgetConfig
 

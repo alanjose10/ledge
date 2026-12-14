@@ -90,16 +90,16 @@ import Testing
     private func layout(_ widgets: [PlacedWidget], second: [PlacedWidget]? = nil) -> ValidatedLayout {
         var pages = [ValidatedPage(name: "a", widgets: widgets)]
         if let second { pages.append(ValidatedPage(name: "b", widgets: second)) }
-        return ValidatedLayout(grid: GridSize(columns: 16, rows: 4), pages: pages)
+        return ValidatedLayout(grid: GridSize.required, pages: pages)
     }
 
     private func slider(_ json: String = #"{"control":"volume"}"#, problem: WidgetProblem? = nil, type: String = "core.slider") throws -> PlacedWidget {
         PlacedWidget(
-            spec: WidgetSpec(id: "s", type: type, frame: GridFrame(x: 10, y: 3, w: 3, h: 1), config: try JSONDecoder().decode(JSONValue.self, from: Data(json.utf8))),
+            spec: WidgetSpec(id: "s", type: type, frame: GridFrame(x: 20, y: 7, w: 6, h: 2), config: try JSONDecoder().decode(JSONValue.self, from: Data(json.utf8))),
             problem: problem)
     }
 
-    private let metrics = GridMetrics(container: CGSize(width: 2560, height: 720), grid: GridSize(columns: 16, rows: 4))
+    private let metrics = GridMetrics(container: CGSize(width: 2560, height: 720), grid: GridSize.required)
 
     // Checks the hit test inside the slider rectangle, outside it and in the 4-point inset.
     @Test func dragTargetHit() throws {

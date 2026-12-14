@@ -39,11 +39,24 @@ import LedgeCore
         #expect(TimerWidget.timeText(-4) == "0:00")
     }
 
-    // Checks that only a 1×1 tile drops the detail.
+    // Checks that only a 2×2 tile drops the detail.
     @Test func detailBySize() {
-        #expect(!TimerWidget.showsDetail(GridSize(columns: 1, rows: 1)))
-        #expect(TimerWidget.showsDetail(GridSize(columns: 2, rows: 1)))
-        #expect(TimerWidget.showsDetail(GridSize(columns: 1, rows: 2)))
+        #expect(!TimerWidget.showsDetail(GridSize(columns: 2, rows: 2)))
+        #expect(TimerWidget.showsDetail(GridSize(columns: 3, rows: 2)))
+        #expect(TimerWidget.showsDetail(GridSize(columns: 2, rows: 3)))
+        #expect(TimerWidget.showsDetail(GridSize(columns: 4, rows: 2)))
+        #expect(TimerWidget.showsDetail(GridSize(columns: 2, rows: 4)))
+    }
+
+    // Checks the time font size: small in a 2-column tile, and large from 3 columns and 3 rows.
+    @Test func timeSizeBySize() {
+        #expect(TimerWidget.timeSize(for: GridSize(columns: 2, rows: 2)) == 32)
+        #expect(TimerWidget.timeSize(for: GridSize(columns: 2, rows: 3)) == 44)
+        #expect(TimerWidget.timeSize(for: GridSize(columns: 2, rows: 9)) == 44)
+        #expect(TimerWidget.timeSize(for: GridSize(columns: 3, rows: 2)) == 64)
+        #expect(TimerWidget.timeSize(for: GridSize(columns: 8, rows: 2)) == 64)
+        #expect(TimerWidget.timeSize(for: GridSize(columns: 3, rows: 3)) == 90)
+        #expect(TimerWidget.timeSize(for: GridSize(columns: 4, rows: 4)) == 90)
     }
 
     // Checks that an id that is not a topic segment gives an error tile, and that a valid id gives none.
