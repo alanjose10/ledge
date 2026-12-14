@@ -67,7 +67,7 @@ public struct GridView: View {
                         .placed(in: metrics.rect(for: cell))
                 }
                 // One flat list keyed by identity: a page change only flips `shown`, so a kept view is never rebuilt.
-                ForEach(layout.renderedWidgets(pageIndex: model.pageIndex, keepsLoaded: registry.keepsLoaded(type:)),
+                ForEach(layout.renderedWidgets(pageIndex: model.pageIndex, leavingPageIndex: nil, keepsLoaded: registry.keepsLoaded(type:)),
                     id: \.widget.viewIdentity
                 ) { entry in
                     widgetView(entry.widget, metrics: metrics)
