@@ -97,11 +97,13 @@ There is no CI. No test runs automatically on a merge.
 
 ## Docs and text
 
-- Write all prose in ASD-STE100 Simplified Technical English. This includes the README, comments, commit messages, PR text and docs:
+- Write code comments, commit messages, PR text and design docs in ASD-STE100 Simplified Technical English:
   - Use approved words. Write one topic in each sentence.
   - Use at most 20 words in an instruction and 25 words in a description.
   - Use the active voice. Use imperative verbs for instructions.
   - Do not use -ing verb forms.
+- STE does not apply to the README. Write the README in plain, natural English.
+  A change to the README keeps every fact: config fields, limits, permissions, security rules and checklist items.
 - Write code comments only for a reason that is not obvious.
 - Update the README with each feature: config fields, sizes, actions, permissions, what leaves the Mac and checklist items.
 - Design docs (specs, plans, deviations logs, handoffs) live only on the branch `alan/design-docs`, in the worktree `.worktrees/design-docs`.

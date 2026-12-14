@@ -1,0 +1,332 @@
+{
+  "version": 1,
+  "grid": {
+    "columns": 16,
+    "rows": 4
+  },
+  "pages": [
+    {
+      "name": "Main",
+      "widgets": [
+        {
+          "id": "system",
+          "type": "core.system-graph",
+          "frame": [
+            0,
+            0,
+            3,
+            2
+          ],
+          "config": {}
+        },
+        {
+          "id": "pet",
+          "type": "claude.pet",
+          "frame": [
+            0,
+            2,
+            3,
+            2
+          ],
+          "config": {}
+        },
+        {
+          "id": "claude",
+          "type": "claude.sessions",
+          "frame": [
+            3,
+            0,
+            4,
+            4
+          ]
+        },
+        {
+          "id": "usage",
+          "type": "core.usage",
+          "frame": [
+            7,
+            0,
+            3,
+            4
+          ],
+          "config": {
+            "topic": "usage.claude"
+          }
+        },
+        {
+          "id": "calendar",
+          "type": "core.calendar",
+          "frame": [
+            10,
+            2,
+            3,
+            2
+          ]
+        },
+        {
+          "id": "now-playing",
+          "type": "core.now-playing",
+          "frame": [
+            13,
+            0,
+            3,
+            2
+          ]
+        },
+        {
+          "id": "clock",
+          "type": "core.clock",
+          "frame": [
+            13,
+            2,
+            3,
+            2
+          ]
+        },
+        {
+          "id": "safari",
+          "type": "core.button",
+          "frame": [
+            10,
+            0,
+            1,
+            1
+          ],
+          "config": {
+            "icon": "app",
+            "label": "Safari",
+            "action": {
+              "kind": "open-app",
+              "bundleId": "com.apple.Safari"
+            }
+          }
+        },
+        {
+          "id": "terminal",
+          "type": "core.button",
+          "frame": [
+            11,
+            0,
+            1,
+            1
+          ],
+          "config": {
+            "icon": "app",
+            "label": "Terminal",
+            "action": {
+              "kind": "open-app",
+              "bundleId": "com.apple.Terminal"
+            }
+          }
+        },
+        {
+          "id": "music",
+          "type": "core.button",
+          "frame": [
+            12,
+            0,
+            1,
+            1
+          ],
+          "config": {
+            "icon": "app",
+            "label": "Music",
+            "action": {
+              "kind": "open-app",
+              "bundleId": "com.apple.Music"
+            }
+          }
+        },
+        {
+          "id": "notes",
+          "type": "core.button",
+          "frame": [
+            10,
+            1,
+            1,
+            1
+          ],
+          "config": {
+            "icon": "app",
+            "label": "Notes",
+            "action": {
+              "kind": "open-app",
+              "bundleId": "com.apple.Notes"
+            }
+          }
+        },
+        {
+          "id": "calendar-app",
+          "type": "core.button",
+          "frame": [
+            11,
+            1,
+            1,
+            1
+          ],
+          "config": {
+            "icon": "app",
+            "label": "Calendar",
+            "action": {
+              "kind": "open-app",
+              "bundleId": "com.apple.iCal"
+            }
+          }
+        },
+        {
+          "id": "settings",
+          "type": "core.button",
+          "frame": [
+            12,
+            1,
+            1,
+            1
+          ],
+          "config": {
+            "icon": "app",
+            "label": "Settings",
+            "action": {
+              "kind": "open-app",
+              "bundleId": "com.apple.systempreferences"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Weather & focus",
+      "widgets": [
+        {
+          "id": "m5-weather-big",
+          "type": "core.weather",
+          "frame": [
+            0,
+            0,
+            3,
+            2
+          ],
+          "config": {
+            "city": "London",
+            "country": "GB"
+          }
+        },
+        {
+          "id": "m5-weather-f",
+          "type": "core.weather",
+          "frame": [
+            3,
+            0,
+            2,
+            1
+          ],
+          "config": {
+            "city": "London",
+            "country": "GB",
+            "units": "fahrenheit"
+          }
+        },
+        {
+          "id": "m5-weather-small",
+          "type": "core.weather",
+          "frame": [
+            3,
+            1,
+            1,
+            1
+          ],
+          "config": {
+            "city": "London",
+            "country": "GB"
+          }
+        },
+        {
+          "id": "focus",
+          "type": "core.timer",
+          "frame": [
+            0,
+            2,
+            2,
+            2
+          ],
+          "config": {
+            "label": "Focus",
+            "minutes": 25
+          }
+        },
+        {
+          "id": "timer-pause-2x1",
+          "type": "core.timer",
+          "frame": [
+            2,
+            2,
+            2,
+            1
+          ],
+          "config": {
+            "label": "Break",
+            "minutes": 10
+          }
+        },
+        {
+          "id": "timer-run-1x1",
+          "type": "core.timer",
+          "frame": [
+            2,
+            3,
+            1,
+            1
+          ],
+          "config": {
+            "label": "One",
+            "minutes": 1
+          }
+        },
+        {
+          "id": "m5-reset-focus",
+          "type": "core.button",
+          "frame": [
+            3,
+            3,
+            1,
+            1
+          ],
+          "config": {
+            "icon": "arrow.counterclockwise",
+            "label": "Reset Focus",
+            "action": {
+              "kind": "timer",
+              "id": "focus",
+              "op": "reset"
+            }
+          }
+        },
+        {
+          "id": "m6-volume",
+          "type": "core.slider",
+          "frame": [
+            5,
+            0,
+            1,
+            2
+          ],
+          "config": {
+            "control": "volume"
+          }
+        },
+        {
+          "id": "m6-edge",
+          "type": "core.slider",
+          "frame": [
+            6,
+            0,
+            1,
+            2
+          ],
+          "config": {
+            "control": "edgeBrightness"
+          }
+        }
+      ]
+    }
+  ]
+}
