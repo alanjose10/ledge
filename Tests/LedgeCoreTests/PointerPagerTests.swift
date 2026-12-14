@@ -281,4 +281,69 @@ import Testing
         _ = pager.scroll(wheel(-1, at: 0))
         #expect(pager.mouseUp(at: pt(380, 100)).page == .next)
     }
+
+    // MARK: Side-scroll targets
+
+    // Checks that a long horizontal drag that starts on a side-scroll target passes each event and gives no page.
+    @Test func sideScrollDragPasses() {
+        var pager = PointerPager()
+        #expect(pager.mouseDown(at: pt(500, 100), unit: 1, onDragTarget: false, onSideScrollTarget: true, time: 0) == .pass)
+        #expect(pager.mouseDragged(to: pt(505, 100), time: 0) == .pass)
+        #expect(pager.mouseDragged(to: pt(489, 100), time: 0) == .pass)
+        #expect(pager.mouseDragged(to: pt(300, 100), time: 0) == .pass)
+        #expect(pager.mouseUp(at: pt(300, 100)) == .pass)
+    }
+
+    private func over(_ sample: ScrollSample) -> ScrollSample {
+        var sample = sample
+        sample.overSideScroll = true
+        return sample
+    }
+
+    // Checks that a trackpad swipe that starts over a side-scroll target passes, with its momentum, and gives no page.
+    @Test func trackpadStartedOverSideScrollPasses() {
+        var pager = PointerPager()
+        #expect(pager.scroll(over(trackpad(0, 0, .began))) == .pass)
+        // The pointer leaves the tile: the decision of the start stays.
+        for _ in 1...10 { #expect(pager.scroll(trackpad(-10, 0, .changed)) == .pass) }
+        #expect(pager.scroll(trackpad(0, 0, .ended)) == .pass)
+        for _ in 1...5 { #expect(pager.scroll(trackpad(-20, 0, .none, momentum: true)) == .pass) }
+    }
+
+    // Checks that a trackpad swipe that starts outside a side-scroll target pages once, also when it moves over the tile.
+    @Test func trackpadStartedOutsideStillPages() {
+        var pager = PointerPager()
+        _ = pager.scroll(trackpad(0, 0, .began))
+        var pages: [Int: PageTarget] = [:]
+        for i in 1...10 {
+            let d = pager.scroll(over(trackpad(-10, 0, .changed)))
+            #expect(d.forward == false)
+            if let page = d.page { pages[i] = page }
+        }
+        #expect(pages == [6: .next])
+        _ = pager.scroll(over(trackpad(0, 0, .ended)))
+        #expect(pager.scroll(over(trackpad(-20, 0, .none, momentum: true))) == .drop)
+    }
+
+    // Checks that the next gesture decides again: a swipe outside the tile after a swipe on it pages.
+    @Test func nextGestureDecidesAgain() {
+        var pager = PointerPager()
+        _ = pager.scroll(over(trackpad(0, 0, .began)))
+        for _ in 1...10 { _ = pager.scroll(trackpad(-10, 0, .changed)) }
+        _ = pager.scroll(trackpad(0, 0, .ended))
+        _ = pager.scroll(trackpad(0, 0, .began))
+        var pages: [PageTarget] = []
+        for _ in 1...10 { if let page = pager.scroll(trackpad(-10, 0, .changed)).page { pages.append(page) } }
+        #expect(pages == [.next])
+    }
+
+    // Checks that a wheel burst that starts over a side-scroll target passes, and a burst after a 0.31 s pause outside pages.
+    @Test func wheelStartedOverSideScrollPasses() {
+        var pager = PointerPager()
+        #expect(pager.scroll(over(wheel(-1, at: 0))) == .pass)
+        #expect(pager.scroll(wheel(-1, at: 0.29)) == .pass)
+        let outside = pager.scroll(wheel(-1, at: 0.6))
+        #expect(outside.forward == false)
+        #expect(outside.page == .next)
+    }
 }

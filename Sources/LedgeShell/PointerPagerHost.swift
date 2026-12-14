@@ -3,7 +3,8 @@ import LedgeCore
 import LedgeServices
 import LedgeWidgets
 
-/// Gives the mouse events of one dashboard window to a `PointerPager`. A horizontal drag or scroll changes the page.
+/// Gives the mouse events of one dashboard window to a `PointerPager`. A horizontal drag or scroll changes the page,
+/// except a gesture that starts on a slider or on a side-scroll web tile.
 @MainActor final class PointerPagerHost {
     private unowned let window: NSWindow
     private let model: DashboardModel
@@ -33,13 +34,18 @@ import LedgeWidgets
         case .leftMouseDown:
             let point = topLeftPoint(of: event, in: content)
             var onDragTarget = false
+            var onSideScrollTarget = false
             var unit: CGFloat = 1
             if let layout = model.layout {
                 let metrics = GridMetrics(container: content.bounds.size, grid: layout.grid)
                 onDragTarget = DragTargets.contains(point, layout: layout, pageIndex: model.pageIndex, metrics: metrics)
+                onSideScrollTarget = SideScrollTargets.contains(
+                    point, layout: layout, pageIndex: model.pageIndex, metrics: metrics)
                 unit = metrics.unit
             }
-            decision = pager.mouseDown(at: point, unit: unit, onDragTarget: onDragTarget, time: event.timestamp)
+            decision = pager.mouseDown(
+                at: point, unit: unit, onDragTarget: onDragTarget, onSideScrollTarget: onSideScrollTarget,
+                time: event.timestamp)
         case .leftMouseDragged:
             decision = pager.mouseDragged(to: topLeftPoint(of: event, in: content), time: event.timestamp)
         case .leftMouseUp:
@@ -49,7 +55,7 @@ import LedgeWidgets
                 ScrollSample(
                     dx: event.scrollingDeltaX, dy: event.scrollingDeltaY, precise: event.hasPreciseScrollingDeltas,
                     phase: Self.phase(event.phase), momentum: !event.momentumPhase.isEmpty,
-                    time: event.timestamp))
+                    time: event.timestamp, overSideScroll: isOverSideScroll(event, in: content)))
         }
 
         if decision.cancelPress { cancelPress() }
@@ -58,6 +64,13 @@ import LedgeWidgets
             try? model.switchPage(target)
         }
         return decision.forward
+    }
+
+    private func isOverSideScroll(_ event: NSEvent, in content: NSView) -> Bool {
+        guard let layout = model.layout else { return false }
+        return SideScrollTargets.contains(
+            topLeftPoint(of: event, in: content), layout: layout, pageIndex: model.pageIndex,
+            metrics: GridMetrics(container: content.bounds.size, grid: layout.grid))
     }
 
     private func topLeftPoint(of event: NSEvent, in content: NSView) -> CGPoint {

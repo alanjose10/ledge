@@ -97,7 +97,8 @@ public protocol OtherAppPosting: Sendable {
         switch output {
         case .release:
             await tap(at: point)
-        case .scroll(let dy, let phase):
+        // Another app has no side-scroll targets, so `dx` is always 0 here.
+        case .scroll(_, let dy, let phase):
             let whole = rounder.whole(dy, starts: phase == .began, ends: phase == .ended)
             let target = gesture.scroll(phase) {
                 let window = pick(at: point)
@@ -107,7 +108,7 @@ public protocol OtherAppPosting: Sendable {
             guard let target else { return }
             post(.scroll(dy: whole, scrollPhase: ScrollEventValues.scrollPhase(phase), momentumPhase: 0),
                  to: target, at: point)
-        case .momentum(let dy, let phase):
+        case .momentum(_, let dy, let phase):
             let whole = rounder.whole(dy, starts: phase == .begin, ends: phase == .end)
             guard let target = gesture.momentum(phase) else { return }
             post(.scroll(dy: whole, scrollPhase: 0, momentumPhase: ScrollEventValues.momentumPhase(phase)),

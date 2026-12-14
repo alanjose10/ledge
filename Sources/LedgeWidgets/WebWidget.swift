@@ -28,10 +28,12 @@ public enum WebWidget: BuiltInWidget {
         public var keepData: Bool
         /// When true, a tap on a text field of the page starts typing mode: the dashboard takes the keyboard.
         public var keyboard: Bool
+        /// When true, a sideways gesture on the tile scrolls the page sideways and does not change the dashboard page.
+        public var sideScroll: Bool
 
         public init(
             url: URL, refreshSeconds: Double? = nil, zoom: Double = 1, autoplay: Bool = false, keepData: Bool = false,
-            keyboard: Bool = false
+            keyboard: Bool = false, sideScroll: Bool = false
         ) {
             self.url = url
             self.refreshSeconds = refreshSeconds
@@ -39,9 +41,10 @@ public enum WebWidget: BuiltInWidget {
             self.autoplay = autoplay
             self.keepData = keepData
             self.keyboard = keyboard
+            self.sideScroll = sideScroll
         }
 
-        private enum Key: String, CodingKey { case url, refreshSeconds, zoom, autoplay, keepData, keyboard }
+        private enum Key: String, CodingKey { case url, refreshSeconds, zoom, autoplay, keepData, keyboard, sideScroll }
 
         public init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: Key.self)
@@ -64,6 +67,7 @@ public enum WebWidget: BuiltInWidget {
             autoplay = try c.decodeIfPresent(Bool.self, forKey: .autoplay) ?? false
             keepData = try c.decodeIfPresent(Bool.self, forKey: .keepData) ?? false
             keyboard = try c.decodeIfPresent(Bool.self, forKey: .keyboard) ?? false
+            sideScroll = try c.decodeIfPresent(Bool.self, forKey: .sideScroll) ?? false
         }
     }
 
@@ -120,6 +124,22 @@ public enum WebWidget: BuiltInWidget {
         let info = Bundle(path: "/Applications/Safari.app")?.infoDictionary
         return applicationName(safariVersion: info?["CFBundleShortVersionString"] as? String)
     }()
+
+    /// The configuration of each tile page. The typing script needs the coordinator, so the tile adds it after.
+    @MainActor static func pageConfiguration(config: Config, store: DataStoreChoice) -> WKWebViewConfiguration {
+        let configuration = WKWebViewConfiguration()
+        // `.default()` is never used: it is shared, so one tile could give its data to another.
+        configuration.websiteDataStore =
+            switch store {
+            case .nonPersistent: .nonPersistent()
+            case .persistent(let id): WKWebsiteDataStore(forIdentifier: id)
+            }
+        configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
+        configuration.mediaTypesRequiringUserActionForPlayback = mediaTypesRequiringUserAction(autoplay: config.autoplay)
+        configuration.applicationNameForUserAgent = userAgentApplicationName
+        WebScrollbars.install(in: configuration.userContentController)
+        return configuration
+    }
 
     enum NavigationKind {
         case mainFrame, subframe, newWindow
@@ -408,16 +428,7 @@ private struct WebPageView: NSViewRepresentable {
     }
 
     func makeNSView(context: Context) -> WebTileContainer {
-        let configuration = WKWebViewConfiguration()
-        // `.default()` is never used: it is shared, so one tile could give its data to another.
-        configuration.websiteDataStore =
-            switch store {
-            case .nonPersistent: .nonPersistent()
-            case .persistent(let id): WKWebsiteDataStore(forIdentifier: id)
-            }
-        configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
-        configuration.mediaTypesRequiringUserActionForPlayback = WebWidget.mediaTypesRequiringUserAction(autoplay: config.autoplay)
-        configuration.applicationNameForUserAgent = WebWidget.userAgentApplicationName
+        let configuration = WebWidget.pageConfiguration(config: config, store: store)
         if config.keyboard {
             WebTypingScript.install(in: configuration.userContentController, handler: context.coordinator)
             context.coordinator.typingScriptInstalled = true

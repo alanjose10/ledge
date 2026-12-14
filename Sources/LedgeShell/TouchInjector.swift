@@ -157,18 +157,20 @@ import IOKit.pwr_mgt
 
         var point: CGPoint?
         var onDragTarget = false
+        var onSideScrollTarget = false
         if let screen {
             let mapped = TouchMapping.point(sample, screenSize: screen.frame.size)
             point = mapped
             if isNewTouch, let layout = model.layout {
-                onDragTarget = DragTargets.contains(
-                    mapped, layout: layout, pageIndex: model.pageIndex,
-                    metrics: GridMetrics(container: screen.frame.size, grid: layout.grid))
+                let metrics = GridMetrics(container: screen.frame.size, grid: layout.grid)
+                onDragTarget = DragTargets.contains(mapped, layout: layout, pageIndex: model.pageIndex, metrics: metrics)
+                onSideScrollTarget = SideScrollTargets.contains(
+                    mapped, layout: layout, pageIndex: model.pageIndex, metrics: metrics)
             }
         }
         let step = flow.sample(
             refreshConditions(), down: sample.down, isNewTouch: isNewTouch, time: sample.time, point: point,
-            onDragTarget: onDragTarget)
+            onDragTarget: onDragTarget, onSideScrollTarget: onSideScrollTarget)
 
         switch step.decision {
         case .wakeAndDrop:

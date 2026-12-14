@@ -16,7 +16,8 @@ import LedgeServices
     /// The view under the finger when the scroll began. Each scroll and momentum event of that gesture goes to it.
     private var gesture = GestureTarget<ViewRef>()
     /// A slow drag moves less than a point for each sample, so without the rest the content stalls.
-    private var rounder = ScrollRounder()
+    private var rounderX = ScrollRounder()
+    private var rounderY = ScrollRounder()
 
     init(panel: DashboardPanel, pages: any PageSwitching) {
         self.panel = panel
@@ -35,19 +36,23 @@ import LedgeServices
             case .cancelPress:
                 // Outside each widget, so that no button fires.
                 postMouse(.leftMouseUp, at: CGPoint(x: -10000, y: -10000))
-            case .scroll(let dy, let phase):
+            case .scroll(let dx, let dy, let phase):
                 if phase == .began { LedgeLog.touch.info("scroll") }
-                let whole = rounder.whole(dy, starts: phase == .began, ends: phase == .ended)
+                let starts = phase == .began, ends = phase == .ended
+                let wholeX = rounderX.whole(dx, starts: starts, ends: ends)
+                let wholeY = rounderY.whole(dy, starts: starts, ends: ends)
                 let target = gesture.scroll(phase) {
                     ViewRef(view: panel.contentView?.hitTest(windowPoint(lastPoint)))
                 }
                 sendScroll(
-                    whole, scrollPhase: ScrollEventValues.scrollPhase(phase), momentumPhase: 0, to: target?.view,
-                    lastPoint: lastPoint)
-            case .momentum(let dy, let phase):
-                let whole = rounder.whole(dy, starts: phase == .begin, ends: phase == .end)
+                    dx: wholeX, dy: wholeY, scrollPhase: ScrollEventValues.scrollPhase(phase), momentumPhase: 0,
+                    to: target?.view, lastPoint: lastPoint)
+            case .momentum(let dx, let dy, let phase):
+                let starts = phase == .begin, ends = phase == .end
+                let wholeX = rounderX.whole(dx, starts: starts, ends: ends)
+                let wholeY = rounderY.whole(dy, starts: starts, ends: ends)
                 sendScroll(
-                    whole, scrollPhase: 0, momentumPhase: ScrollEventValues.momentumPhase(phase),
+                    dx: wholeX, dy: wholeY, scrollPhase: 0, momentumPhase: ScrollEventValues.momentumPhase(phase),
                     to: gesture.momentum(phase)?.view, lastPoint: lastPoint)
             case .dragChanged(let point):
                 postMouse(.leftMouseDragged, at: windowPoint(point))
@@ -76,12 +81,12 @@ import LedgeServices
     }
 
     private func sendScroll(
-        _ delta: Int32, scrollPhase: Int64, momentumPhase: Int64, to target: NSView?, lastPoint: CGPoint
+        dx: Int32, dy: Int32, scrollPhase: Int64, momentumPhase: Int64, to target: NSView?, lastPoint: CGPoint
     ) {
         guard let target else { return }
-        // A finger that moves down gives a positive delta, so the content follows the finger.
+        // A finger that moves down or right gives a positive delta, so the content follows the finger.
         guard let event = CGEvent(
-            scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0)
+            scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: dy, wheel2: dx, wheel3: 0)
         else { return }
         event.setIntegerValueField(.scrollWheelEventScrollPhase, value: scrollPhase)
         event.setIntegerValueField(.scrollWheelEventMomentumPhase, value: momentumPhase)

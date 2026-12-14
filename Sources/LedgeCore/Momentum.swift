@@ -1,13 +1,13 @@
 import CoreGraphics
 import Foundation
 
-/// The recent y samples of one touch. It gives the speed of the finger at the release.
+/// The recent positions of one touch along the scroll axis. It gives the speed of the finger at the release.
 public struct VelocityWindow: Sendable, Equatable {
     private var samples: [(y: CGFloat, time: TimeInterval)] = []
 
     public init() {}
 
-    public mutating func add(y: CGFloat, time: TimeInterval) {
+    public mutating func add(position y: CGFloat, time: TimeInterval) {
         if let newest = samples.last, time < newest.time {
             // The clock went back. Old samples no longer describe this touch.
             samples.removeAll()
