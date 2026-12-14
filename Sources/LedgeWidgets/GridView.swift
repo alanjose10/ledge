@@ -145,6 +145,8 @@ public struct GridView: View {
                     ) { entry in
                         widgetView(entry.widget, metrics: metrics)
                             .placed(in: metrics.rect(for: entry.widget.spec.frame))
+                            // Each tile moves as one unit. Else content that changes during a slide goes to its end position at once.
+                            .geometryGroup()
                             .offset(x: CGFloat(offsets[entry.page] ?? 0) * metrics.canvas.width)
                             .opacity(entry.shown ? 1 : 0)
                             // The page that goes out takes no input.

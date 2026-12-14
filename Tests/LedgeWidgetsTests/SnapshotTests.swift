@@ -13,6 +13,7 @@ private struct NoActions: ActionDispatching {
 /// without it. The window is never shown, and the web widget loads no page.
 /// `LEDGE_SNAPSHOT_STATES` and `LEDGE_SNAPSHOT_WAIT_MS` change the sample sessions and the time before each picture.
 /// `LEDGE_SNAPSHOT_MUTED=1` mutes the sample volume, so a volume slider shows its muted look.
+/// The slide test writes `slide-40ms.png`, `slide-90ms.png` and `slide-140ms.png`: frames of a page slide.
 private let snapshotDirectory = ProcessInfo.processInfo.environment["LEDGE_SNAPSHOT_DIR"]
 
 @MainActor @Suite struct SnapshotTests {
@@ -188,6 +189,47 @@ private let snapshotDirectory = ProcessInfo.processInfo.environment["LEDGE_SNAPS
             host.cacheDisplay(in: host.bounds, to: bitmap)
             let data = try #require(bitmap.representation(using: .png, properties: [:]))
             try data.write(to: directory.appendingPathComponent("page-\(index)-\(name).png"))
+        }
+    }
+
+    // Draws three frames of a slide between two fixed pages, to show that tile content moves with its tile.
+    @Test(.enabled(if: snapshotDirectory != nil)) func drawSlide() async throws {
+        let directory = URL(fileURLWithPath: try #require(snapshotDirectory))
+        let registry = WidgetRegistry()
+        registerBuiltIns(registry, loadsWebPages: false)
+        let json = """
+            {"version": 1, "grid": {"columns": 16, "rows": 4}, "pages": [
+              {"name": "A", "widgets": [
+                {"id": "note-a", "type": "core.text", "frame": [0, 0, 6, 2], "config": {"topic": "note"}},
+                {"id": "clock", "type": "core.clock", "frame": [6, 0, 4, 2]}]},
+              {"name": "B", "widgets": [
+                {"id": "note-b", "type": "core.text", "frame": [0, 0, 6, 2], "config": {"topic": "note"}},
+                {"id": "terminal", "type": "core.button", "frame": [6, 0, 2, 2],
+                 "config": {"icon": "app", "label": "Terminal",
+                            "action": {"kind": "open-app", "bundleId": "com.apple.Terminal"}}}]}]}
+            """
+        let layout = try LayoutLoader.load(Data(json.utf8), sizeRule: registry.sizeRule(for:)).get()
+        let model = DashboardModel()
+        model.apply(layout: layout, error: nil)
+        let store = StateStore()
+        try await store.publish(Topic("note")!, .string("Hello"))
+        let host = NSHostingView(
+            rootView: GridView(model: model, registry: registry, actions: NoActions(), state: store)
+                .environment(\.colorScheme, .dark))
+        host.frame = CGRect(origin: .zero, size: CGSize(width: 2560, height: 720))
+        let window = NSWindow(
+            contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = host
+        try await Task.sleep(for: .milliseconds(800))
+        try model.switchPage(.next)
+        let start = ContinuousClock.now
+        for ms in [40, 90, 140] {
+            try await Task.sleep(until: start + .milliseconds(ms))
+            host.layoutSubtreeIfNeeded()
+            let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            let data = try #require(bitmap.representation(using: .png, properties: [:]))
+            try data.write(to: directory.appendingPathComponent("slide-\(ms)ms.png"))
         }
     }
 
