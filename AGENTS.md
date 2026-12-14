@@ -92,7 +92,7 @@ There is no CI. No test runs automatically on a merge.
 - Commit messages are short and imperative, in sentence case, with no prefix. Match `git log --oneline`.
   Example: `Add the touch gate for the locked screen`.
 - The active `gh` account on this machine is a different account. Use the personal token and the repo:
-  `GH_TOKEN="$(gh auth token --user alanjose10)" gh pr create --draft --repo alanjose10/xenon-edge-poc-macos`
+  `GH_TOKEN="$(gh auth token --user alanjose10)" gh pr create --draft --repo alanjose10/ledge`
 - All worktrees and sessions share one git stash. Do not use a bare `git stash`.
 
 ## Docs and text
