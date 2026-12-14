@@ -21,12 +21,14 @@ This is a quality-of-life change. It helps when the hand is on the mouse and not
 - One horizontal scroll gesture changes the page one time.
 - A two-finger swipe on a trackpad also changes the page. This comes free, because it sends the same scroll events.
 - The feature works in `DashboardPanel` and in `SimulatorWindow`.
+- After each page change, a pill shows how many pages there are and which page shows (§7).
 
 ### Non-goals
 
 - A setting to turn the feature off.
 - Sideways scroll in web tiles. The owner parked it on 2026-12-12 (M7 handoff).
 - The feature in the "Open Web Tile" window (`EditKeysWindow`).
+- A pill that follows the finger while a swipe is in progress.
 
 ### Anti-goals
 
@@ -37,6 +39,7 @@ The design fails when one of these occurs:
 - One thumb-wheel move or one trackpad swipe changes more than one page.
 - The dashboard takes keyboard focus. The feature reads mouse events only.
 - A drag on a slider changes the page.
+- The pill blocks a tap, a drag or a scroll to the widget below it.
 
 ## 3. Rules (decided by the owner)
 
@@ -104,7 +107,7 @@ The shell injects the time. The pager never reads the clock.
 - Manual panel checklist items in the README: the mouse drag, the MX Master 3S thumb wheel,
   a trackpad swipe, a drag on a button and on a web tile, a drag on a slider, and a touch swipe that changes one page only.
 
-## 7. Page indicator (added 2026-12-14)
+## 7. Page indicator
 
 The owner wants to see how many pages there are, and which page shows, after a page change.
 
@@ -112,11 +115,10 @@ The owner wants to see how many pages there are, and which page shows, after a p
 - **When:** at each page change from each source (touch, mouse, wheel, `ledgectl page`, an action, the menu). It shows for 1.5 s, then fades out. A new page change during that time starts the 1.5 s again.
 - **Not shown:** with one page or no layout, and at the start of the app.
 - **Input:** the pill takes no taps, drags or scrolls. Each event goes to the widget below it. It never takes the focus.
-- **Look:** `WidgetTheme.tileColor` for the pill, `primary` for the current dot and the name, `tertiary` for the other dots. Each size scales by `metrics.unit`.
+- **Look:** `WidgetTheme.tileColor` for the pill, `primary` for the current dot and the name, `tertiary` for the other dots, `secondary` for the page count. Each size scales by `metrics.unit`.
 - **Many pages [call]:** up to 10 pages show dots. More pages show the text "3 / 12" in place of the dots.
 - **Untrusted name [call]:** the layout gives the page name. Cut it with `BoundedText.cut` to 40 characters.
 - **Where:** in `GridView`, so the panel and the simulator both show it. The rules (shown or not, dots or count, the cut name, the 1.5 s value) are pure logic in `LedgeCore`.
-- **Non-goal:** a pill that follows the finger while a swipe is in progress.
 
 ## 8. Left to the builder
 
