@@ -12,6 +12,12 @@ public struct GridView: View {
     @State private var pill: PageIndicatorContent?
     /// Each page change gets a new token, so the hide task of the old change ends and the time starts again.
     @State private var pillToken = 0
+    /// The grid draws `slide.current`, not `model.pageIndex`. The first view update after a page change comes
+    /// before `onChange`, and with `model.pageIndex` it removes the old page for one update.
+    @State private var slide: PageSlide
+    /// The x offset of each page in the slide, in canvas widths. The views animate to these values.
+    @State private var offsets: [Int: Double] = [:]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// `liveWebTiles` is for the panel grid only: its web views can move into the "Open Web Tile" window.
     public init(
@@ -24,6 +30,7 @@ public struct GridView: View {
         self.state = state
         self.apps = apps
         self.liveWebTiles = liveWebTiles
+        _slide = State(initialValue: PageSlide(current: model.pageIndex))
     }
 
     public var body: some View {
@@ -34,7 +41,14 @@ public struct GridView: View {
                 pillOverlay(container: proxy.size)
             }
         }
+        // A reset of the token can let the completion of an old slide end a new slide, so reset only when necessary.
+        .onAppear {
+            guard slide.current != model.pageIndex else { return }
+            _ = slide.change(to: model.pageIndex, direction: nil)
+            withoutAnimation { offsets = slide.targets }
+        }
         .onChange(of: model.pageIndex) {
+            startSlide()
             let next = PageIndicator.content(pageNames: model.pageNames, current: model.pageIndex)
             withAnimation(.easeOut(duration: 0.15)) { pill = next }
             pillToken += 1
@@ -44,6 +58,55 @@ public struct GridView: View {
             try? await Task.sleep(for: .seconds(PageIndicator.shownSeconds))
             if !Task.isCancelled { withAnimation(.easeOut(duration: 0.3)) { pill = nil } }
         }
+        // A reload ends the slide at once. `change(to:)` alone does nothing when the page index stays the same.
+        .onChange(of: model.layout) {
+            slide.end(token: slide.token)
+            _ = slide.change(to: model.pageIndex, direction: nil)
+            withoutAnimation { offsets = slide.targets }
+        }
+        // The animation completion does not always come, for example while the panel is not on screen.
+        .task(id: slide.token) {
+            let token = slide.token
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            endSlide(token)
+        }
+    }
+
+    private func startSlide() {
+        let direction = reduceMotion ? nil : model.slideDirection
+        let before = slide.token
+        let jumps = slide.change(to: model.pageIndex, direction: direction)
+        guard slide.token != before else { return }
+        withoutAnimation {
+            offsets = offsets.filter { slide.targets[$0.key] != nil }.merging(jumps) { _, jump in jump }
+        }
+        guard direction != nil else {
+            withoutAnimation { offsets = slide.targets }
+            return
+        }
+        let token = slide.token
+        // The next main-actor turn lets the start offsets draw first. Else the animation starts from the old values.
+        Task { @MainActor in
+            guard slide.token == token else { return }
+            withAnimation(.spring(duration: 0.3, bounce: 0), completionCriteria: .logicallyComplete) {
+                offsets = slide.targets
+            } completion: {
+                endSlide(token)
+            }
+        }
+    }
+
+    /// A token of an older slide does nothing. Else the offsets of a newer slide go to their end values at once.
+    private func endSlide(_ token: Int) {
+        guard token == slide.token else { return }
+        slide.end(token: token)
+        withoutAnimation { offsets = slide.targets }
+    }
+
+    private func withoutAnimation(_ body: () -> Void) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction, body)
     }
 
     @ViewBuilder private func pillOverlay(container: CGSize) -> some View {
@@ -60,24 +123,42 @@ public struct GridView: View {
         let metrics = GridMetrics(container: container, grid: grid)
         // A font size of 0 means the system default size, so draw nothing on an empty canvas.
         if metrics.unit > 0 {
-            if let layout = model.layout, layout.pages.indices.contains(model.pageIndex) {
-                let widgets = layout.pages[model.pageIndex].widgets
-                ForEach(GridView.emptyCells(grid: grid, frames: widgets.map(\.spec.frame)), id: \.self) { cell in
-                    EmptyCell(unit: metrics.unit)
-                        .placed(in: metrics.rect(for: cell))
+            let current = model.layout.map { $0.pages.indices.contains(slide.current) } == true
+                ? slide.current : model.pageIndex
+            if let layout = model.layout, layout.pages.indices.contains(current) {
+                let pages = [current] + [slide.leaving].compactMap { $0 }.filter {
+                    $0 != current && layout.pages.indices.contains($0)
                 }
-                // One flat list keyed by identity: a page change only flips `shown`, so a kept view is never rebuilt.
-                ForEach(layout.renderedWidgets(pageIndex: model.pageIndex, keepsLoaded: registry.keepsLoaded(type:)),
-                    id: \.widget.viewIdentity
-                ) { entry in
-                    widgetView(entry.widget, metrics: metrics)
-                        .placed(in: metrics.rect(for: entry.widget.spec.frame))
-                        .opacity(entry.shown ? 1 : 0)
-                        .allowsHitTesting(entry.shown)
-                        .accessibilityHidden(!entry.shown)
-                        .environment(\.tileIsShown, entry.shown)
-                        .environment(\.liveWebTiles, liveWebTiles)
+                ZStack(alignment: .topLeading) {
+                    ForEach(pages.flatMap { page in
+                        GridView.emptyCells(grid: grid, frames: layout.pages[page].widgets.map(\.spec.frame))
+                            .map { PageCell(page: page, frame: $0) }
+                    }, id: \.self) { cell in
+                        EmptyCell(unit: metrics.unit)
+                            .placed(in: metrics.rect(for: cell.frame))
+                            .offset(x: CGFloat(offsets[cell.page] ?? 0) * metrics.canvas.width)
+                    }
+                    // One flat list keyed by identity: a page change only flips `shown`, so a kept view is never rebuilt.
+                    ForEach(layout.renderedWidgets(
+                        pageIndex: current, leavingPageIndex: slide.leaving, keepsLoaded: registry.keepsLoaded(type:)),
+                        id: \.widget.viewIdentity
+                    ) { entry in
+                        // A widget body can be a `Group`. Its content then changes as a new view and does not slide.
+                        ZStack { widgetView(entry.widget, metrics: metrics) }
+                            .placed(in: metrics.rect(for: entry.widget.spec.frame))
+                            // Each tile moves as one unit. Else content that changes during a slide goes to its end position at once.
+                            .geometryGroup()
+                            .offset(x: CGFloat(offsets[entry.page] ?? 0) * metrics.canvas.width)
+                            .opacity(entry.shown ? 1 : 0)
+                            // The page that goes out takes no input.
+                            .allowsHitTesting(entry.shown && entry.page == current)
+                            .accessibilityHidden(!entry.shown)
+                            .environment(\.tileIsShown, entry.shown)
+                            .environment(\.liveWebTiles, liveWebTiles)
+                    }
                 }
+                // The pages in a slide must not show in the black bars outside the canvas.
+                .clipShape(Path(metrics.canvas))
             } else if let error = model.layoutError {
                 Text(error)
                     .font(.system(size: 28 * metrics.unit))
@@ -129,6 +210,12 @@ extension View {
         frame(width: max(0, rect.width), height: max(0, rect.height))
             .position(x: rect.midX, y: rect.midY)
     }
+}
+
+/// The page index keeps the cells of the two pages in a slide apart.
+private struct PageCell: Hashable {
+    let page: Int
+    let frame: GridFrame
 }
 
 /// The faint square of a grid cell with no widget. It has the shape of a 1×1 button and takes no touch.

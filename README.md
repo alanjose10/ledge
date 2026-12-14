@@ -639,6 +639,20 @@ Each source of a page change shows the pill: touch, mouse, scroll, `ledgectl pag
 The pill does not show for a layout with one page, or when the app starts.
 The pill takes no touch and no focus. A tap under the pill goes to the tile below it.
 
+### Page slide
+
+A page change slides. The old page goes out and the new page comes in.
+The slide takes 0.3 s. It is a spring with no bounce. The two pages touch.
+Each source of a page change slides: touch, mouse, scroll, `ledgectl page`, the `page` action and the menu.
+The next page comes in from the right. This is also true from the last page to the first page.
+The previous page comes in from the left. This is also true from the first page to the last page. A page name or an index uses the page order.
+The page pill stays above the pages and does not move.
+During a slide, the new page takes taps and swipes at once. The old page takes no input.
+A second page change during a slide goes in the direction of the new change.
+A layout reload does not slide.
+With **Reduce motion** on in macOS, no page change slides.
+The slide adds no config field. Nothing new leaves the Mac.
+
 ## Slider
 
 `core.slider` sets the system volume or the brightness of the Edge with a finger drag. The whole tile is a rounded pill, as in Control Center.
@@ -1186,6 +1200,17 @@ These checks are not yet done.
 - [ ] The panel covers the menu bar on the target display.
 - [ ] The active app keeps the focus after a button tap.
 - [ ] A page change shows the page pill for about 1.5 s. A tap under the pill reaches the tile below it.
+- [ ] Each source slides in the correct direction: touch, mouse, wheel, trackpad, `ledgectl page`, an action and the menu.
+- [ ] The last page slides to the first page, and the first page slides to the last page.
+- [ ] Music in a web tile does not stop during a slide.
+- [ ] Do three fast swipes. The motion is smooth and ends on the correct page. On two pages, the second swipe moves in the swipe direction.
+- [ ] The page pill stays above the pages and does not move during a slide.
+- [ ] No tile shows outside the canvas during a slide.
+- [ ] A web tile does not show outside the canvas during a slide.
+- [ ] A tap or a scroll on a web tile of the old page during a slide does nothing.
+- [ ] A web tile on the new page is not blank at the start of a slide.
+- [ ] The text of a tile moves together with its tile background during a slide.
+- [ ] With **Reduce motion** on in macOS, the page changes at once.
 
 Weather, calendar and timer checks, on the Edge:
 
