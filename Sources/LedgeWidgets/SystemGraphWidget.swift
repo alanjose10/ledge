@@ -7,6 +7,8 @@ public enum SystemGraphWidget: BuiltInWidget {
     public static let type = "core.system-graph"
     public static let displayName = "System graph"
     public static let sizeRule = SizeRule.atLeast(GridSize(columns: 4, rows: 2))
+    /// The history lives in the view, so the view stays while another page shows.
+    public static let keepsLoaded = true
 
     /// No fields. Unknown fields are ignored.
     public struct Config: Decodable, Sendable {

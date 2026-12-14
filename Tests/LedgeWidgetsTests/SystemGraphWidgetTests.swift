@@ -1,10 +1,30 @@
 import CoreGraphics
+import Foundation
 import Testing
 import LedgeCore
 @testable import LedgeWidgets
 
 @MainActor @Suite struct SystemGraphWidgetTests {
     private typealias Ticks = SystemGraphWidget.CPUTicks
+
+    // Checks that the graph stays loaded, hidden, on another page, so its history does not start again.
+    @Test func graphStaysLoadedOnAnotherPage() throws {
+        let registry = WidgetRegistry()
+        registerBuiltIns(registry, loadsWebPages: true)
+        let json = """
+            {"version": 1, "grid": {"columns": 32, "rows": 9}, "pages": [
+              {"name": "A", "widgets": [
+                {"id": "graph", "type": "core.system-graph", "frame": [0, 0, 6, 4]},
+                {"id": "clock", "type": "core.clock", "frame": [6, 0, 4, 2]}]},
+              {"name": "B", "widgets": [
+                {"id": "note", "type": "core.text", "frame": [0, 0, 4, 2], "config": {"topic": "note"}}]}]}
+            """
+        let layout = try LayoutLoader.load(Data(json.utf8), sizeRule: registry.sizeRule(for:)).get()
+        let rendered = layout.renderedWidgets(pageIndex: 1, keepsLoaded: registry.keepsLoaded(type:))
+        let graph = try #require(rendered.first { $0.widget.spec.id == "graph" })
+        #expect(!graph.shown)
+        #expect(!rendered.contains { $0.widget.spec.id == "clock" })
+    }
 
     // Checks the busy part between two readings, and the readings that give no value.
     @Test func cpuFractionFromTickDeltas() {
