@@ -398,7 +398,7 @@ The value of a `core.usage` widget can also have `stats` and `series`. A tile wi
 
 ## System graph
 
-`core.system-graph` draws the CPU load and memory use of this Mac as two lines over the last minute. It has no config, and the size is at least 4×2. It reads the kernel counters once a second, starts no process and needs no permission. The memory value is app memory, wired memory and compressed memory, as a share of physical memory.
+`core.system-graph` draws the CPU load and memory use of this Mac as two lines over the last minute. It has no config, and the size is at least 4×2. It reads the kernel counters once a second, starts no process and needs no permission. It keeps reading while another page shows, so the line is still full when you come back. The memory value is app memory, wired memory and compressed memory, as a share of physical memory.
 
 ## Session pet
 
@@ -1063,6 +1063,7 @@ The panel behavior has no automated tests. Do these checks on a second display, 
 - [ ] The panel comes back after you unplug the display and plug it in again.
 - [ ] The panel covers the menu bar on the target display.
 - [ ] Each grid cell on the Edge is a square.
+- [ ] After a page change and back, the system graph still shows the last minute; its line does not start again.
 - [ ] The active app keeps focus after a button tap.
 - [ ] A page change shows the page pill for about 1.5 s, and a tap under the pill reaches the tile below it.
 - [ ] Every source slides in the right direction: touch, mouse, wheel, trackpad, `ledgectl page`, an action and the menu.
