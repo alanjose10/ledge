@@ -819,6 +819,10 @@ Touch and display:
   example a carousel. Today a sideways swipe always changes the page. Parked on 2026-12-12.
 - **Long mouse click:** decide whether the mouse gets the touch hold rule of
   `m4-touch.md`.
+- **Interactive page slide (page slide M2):** the pages follow the finger, the mouse or the
+  trackpad during a swipe. At the release, the page goes on or springs back. It uses the
+  offsets of the page slide M1 (`page-slide.md`). Open: a rubber-band stop or a wrap at the
+  ends, and the release limits that replace the 120 pt rule. Deferred on 2026-12-14.
 
 Distribution (a free and a paid version; the split and its feature gate are decided at
 that time):
@@ -923,3 +927,4 @@ A handoff document for each milestone goes in `../plans/handoff-m<N>.md`.
   Space without the panel does nothing. The owner rejected a native full-screen window,
   because it needs the app to be active.
 - 2026-12-12: Milestone 6 is built. §6.5, §9.1 to §9.3, §10.11, §11.1, §12, §13 and §14 now show the sliders, momentum, **Touch Other Apps** and **Dashboard**. The deviations are in `../plans/m6-deviations.md`.
+- 2026-12-14: The page slide M1 is built (`page-slide.md`, PR #14). The owner deferred M2, the interactive slide, to §14.1.
