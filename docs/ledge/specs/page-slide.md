@@ -1,6 +1,6 @@
 # Ledge: Page Slide — Design
 
-Status: M1 designed and approved by the owner (2026-12-14). M2 is not designed.
+Status: M1 built (draft PR #14, 2026-12-14). M2 is not designed.
 
 ## 1. Intent
 
@@ -144,3 +144,4 @@ The old page slides out, and the new page slides in beside it.
 - 2026-12-14: M1: the owner selected approach A, offsets in the one `ForEach`.
 - 2026-12-14: M1: in a second change during a slide, the direction of the new change wins. A page on the wrong side jumps to the correct edge.
 - 2026-12-14: The owner approved the M1 design.
+- 2026-12-14: M1 built on `alan/page-slide`, draft PR #14. The owner tested it on the Edge. Departures are in `plans/page-slide-m1-deviations.md`.
