@@ -42,8 +42,8 @@ private final class RecordingActions: ActionDispatching {
 
 @MainActor private func context(actions: any ActionDispatching, apps: (any AppActivating)?) -> WidgetContext {
     WidgetContext(
-        instanceID: "w1", config: .emptyObject, size: GridSize(columns: 4, rows: 2),
-        metrics: GridMetrics(container: CGSize(width: 2560, height: 720), grid: GridSize(columns: 16, rows: 4)),
+        instanceID: "w1", config: .emptyObject, size: GridSize(columns: 8, rows: 4),
+        metrics: GridMetrics(container: CGSize(width: 2560, height: 720), grid: GridSize.required),
         actions: actions, state: StateStore(), apps: apps)
 }
 
@@ -187,12 +187,14 @@ private final class RecordingActions: ActionDispatching {
         #expect(ClaudeSessionsWidget.capacity(height: .nan, rowHeight: 40) == 0)
     }
 
-    // The 4×4 and 6×4 rows use text, dot, spacing and row height 1.3 to 1.5 times those of 4×2.
+    // Tiles of 5 or more rows use text, dot, spacing and row height 1.3 to 1.5 times those of 4-row tiles.
     @Test func rowStyleGrowsInTallSizes() {
-        let small = ClaudeSessionsWidget.rowStyle(for: GridSize(columns: 4, rows: 2))
-        #expect(small.fontSize == 22)
-        #expect(small.rowHeight == 44)
-        for size in [GridSize(columns: 4, rows: 4), GridSize(columns: 6, rows: 4)] {
+        for size in [GridSize(columns: 8, rows: 4), GridSize(columns: 16, rows: 4)] {
+            #expect(ClaudeSessionsWidget.rowStyle(for: size).fontSize == 22)
+            #expect(ClaudeSessionsWidget.rowStyle(for: size).rowHeight == 44)
+        }
+        let small = ClaudeSessionsWidget.rowStyle(for: GridSize(columns: 8, rows: 4))
+        for size in [GridSize(columns: 8, rows: 5), GridSize(columns: 8, rows: 9), GridSize(columns: 12, rows: 9)] {
             let large = ClaudeSessionsWidget.rowStyle(for: size)
             for (a, b) in [
                 (large.fontSize, small.fontSize), (large.dotSize, small.dotSize), (large.spacing, small.spacing),
@@ -203,34 +205,35 @@ private final class RecordingActions: ActionDispatching {
         }
     }
 
-    // On the 2560×720 strip with 4 grid rows, 6 rows fit in 4×2 and 10 rows fit in 4×4 and 6×4.
+    // On the 2560×720 strip, 5 rows fit in 8×4 and 8×5, and 10 rows fit in 8×9 and 12×9.
     @Test func rowsThatFitForEachSize() {
-        let metrics = GridMetrics(container: CGSize(width: 2560, height: 720), grid: GridSize(columns: 16, rows: 4))
-        #expect(ClaudeSessionsWidget.rowsThatFit(size: GridSize(columns: 4, rows: 2), metrics: metrics) == 6)
-        #expect(ClaudeSessionsWidget.rowsThatFit(size: GridSize(columns: 4, rows: 4), metrics: metrics) == 10)
-        #expect(ClaudeSessionsWidget.rowsThatFit(size: GridSize(columns: 6, rows: 4), metrics: metrics) == 10)
+        let metrics = GridMetrics(container: CGSize(width: 2560, height: 720), grid: GridSize.required)
+        #expect(ClaudeSessionsWidget.rowsThatFit(size: GridSize(columns: 8, rows: 4), metrics: metrics) == 5)
+        #expect(ClaudeSessionsWidget.rowsThatFit(size: GridSize(columns: 8, rows: 5), metrics: metrics) == 5)
+        #expect(ClaudeSessionsWidget.rowsThatFit(size: GridSize(columns: 8, rows: 9), metrics: metrics) == 10)
+        #expect(ClaudeSessionsWidget.rowsThatFit(size: GridSize(columns: 12, rows: 9), metrics: metrics) == 10)
     }
 
     // The count of rows that fit does not change with the scale of the display.
     @Test func rowsThatFitAtHalfScale() {
-        let metrics = GridMetrics(container: CGSize(width: 1280, height: 360), grid: GridSize(columns: 16, rows: 4))
-        #expect(ClaudeSessionsWidget.rowsThatFit(size: GridSize(columns: 4, rows: 2), metrics: metrics) == 6)
-        #expect(ClaudeSessionsWidget.rowsThatFit(size: GridSize(columns: 6, rows: 4), metrics: metrics) == 10)
+        let metrics = GridMetrics(container: CGSize(width: 1280, height: 360), grid: GridSize.required)
+        #expect(ClaudeSessionsWidget.rowsThatFit(size: GridSize(columns: 8, rows: 4), metrics: metrics) == 5)
+        #expect(ClaudeSessionsWidget.rowsThatFit(size: GridSize(columns: 12, rows: 9), metrics: metrics) == 10)
     }
 
     // A zero container or an empty grid gives no rows.
     @Test func rowsThatFitWithUnusableMetrics() {
-        let size = GridSize(columns: 6, rows: 4)
-        let zero = GridMetrics(container: .zero, grid: GridSize(columns: 16, rows: 4))
+        let size = GridSize(columns: 12, rows: 9)
+        let zero = GridMetrics(container: .zero, grid: GridSize.required)
         let empty = GridMetrics(container: CGSize(width: 2560, height: 720), grid: GridSize(columns: 0, rows: 0))
         #expect(ClaudeSessionsWidget.rowsThatFit(size: size, metrics: zero) == 0)
         #expect(ClaudeSessionsWidget.rowsThatFit(size: size, metrics: empty) == 0)
     }
 
-    // In 6×4, ten sessions all fit; twelve sessions show nine rows and the line "+3 more".
-    @Test func overflowInLargestSize() {
-        let metrics = GridMetrics(container: CGSize(width: 2560, height: 720), grid: GridSize(columns: 16, rows: 4))
-        let fit = ClaudeSessionsWidget.rowsThatFit(size: GridSize(columns: 6, rows: 4), metrics: metrics)
+    // In 12×9, ten sessions all fit; twelve sessions show nine rows and the line "+3 more".
+    @Test func overflowInFullHeight() {
+        let metrics = GridMetrics(container: CGSize(width: 2560, height: 720), grid: GridSize.required)
+        let fit = ClaudeSessionsWidget.rowsThatFit(size: GridSize(columns: 12, rows: 9), metrics: metrics)
         #expect(StatusListWidget.visibleRows(itemCount: 10, capacity: fit) == (shown: 10, more: 0))
         #expect(StatusListWidget.visibleRows(itemCount: 12, capacity: fit) == (shown: 9, more: 3))
     }
@@ -243,15 +246,16 @@ private final class RecordingActions: ActionDispatching {
         #expect(!ClaudeSessionsWidget.isEmphasized(.idle))
     }
 
-    // The state word "needs you" shows only for a needs-you row in 6×4.
+    // The state word "needs you" shows only for a needs-you row in a tile of 10 or more columns.
     @Test func stateWordOnlyInWideSize() {
-        let wide = GridSize(columns: 6, rows: 4)
+        let wide = GridSize(columns: 10, rows: 4)
         #expect(ClaudeSessionsWidget.stateWord(.needsYou, size: wide) == "needs you")
         #expect(ClaudeSessionsWidget.stateWord(.working, size: wide) == nil)
         #expect(ClaudeSessionsWidget.stateWord(.done, size: wide) == nil)
         #expect(ClaudeSessionsWidget.stateWord(.idle, size: wide) == nil)
-        #expect(ClaudeSessionsWidget.stateWord(.needsYou, size: GridSize(columns: 4, rows: 4)) == nil)
-        #expect(ClaudeSessionsWidget.stateWord(.needsYou, size: GridSize(columns: 4, rows: 2)) == nil)
+        #expect(ClaudeSessionsWidget.stateWord(.needsYou, size: GridSize(columns: 12, rows: 9)) == "needs you")
+        #expect(ClaudeSessionsWidget.stateWord(.needsYou, size: GridSize(columns: 9, rows: 9)) == nil)
+        #expect(ClaudeSessionsWidget.stateWord(.needsYou, size: GridSize(columns: 8, rows: 4)) == nil)
     }
 
     // The overflow row names the number of rows that are not shown.
@@ -265,16 +269,17 @@ private final class RecordingActions: ActionDispatching {
         _ = try JSONDecoder().decode(ClaudeSessionsWidget.Config.self, from: Data(#"{"topic":"x","n":1}"#.utf8))
     }
 
-    // registerBuiltIns adds the widget with the sizes 4×2, 4×4 and 6×4 only.
-    @MainActor @Test func isRegisteredWithFixedSizes() {
+    // registerBuiltIns adds the widget with a minimum size of 8×4, and each larger size up to the full grid.
+    @MainActor @Test func isRegisteredWithMinimumSize() {
         let registry = WidgetRegistry()
         registerBuiltIns(registry)
         let rule = registry.sizeRule(for: "claude.sessions")
-        #expect(rule?.allows(GridSize(columns: 4, rows: 2)) == true)
-        #expect(rule?.allows(GridSize(columns: 4, rows: 4)) == true)
-        #expect(rule?.allows(GridSize(columns: 6, rows: 4)) == true)
-        #expect(rule?.allows(GridSize(columns: 3, rows: 2)) == false)
-        #expect(rule?.allows(GridSize(columns: 5, rows: 2)) == false)
+        #expect(rule?.allows(GridSize(columns: 8, rows: 4)) == true)
+        #expect(rule?.allows(GridSize(columns: 8, rows: 9)) == true)
+        #expect(rule?.allows(GridSize(columns: 12, rows: 9)) == true)
+        #expect(rule?.allows(GridSize(columns: 9, rows: 5)) == true)
+        #expect(rule?.allows(GridSize(columns: 7, rows: 4)) == false)
+        #expect(rule?.allows(GridSize(columns: 8, rows: 3)) == false)
     }
 
     // Review Focus 6: the widget passes the bundle identifier to the activator and to nothing else.
@@ -310,10 +315,10 @@ private final class RecordingActions: ActionDispatching {
         let registry = WidgetRegistry()
         registerBuiltIns(registry)
         let widget = PlacedWidget(
-            spec: WidgetSpec(id: "c1", type: "claude.sessions", frame: GridFrame(x: 0, y: 0, w: 4, h: 2), config: .emptyObject),
+            spec: WidgetSpec(id: "c1", type: "claude.sessions", frame: GridFrame(x: 0, y: 0, w: 8, h: 4), config: .emptyObject),
             problem: nil)
         let result = registry.makeView(
-            for: widget, metrics: GridMetrics(container: CGSize(width: 2560, height: 720), grid: GridSize(columns: 16, rows: 4)),
+            for: widget, metrics: GridMetrics(container: CGSize(width: 2560, height: 720), grid: GridSize.required),
             actions: RecordingActions(), state: StateStore(), apps: RecordingApps())
         if case .failure(let problem) = result { Issue.record("Unexpected problem: \(problem)") }
     }

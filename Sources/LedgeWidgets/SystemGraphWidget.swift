@@ -6,7 +6,7 @@ import SwiftUI
 public enum SystemGraphWidget: BuiltInWidget {
     public static let type = "core.system-graph"
     public static let displayName = "System graph"
-    public static let sizeRule = SizeRule.atLeast(GridSize(columns: 2, rows: 1))
+    public static let sizeRule = SizeRule.atLeast(GridSize(columns: 4, rows: 2))
 
     /// No fields. Unknown fields are ignored.
     public struct Config: Decodable, Sendable {

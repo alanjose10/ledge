@@ -12,11 +12,11 @@ private struct NoActions: ActionDispatching {
     var count = 0
 }
 
-private let metrics = GridMetrics(container: CGSize(width: 2560, height: 720), grid: GridSize(columns: 16, rows: 4))
+private let metrics = GridMetrics(container: CGSize(width: 2560, height: 720), grid: GridSize.required)
 
 private func placed(_ type: String, config: JSONValue = .emptyObject, problem: WidgetProblem? = nil) -> PlacedWidget {
     PlacedWidget(
-        spec: WidgetSpec(id: "w1", type: type, frame: GridFrame(x: 0, y: 0, w: 1, h: 1), config: config),
+        spec: WidgetSpec(id: "w1", type: type, frame: GridFrame(x: 0, y: 0, w: 2, h: 2), config: config),
         problem: problem)
 }
 
@@ -50,6 +50,44 @@ private func isAny(_ rule: SizeRule?) -> Bool {
         static let sizeRule = SizeRule.any
 
         static func body(config: Config, context: WidgetContext) -> Text { Text(config.text) }
+    }
+
+    // Checks the size rule of each built-in type on the 32x9 grid: the minimum loads, one cell less in either
+    // direction is refused, and the full grid loads. The values come from the size table of the square-grid spec.
+    @Test(arguments: [true, false]) func builtInSizeRulesOnTheSquareGrid(loadsWebPages: Bool) throws {
+        let registry = WidgetRegistry()
+        registerBuiltIns(registry, loadsWebPages: loadsWebPages)
+        let minimums: [String: (Int, Int)] = [
+            "core.clock": (4, 2), "core.text": (2, 2), "core.progress": (4, 2), "core.status-list": (6, 4),
+            "claude.sessions": (8, 4), "core.now-playing": (6, 4), "core.web": (4, 2), "core.weather": (2, 2),
+            "core.calendar": (4, 4), "core.timer": (2, 2), "core.system-graph": (4, 2), "claude.pet": (4, 2),
+            "core.usage": (4, 4),
+        ]
+        for (type, (columns, rows)) in minimums {
+            let rule = try #require(registry.sizeRule(for: type), "\(type)")
+            #expect(rule.allows(GridSize(columns: columns, rows: rows)), "\(type) minimum")
+            #expect(!rule.allows(GridSize(columns: columns - 1, rows: rows)), "\(type) one column less")
+            #expect(!rule.allows(GridSize(columns: columns, rows: rows - 1)), "\(type) one row less")
+            #expect(rule.allows(GridSize.required), "\(type) full grid")
+        }
+
+        // The slider is tall (2x4 or larger) or wide (4x2 or larger).
+        let slider = try #require(registry.sizeRule(for: "core.slider"))
+        for (w, h) in [(2, 4), (4, 2), (2, 9), (32, 2), (32, 9)] {
+            #expect(slider.allows(GridSize(columns: w, rows: h)), "slider \(w)x\(h)")
+        }
+        for (w, h) in [(1, 1), (2, 2), (3, 3), (1, 4), (2, 3), (3, 2), (4, 1)] {
+            #expect(!slider.allows(GridSize(columns: w, rows: h)), "slider \(w)x\(h)")
+        }
+
+        // The button has five fixed sizes only.
+        let button = try #require(registry.sizeRule(for: "core.button"))
+        for (w, h) in [(2, 2), (3, 3), (4, 4), (4, 2), (6, 3)] {
+            #expect(button.allows(GridSize(columns: w, rows: h)), "button \(w)x\(h)")
+        }
+        for (w, h) in [(1, 1), (2, 1), (5, 5), (3, 2), (2, 4), (6, 4), (8, 4)] {
+            #expect(!button.allows(GridSize(columns: w, rows: h)), "button \(w)x\(h)")
+        }
     }
 
     // A registered type reports its size rule; an unknown type reports nil; a second registration replaces the first.

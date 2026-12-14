@@ -13,18 +13,20 @@ import LedgeCore
             problem: nil)
     }
 
-    // Checks that the registry size rule refuses 1x1 and accepts the tall and the wide sizes.
+    // Checks that the registry size rule accepts the tall (2x4 or larger) and the wide (4x2 or larger) sizes only.
     @Test func sizeRule() throws {
         let registry = WidgetRegistry()
         registerBuiltIns(registry, loadsWebPages: false)
         func layout(_ w: Int, _ h: Int) -> Data {
-            Data(#"{"version":1,"grid":{"columns":16,"rows":4},"pages":[{"name":"a","widgets":[{"id":"s","type":"core.slider","frame":[0,0,\#(w),\#(h)],"config":{"control":"volume"}}]}]}"#.utf8)
+            Data(#"{"version":1,"grid":{"columns":32,"rows":9},"pages":[{"name":"a","widgets":[{"id":"s","type":"core.slider","frame":[0,0,\#(w),\#(h)],"config":{"control":"volume"}}]}]}"#.utf8)
         }
         func problem(_ w: Int, _ h: Int) throws -> WidgetProblem? {
             try LayoutLoader.load(layout(w, h), sizeRule: registry.sizeRule(for:)).get().pages[0].widgets[0].problem
         }
-        #expect(try problem(1, 1) == .unsupportedSize)
-        for (w, h) in [(1, 2), (2, 1), (1, 3), (3, 1), (2, 2), (4, 2)] {
+        for (w, h) in [(1, 1), (2, 2), (3, 3), (2, 3), (3, 2), (1, 4), (4, 1)] {
+            #expect(try problem(w, h) == .unsupportedSize, "\(w)x\(h)")
+        }
+        for (w, h) in [(2, 4), (4, 2), (2, 6), (6, 2), (4, 4), (8, 4), (2, 9)] {
             #expect(try problem(w, h) == nil, "\(w)x\(h)")
         }
     }

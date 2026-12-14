@@ -218,14 +218,15 @@ private struct PageCell: Hashable {
     let frame: GridFrame
 }
 
-/// The faint square of a grid cell with no widget. It has the shape of a 1×1 button and takes no touch.
+/// The faint square of a grid cell with no widget. It takes no touch.
+/// A cell is about half the side of the smallest tile, so the smaller inner corner keeps the shape of a tile.
 struct EmptyCell: View {
     let unit: CGFloat
 
     var body: some View {
-        WidgetTheme.tileShape(unit: unit)
+        WidgetTheme.innerShape(unit: unit)
             .fill(.white.opacity(0.035))
-            .overlay { WidgetTheme.tileShape(unit: unit).strokeBorder(.white.opacity(0.04), lineWidth: max(1, unit)) }
+            .overlay { WidgetTheme.innerShape(unit: unit).strokeBorder(.white.opacity(0.04), lineWidth: max(1, unit)) }
             .aspectRatio(1, contentMode: .fit)
             .allowsHitTesting(false)
     }

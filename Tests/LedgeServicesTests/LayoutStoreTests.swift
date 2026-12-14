@@ -6,7 +6,7 @@ import LedgeCore
 /// A valid layout with `count` pages and no widgets.
 private func layoutText(pages count: Int) -> String {
     let pages = (1...count).map { #"{"name":"P\#($0)","widgets":[]}"# }.joined(separator: ",")
-    return #"{"version":1,"grid":{"columns":16,"rows":4},"pages":[\#(pages)]}"#
+    return #"{"version":1,"grid":{"columns":32,"rows":9},"pages":[\#(pages)]}"#
 }
 
 private func writeAtomic(_ text: String, to url: URL) throws {

@@ -4,7 +4,7 @@ import SwiftUI
 public enum ProgressWidget: BuiltInWidget {
     public static let type = "core.progress"
     public static let displayName = "Progress"
-    public static let sizeRule = SizeRule.atLeast(GridSize(columns: 2, rows: 1))
+    public static let sizeRule = SizeRule.atLeast(GridSize(columns: 4, rows: 2))
 
     public typealias Config = TopicWidgetConfig
 

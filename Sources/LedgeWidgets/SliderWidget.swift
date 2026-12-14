@@ -101,7 +101,7 @@ enum SliderGeometry {
 public enum SliderWidget: BuiltInWidget {
     public static let type = "core.slider"
     public static let displayName = "Slider"
-    public static let sizeRule = SizeRule.atLeastOneOf([GridSize(columns: 1, rows: 2), GridSize(columns: 2, rows: 1)])
+    public static let sizeRule = SizeRule.atLeastOneOf([GridSize(columns: 2, rows: 4), GridSize(columns: 4, rows: 2)])
 
     public typealias Config = SliderConfig
 

@@ -198,16 +198,16 @@ private let snapshotDirectory = ProcessInfo.processInfo.environment["LEDGE_SNAPS
         let registry = WidgetRegistry()
         registerBuiltIns(registry, loadsWebPages: false)
         let json = """
-            {"version": 1, "grid": {"columns": 16, "rows": 4}, "pages": [
+            {"version": 1, "grid": {"columns": 32, "rows": 9}, "pages": [
               {"name": "A", "widgets": [
-                {"id": "note-a", "type": "core.text", "frame": [0, 0, 6, 2], "config": {"topic": "note"}},
-                {"id": "clock", "type": "core.clock", "frame": [6, 0, 4, 2]}]},
+                {"id": "note-a", "type": "core.text", "frame": [0, 0, 12, 4], "config": {"topic": "note"}},
+                {"id": "clock", "type": "core.clock", "frame": [12, 0, 8, 4]}]},
               {"name": "B", "widgets": [
-                {"id": "note-b", "type": "core.text", "frame": [0, 0, 6, 2], "config": {"topic": "note"}},
-                {"id": "terminal", "type": "core.button", "frame": [6, 0, 2, 2],
+                {"id": "note-b", "type": "core.text", "frame": [0, 0, 12, 4], "config": {"topic": "note"}},
+                {"id": "terminal", "type": "core.button", "frame": [12, 0, 4, 4],
                  "config": {"icon": "app", "label": "Terminal",
                             "action": {"kind": "open-app", "bundleId": "com.apple.Terminal"}}},
-                {"id": "usage", "type": "core.usage", "frame": [0, 2, 6, 2], "config": {"topic": "usage.claude"}}]}]}
+                {"id": "usage", "type": "core.usage", "frame": [0, 4, 12, 5], "config": {"topic": "usage.claude"}}]}]}
             """
         let layout = try LayoutLoader.load(Data(json.utf8), sizeRule: registry.sizeRule(for:)).get()
         let model = DashboardModel()

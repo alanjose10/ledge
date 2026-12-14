@@ -40,7 +40,7 @@ private func shellWords(_ line: String) -> [String] {
             try JSONSerialization.jsonObject(with: Data(DefaultLayout.json.utf8))
         }
         let layout = try loadDefault()
-        #expect(layout.grid == GridSize(columns: 16, rows: 4))
+        #expect(layout.grid == GridSize(columns: 32, rows: 9))
         #expect(layout.pages.map(\.name) == ["Main"])
         let placed = try #require(layout.pages.first).widgets
         #expect(placed.allSatisfy { $0.problem == nil })
@@ -60,15 +60,23 @@ private func shellWords(_ line: String) -> [String] {
             "core.button", "core.button", "core.button", "core.button", "core.text",
         ])
         #expect(specs.map(\.frame) == [
-            GridFrame(x: 0, y: 0, w: 4, h: 2),
-            GridFrame(x: 4, y: 0, w: 6, h: 4),
-            GridFrame(x: 10, y: 0, w: 5, h: 2),
-            GridFrame(x: 0, y: 2, w: 2, h: 2),
-            GridFrame(x: 2, y: 2, w: 2, h: 2),
-            GridFrame(x: 15, y: 0, w: 1, h: 1),
-            GridFrame(x: 15, y: 1, w: 1, h: 1),
-            GridFrame(x: 10, y: 2, w: 6, h: 2),
+            GridFrame(x: 0, y: 0, w: 8, h: 5),
+            GridFrame(x: 8, y: 0, w: 12, h: 9),
+            GridFrame(x: 20, y: 0, w: 12, h: 5),
+            GridFrame(x: 0, y: 5, w: 4, h: 4),
+            GridFrame(x: 4, y: 5, w: 4, h: 4),
+            GridFrame(x: 30, y: 5, w: 2, h: 2),
+            GridFrame(x: 30, y: 7, w: 2, h: 2),
+            GridFrame(x: 20, y: 5, w: 10, h: 4),
         ])
+    }
+
+    // Checks that the widgets cover each cell of the 32x9 grid once: the loader finds no overlap and the areas add up.
+    @Test func defaultLayoutFillsTheGrid() throws {
+        let layout = try loadDefault()
+        let placed = try #require(layout.pages.first).widgets
+        #expect(placed.allSatisfy { $0.problem == nil })
+        #expect(placed.map { $0.spec.frame.w * $0.spec.frame.h }.reduce(0, +) == 32 * 9)
     }
 
     // Checks that each button opens an app of macOS, with the expected label and the icon value "app".

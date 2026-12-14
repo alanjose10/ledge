@@ -4,7 +4,7 @@ import SwiftUI
 public enum StatusListWidget: BuiltInWidget {
     public static let type = "core.status-list"
     public static let displayName = "Status list"
-    public static let sizeRule = SizeRule.atLeast(GridSize(columns: 3, rows: 2))
+    public static let sizeRule = SizeRule.atLeast(GridSize(columns: 6, rows: 4))
 
     public typealias Config = TopicWidgetConfig
 

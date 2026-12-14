@@ -9,13 +9,13 @@ import Testing
     ) -> PlacedWidget {
         let config: JSONValue = type == Self.web ? .object(["url": .string(url), "autoplay": .bool(true)]) : .emptyObject
         return PlacedWidget(
-            spec: WidgetSpec(id: id, type: type, frame: GridFrame(x: 0, y: 0, w: 2, h: 1), config: config),
+            spec: WidgetSpec(id: id, type: type, frame: GridFrame(x: 0, y: 0, w: 4, h: 2), config: config),
             problem: problem)
     }
 
     private func layout(_ pages: [[PlacedWidget]]) -> ValidatedLayout {
         ValidatedLayout(
-            grid: GridSize(columns: 16, rows: 4),
+            grid: GridSize.required,
             pages: pages.enumerated().map { ValidatedPage(name: "p\($0.offset)", widgets: $0.element) })
     }
 

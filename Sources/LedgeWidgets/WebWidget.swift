@@ -8,7 +8,7 @@ import WebKit
 public enum WebWidget: BuiltInWidget {
     public static let type = "core.web"
     public static let displayName = "Web page"
-    public static let sizeRule = SizeRule.atLeast(GridSize(columns: 2, rows: 1))
+    public static let sizeRule = SizeRule.atLeast(GridSize(columns: 4, rows: 2))
     /// A new web view loads the page again and stops its media, so the view lives on while another page shows.
     public static let keepsLoaded = true
 

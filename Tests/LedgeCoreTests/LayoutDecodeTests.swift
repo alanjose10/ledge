@@ -5,15 +5,15 @@ import Testing
 private let specExample = """
 {
   "version": 1,
-  "grid": { "columns": 16, "rows": 4 },
+  "grid": { "columns": 32, "rows": 9 },
   "pages": [
     {
       "name": "Work",
       "widgets": [
-        { "id": "clock",  "type": "core.clock",       "frame": [0, 0, 3, 2] },
-        { "id": "music",  "type": "core.now-playing", "frame": [3, 0, 5, 2] },
-        { "id": "claude", "type": "claude.sessions",  "frame": [8, 0, 4, 4] },
-        { "id": "build",  "type": "core.button",      "frame": [12, 0, 1, 1],
+        { "id": "clock",  "type": "core.clock",       "frame": [0, 0, 6, 4] },
+        { "id": "music",  "type": "core.now-playing", "frame": [6, 0, 10, 4] },
+        { "id": "claude", "type": "claude.sessions",  "frame": [16, 0, 8, 9] },
+        { "id": "build",  "type": "core.button",      "frame": [24, 0, 2, 2],
           "config": { "icon": "hammer", "label": "Build",
                       "action": { "kind": "keystroke", "keys": "cmd+b" } } }
       ]
@@ -27,9 +27,9 @@ private let specExample = """
     @Test func decodesSpecExample() throws {
         let file = try JSONDecoder().decode(LayoutFile.self, from: Data(specExample.utf8))
         #expect(file.version == 1)
-        #expect(file.grid == GridSpec(columns: 16, rows: 4))
+        #expect(file.grid == GridSpec(columns: 32, rows: 9))
         #expect(file.pages[0].name == "Work")
-        #expect(file.pages[0].widgets[0].frame == GridFrame(x: 0, y: 0, w: 3, h: 2))
+        #expect(file.pages[0].widgets[0].frame == GridFrame(x: 0, y: 0, w: 6, h: 4))
         #expect(file.pages[0].widgets[0].config == .emptyObject)          // no "config" key
         #expect(file.pages[0].widgets[3].config["label"] == .string("Build"))
     }

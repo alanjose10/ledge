@@ -5,14 +5,16 @@ import SwiftUI
 public enum NowPlayingWidget: BuiltInWidget {
     public static let type = "core.now-playing"
     public static let displayName = "Now playing"
-    public static let sizeRule = SizeRule.fixed([
-        GridSize(columns: 3, rows: 2), GridSize(columns: 4, rows: 2), GridSize(columns: 5, rows: 2), GridSize(columns: 6, rows: 2),
-        GridSize(columns: 6, rows: 4),
-    ])
+    public static let sizeRule = SizeRule.atLeast(GridSize(columns: 6, rows: 4))
 
-    /// The title font size in units. Only the row count changes the layout: the columns only make the tile wider.
+    /// The large look needs a wide and tall tile. A smaller tile has the room only for the small artwork.
+    static func isLarge(_ size: GridSize) -> Bool {
+        size.columns >= 12 && size.rows >= 7
+    }
+
+    /// The title font size in units.
     static func titleSize(for size: GridSize) -> CGFloat {
-        size.rows >= 4 ? 40 : 30
+        isLarge(size) ? 40 : 30
     }
 
     /// The title has one line when a second line is under it, else two. The view cuts a longer title at the tail.
@@ -22,7 +24,7 @@ public enum NowPlayingWidget: BuiltInWidget {
 
     /// The side of the artwork square in units. It sits at the left of the title, as in the player of iOS.
     static func artworkSide(for size: GridSize) -> CGFloat {
-        size.rows >= 4 ? 220 : 88
+        isLarge(size) ? 220 : 88
     }
 
     /// No fields. Unknown fields are ignored.
@@ -164,7 +166,7 @@ private struct NowPlayingTile: View {
 
     var body: some View {
         let content = NowPlayingWidget.content(from: observer.entry?.value)
-        let big = context.size.rows >= 4
+        let big = NowPlayingWidget.isLarge(context.size)
         VStack(alignment: .leading, spacing: (big ? 22 : 12) * unit) {
             HStack(spacing: (big ? 24 : 16) * unit) {
                 // The square always shows, with a note when there is no artwork, so the tile keeps its shape.

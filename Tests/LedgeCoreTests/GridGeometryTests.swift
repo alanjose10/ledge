@@ -3,22 +3,22 @@ import Testing
 @testable import LedgeCore
 
 @Suite struct GridGeometryTests {
-    let grid = GridSize(columns: 16, rows: 4)
+    let grid = GridSize.required
 
-    // Checks that the native 2560x720 container gives unit 1 and the inset widget rect.
+    // Checks that the native 2560x720 container gives unit 1, square 80 px cells and the inset widget rect.
     @Test func nativeCanvas() {
         let m = GridMetrics(container: CGSize(width: 2560, height: 720), grid: grid)
         #expect(m.canvas == CGRect(x: 0, y: 0, width: 2560, height: 720))
-        #expect(m.cell == CGSize(width: 160, height: 180))
+        #expect(m.cell == CGSize(width: 80, height: 80))
         #expect(m.unit == 1)
-        #expect(m.rect(for: GridFrame(x: 3, y: 0, w: 5, h: 2)) == CGRect(x: 484, y: 4, width: 792, height: 352))
+        #expect(m.rect(for: GridFrame(x: 6, y: 0, w: 10, h: 4)) == CGRect(x: 484, y: 4, width: 792, height: 312))
     }
 
-    // Checks that a half-size simulator container halves unit and cell.
+    // Checks that a half-size simulator container halves unit and cell, and the cell stays square.
     @Test func simulatorCanvas() {
         let m = GridMetrics(container: CGSize(width: 1280, height: 360), grid: grid)
         #expect(m.unit == 0.5)
-        #expect(m.cell == CGSize(width: 80, height: 90))
+        #expect(m.cell == CGSize(width: 40, height: 40))
     }
 
     // Checks that a 16:9 container gets a centered 32:9 canvas with bars above and below.
@@ -49,7 +49,7 @@ import Testing
 
     // Checks that a grid with a zero dimension gives zero cells without NaN or infinity.
     @Test func zeroGridGivesZeroCell() {
-        let m = GridMetrics(container: CGSize(width: 2560, height: 720), grid: GridSize(columns: 0, rows: 4))
+        let m = GridMetrics(container: CGSize(width: 2560, height: 720), grid: GridSize(columns: 0, rows: 9))
         #expect(m.cell == .zero)
         let r = m.rect(for: GridFrame(x: 0, y: 0, w: 1, h: 1))
         #expect(!r.width.isNaN && !r.height.isNaN && !r.isInfinite)

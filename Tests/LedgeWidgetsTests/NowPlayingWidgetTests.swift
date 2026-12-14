@@ -170,30 +170,34 @@ private final class RecordingActions: ActionDispatching {
         #expect(url(nil) == nil)
     }
 
-    // The widget is registered with the five fixed sizes. The artwork square is larger only in the 4-row size.
-    @Test func isRegisteredWithFixedSizes() {
+    // The widget is registered with a minimum size of 6x4.
+    @Test func isRegisteredWithMinimumSize() {
         #expect(NowPlayingWidget.type == "core.now-playing")
         let rule = NowPlayingWidget.sizeRule
-        #expect(rule.allows(GridSize(columns: 3, rows: 2)))
-        #expect(NowPlayingWidget.artworkSide(for: GridSize(columns: 3, rows: 2)) == 88)
-        #expect(NowPlayingWidget.artworkSide(for: GridSize(columns: 6, rows: 4)) == 220)
-        #expect(rule.allows(GridSize(columns: 4, rows: 2)))
-        #expect(rule.allows(GridSize(columns: 5, rows: 2)))
-        #expect(rule.allows(GridSize(columns: 6, rows: 2)))
         #expect(rule.allows(GridSize(columns: 6, rows: 4)))
-        #expect(!rule.allows(GridSize(columns: 2, rows: 2)))
-        #expect(!rule.allows(GridSize(columns: 4, rows: 4)))
-        #expect(!rule.allows(GridSize(columns: 7, rows: 2)))
+        #expect(rule.allows(GridSize(columns: 10, rows: 4)))
+        #expect(rule.allows(GridSize(columns: 12, rows: 5)))
+        #expect(rule.allows(GridSize(columns: 12, rows: 9)))
+        #expect(!rule.allows(GridSize(columns: 5, rows: 4)))
         #expect(!rule.allows(GridSize(columns: 6, rows: 3)))
+        #expect(!rule.allows(GridSize(columns: 12, rows: 2)))
+        #expect(!rule.allows(GridSize(columns: 4, rows: 4)))
     }
 
-    // The two-row sizes use the small title, and 6x4 uses the large title.
-    @Test func titleSizeForEachSize() {
-        #expect(NowPlayingWidget.titleSize(for: GridSize(columns: 3, rows: 2)) == 30)
-        #expect(NowPlayingWidget.titleSize(for: GridSize(columns: 4, rows: 2)) == 30)
-        #expect(NowPlayingWidget.titleSize(for: GridSize(columns: 5, rows: 2)) == 30)
-        #expect(NowPlayingWidget.titleSize(for: GridSize(columns: 6, rows: 2)) == 30)
-        #expect(NowPlayingWidget.titleSize(for: GridSize(columns: 6, rows: 4)) == 40)
+    // Only a tile of 12 or more columns and 7 or more rows gets the large title and artwork.
+    @Test func largeLookNeedsWidthAndHeight() {
+        let small = [
+            GridSize(columns: 6, rows: 4), GridSize(columns: 12, rows: 5), GridSize(columns: 12, rows: 6),
+            GridSize(columns: 11, rows: 9), GridSize(columns: 32, rows: 6),
+        ]
+        for size in small {
+            #expect(NowPlayingWidget.titleSize(for: size) == 30)
+            #expect(NowPlayingWidget.artworkSide(for: size) == 88)
+        }
+        for size in [GridSize(columns: 12, rows: 7), GridSize(columns: 12, rows: 9), GridSize(columns: 20, rows: 9)] {
+            #expect(NowPlayingWidget.titleSize(for: size) == 40)
+            #expect(NowPlayingWidget.artworkSide(for: size) == 220)
+        }
     }
 
     // A title with a second line under it has one line; a title alone has two. A long title ends in "…".

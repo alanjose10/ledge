@@ -5,7 +5,7 @@ import SwiftUI
 public enum CalendarWidget: BuiltInWidget {
     public static let type = "core.calendar"
     public static let displayName = "Calendar"
-    public static let sizeRule = SizeRule.atLeast(GridSize(columns: 2, rows: 2))
+    public static let sizeRule = SizeRule.atLeast(GridSize(columns: 4, rows: 4))
 
     public struct Config: Decodable, Sendable, Equatable {
         public var calendars: [String]?

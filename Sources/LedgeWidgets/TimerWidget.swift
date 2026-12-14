@@ -5,7 +5,7 @@ import SwiftUI
 public enum TimerWidget: BuiltInWidget {
     public static let type = "core.timer"
     public static let displayName = "Timer"
-    public static let sizeRule = SizeRule.any
+    public static let sizeRule = SizeRule.atLeast(GridSize(columns: 2, rows: 2))
 
     public typealias Config = TimerConfig
 
@@ -61,8 +61,15 @@ public enum TimerWidget: BuiltInWidget {
         return String(format: "%d:%02d", minutes, rest)
     }
 
+    /// Only the smallest tile shows the ring in place of the label and the bar.
     static func showsDetail(_ size: GridSize) -> Bool {
-        !(size.columns == 1 && size.rows == 1)
+        !(size.columns <= 2 && size.rows <= 2)
+    }
+
+    /// The font size of the time in grid units. A narrow tile has room for `H:MM:SS` only at a small size.
+    static func timeSize(for size: GridSize) -> CGFloat {
+        if size.columns <= 2 { return size.rows <= 2 ? 32 : 44 }
+        return size.rows >= 3 ? 90 : 64
     }
 
     @MainActor public static func body(config: Config, context: WidgetContext) -> some View {
@@ -100,11 +107,7 @@ private struct TimerTile: View {
         observer?.entry.flatMap { TimerState(value: $0.value) }
     }
 
-    /// The font size of the time in grid units. A one-column tile has room for `H:MM:SS` only at a small size.
-    private var timeSize: CGFloat {
-        if size.columns == 1 { return size.rows == 1 ? 32 : 44 }
-        return size.rows > 1 ? 90 : 64
-    }
+    private var timeSize: CGFloat { TimerWidget.timeSize(for: size) }
 
     var body: some View {
         let state = timerState

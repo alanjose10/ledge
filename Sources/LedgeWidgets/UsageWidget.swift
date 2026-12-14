@@ -5,7 +5,7 @@ import SwiftUI
 public enum UsageWidget: BuiltInWidget {
     public static let type = "core.usage"
     public static let displayName = "Usage"
-    public static let sizeRule = SizeRule.atLeast(GridSize(columns: 2, rows: 2))
+    public static let sizeRule = SizeRule.atLeast(GridSize(columns: 4, rows: 4))
 
     public typealias Config = TopicWidgetConfig
 
@@ -186,6 +186,16 @@ public enum UsageWidget: BuiltInWidget {
         return age >= 900 ? "\(durationText(age)) ago" : nil
     }
 
+    /// A wide tile that is not tall puts the windows side by side.
+    static func windowsSideBySide(_ size: GridSize) -> Bool {
+        size.rows <= 6 && size.columns >= 8
+    }
+
+    /// The facts and the bars need the height of a tall tile. Windows side by side leave them more height.
+    static func showsFacts(_ size: GridSize) -> Bool {
+        size.rows >= 7 || (size.rows >= 5 && windowsSideBySide(size))
+    }
+
     @MainActor public static func body(config: Config, context: WidgetContext) -> some View {
         UsageTile(config: config, size: context.size, unit: context.metrics.unit, state: context.state)
     }
@@ -205,8 +215,7 @@ private struct UsageTile: View {
         _observer = State(initialValue: TopicObserver(store: state, topic: config.topic))
     }
 
-    /// A wide, low tile puts the windows side by side.
-    private var sideBySide: Bool { size.rows <= 2 && size.columns >= 4 }
+    private var sideBySide: Bool { UsageWidget.windowsSideBySide(size) }
 
     var body: some View {
         Group {
@@ -244,8 +253,7 @@ private struct UsageTile: View {
                     block(UsageWidget.current(window, now: now), now: now)
                 }
             }
-            // The facts and the bars need the height of a tall tile.
-            if size.rows >= 3 {
+            if UsageWidget.showsFacts(size) {
                 if !content.stats.isEmpty { statsRow(content.stats) }
                 if let series = content.series { bars(series) }
             }

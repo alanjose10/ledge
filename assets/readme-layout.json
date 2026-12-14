@@ -1,8 +1,8 @@
 {
   "version": 1,
   "grid": {
-    "columns": 16,
-    "rows": 4
+    "columns": 32,
+    "rows": 9
   },
   "pages": [
     {
@@ -14,8 +14,8 @@
           "frame": [
             0,
             0,
-            3,
-            2
+            6,
+            4
           ],
           "config": {}
         },
@@ -24,9 +24,9 @@
           "type": "claude.pet",
           "frame": [
             0,
-            2,
-            3,
-            2
+            4,
+            6,
+            5
           ],
           "config": {}
         },
@@ -34,20 +34,20 @@
           "id": "claude",
           "type": "claude.sessions",
           "frame": [
-            3,
+            6,
             0,
-            4,
-            4
+            8,
+            9
           ]
         },
         {
           "id": "usage",
           "type": "core.usage",
           "frame": [
-            7,
+            14,
             0,
-            3,
-            4
+            6,
+            9
           ],
           "config": {
             "topic": "usage.claude"
@@ -57,40 +57,40 @@
           "id": "calendar",
           "type": "core.calendar",
           "frame": [
-            10,
-            2,
-            3,
-            2
+            20,
+            4,
+            6,
+            5
           ]
         },
         {
           "id": "now-playing",
           "type": "core.now-playing",
           "frame": [
-            13,
+            26,
             0,
-            3,
-            2
+            6,
+            4
           ]
         },
         {
           "id": "clock",
           "type": "core.clock",
           "frame": [
-            13,
-            2,
-            3,
-            2
+            26,
+            4,
+            6,
+            5
           ]
         },
         {
           "id": "safari",
           "type": "core.button",
           "frame": [
-            10,
+            20,
             0,
-            1,
-            1
+            2,
+            2
           ],
           "config": {
             "icon": "app",
@@ -105,10 +105,10 @@
           "id": "terminal",
           "type": "core.button",
           "frame": [
-            11,
+            22,
             0,
-            1,
-            1
+            2,
+            2
           ],
           "config": {
             "icon": "app",
@@ -123,10 +123,10 @@
           "id": "music",
           "type": "core.button",
           "frame": [
-            12,
+            24,
             0,
-            1,
-            1
+            2,
+            2
           ],
           "config": {
             "icon": "app",
@@ -141,10 +141,10 @@
           "id": "notes",
           "type": "core.button",
           "frame": [
-            10,
-            1,
-            1,
-            1
+            20,
+            2,
+            2,
+            2
           ],
           "config": {
             "icon": "app",
@@ -159,10 +159,10 @@
           "id": "calendar-app",
           "type": "core.button",
           "frame": [
-            11,
-            1,
-            1,
-            1
+            22,
+            2,
+            2,
+            2
           ],
           "config": {
             "icon": "app",
@@ -177,10 +177,10 @@
           "id": "settings",
           "type": "core.button",
           "frame": [
-            12,
-            1,
-            1,
-            1
+            24,
+            2,
+            2,
+            2
           ],
           "config": {
             "icon": "app",
@@ -202,8 +202,8 @@
           "frame": [
             0,
             0,
-            3,
-            2
+            6,
+            4
           ],
           "config": {
             "city": "London",
@@ -214,10 +214,10 @@
           "id": "m5-weather-f",
           "type": "core.weather",
           "frame": [
-            3,
+            6,
             0,
-            2,
-            1
+            4,
+            2
           ],
           "config": {
             "city": "London",
@@ -229,10 +229,10 @@
           "id": "m5-weather-small",
           "type": "core.weather",
           "frame": [
-            3,
-            1,
-            1,
-            1
+            6,
+            2,
+            2,
+            2
           ],
           "config": {
             "city": "London",
@@ -244,9 +244,9 @@
           "type": "core.timer",
           "frame": [
             0,
-            2,
-            2,
-            2
+            4,
+            4,
+            5
           ],
           "config": {
             "label": "Focus",
@@ -257,10 +257,10 @@
           "id": "timer-pause-2x1",
           "type": "core.timer",
           "frame": [
-            2,
-            2,
-            2,
-            1
+            4,
+            4,
+            4,
+            3
           ],
           "config": {
             "label": "Break",
@@ -271,10 +271,10 @@
           "id": "timer-run-1x1",
           "type": "core.timer",
           "frame": [
+            4,
+            7,
             2,
-            3,
-            1,
-            1
+            2
           ],
           "config": {
             "label": "One",
@@ -285,10 +285,10 @@
           "id": "m5-reset-focus",
           "type": "core.button",
           "frame": [
-            3,
-            3,
-            1,
-            1
+            6,
+            7,
+            2,
+            2
           ],
           "config": {
             "icon": "arrow.counterclockwise",
@@ -304,10 +304,10 @@
           "id": "m6-volume",
           "type": "core.slider",
           "frame": [
-            5,
+            10,
             0,
-            1,
-            2
+            2,
+            4
           ],
           "config": {
             "control": "volume"
@@ -317,10 +317,10 @@
           "id": "m6-edge",
           "type": "core.slider",
           "frame": [
-            6,
+            12,
             0,
-            1,
-            2
+            2,
+            4
           ],
           "config": {
             "control": "edgeBrightness"

@@ -4,7 +4,7 @@ import LedgeCore
 
 private func layout(pages names: [String]) -> ValidatedLayout {
     ValidatedLayout(
-        grid: GridSize(columns: 16, rows: 4),
+        grid: GridSize.required,
         pages: names.map { ValidatedPage(name: $0, widgets: []) })
 }
 

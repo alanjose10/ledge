@@ -356,14 +356,15 @@ private func tick(_ watch: inout WebWidget.HomeWatch, at now: TimeInterval, _ cu
         #expect(!WebWidget.isIgnoredLoadError(NSError(domain: "WebKitErrorDomain", code: -999)))
     }
 
-    // registerBuiltIns adds the web widget with a minimum size of 2×1.
+    // registerBuiltIns adds the web widget with a minimum size of 4×2.
     @Test func isRegistered() {
         let registry = WidgetRegistry()
         registerBuiltIns(registry)
         let rule = registry.sizeRule(for: "core.web")
-        #expect(rule?.allows(GridSize(columns: 2, rows: 1)) == true)
-        #expect(rule?.allows(GridSize(columns: 8, rows: 4)) == true)
-        #expect(rule?.allows(GridSize(columns: 1, rows: 1)) == false)
+        #expect(rule?.allows(GridSize(columns: 4, rows: 2)) == true)
+        #expect(rule?.allows(GridSize(columns: 16, rows: 9)) == true)
+        #expect(rule?.allows(GridSize(columns: 3, rows: 2)) == false)
+        #expect(rule?.allows(GridSize(columns: 4, rows: 1)) == false)
     }
 
     // A tile that gets back a page that the window loaded drops its old "Page not available" state.
