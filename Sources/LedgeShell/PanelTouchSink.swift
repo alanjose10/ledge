@@ -11,7 +11,8 @@ import LedgeServices
 
     private let panel: DashboardPanel
     private let pages: any PageSwitching
-    private var eventNumber = 0
+    // From the base, so that the pointer pager of the window can tell these events from a real mouse.
+    private var eventNumber = TouchEventNumbers.base
     /// The view under the finger when the scroll began. Each scroll and momentum event of that gesture goes to it.
     private var gesture = GestureTarget<ViewRef>()
     /// A slow drag moves less than a point for each sample, so without the rest the content stalls.

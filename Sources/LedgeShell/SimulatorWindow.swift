@@ -31,4 +31,12 @@ final class SimulatorWindow: NSPanel, TypingWindow {
 
     override var canBecomeKey: Bool { allowsTyping }
     override var canBecomeMain: Bool { false }
+
+    /// Returns false for an event that the window must drop. See `PointerPagerHost`.
+    var pointerFilter: ((NSEvent) -> Bool)?
+
+    override func sendEvent(_ event: NSEvent) {
+        if let pointerFilter, !pointerFilter(event) { return }
+        super.sendEvent(event)
+    }
 }

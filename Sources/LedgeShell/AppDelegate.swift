@@ -253,6 +253,8 @@ private final class LayoutProblemBox: Sendable {
             let panelGrid = GridView(
                 model: model, registry: registry, actions: actions, state: store, apps: apps, liveWebTiles: liveWebTiles)
             let panel = DashboardPanel(content: panelGrid)
+            let panelPager = PointerPagerHost(window: panel, model: model)
+            panel.pointerFilter = { [panelPager] in panelPager.filter($0) }
             let displayManager = DisplayManager(panel: panel, defaults: defaults)
             // `WebTyping` holds the typing state, so the end goes through it and not to the host directly.
             displayManager.beforeDashboardOff = {
@@ -315,6 +317,8 @@ private final class LayoutProblemBox: Sendable {
         let simulatorGrid = GridView(model: model, registry: registry, actions: actions, state: store, apps: apps)
         let simulator = SimulatorWindow(content: simulatorGrid)
         simulator.delegate = self
+        let simulatorPager = PointerPagerHost(window: simulator, model: model)
+        simulator.pointerFilter = { [simulatorPager] in simulatorPager.filter($0) }
         simulator.center()
         self.simulator = simulator
         if showSimulator {
