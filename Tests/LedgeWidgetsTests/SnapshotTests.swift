@@ -192,7 +192,7 @@ private let snapshotDirectory = ProcessInfo.processInfo.environment["LEDGE_SNAPS
         }
     }
 
-    // Draws three frames of a slide between two fixed pages, to show that tile content moves with its tile.
+    // Draws three frames of a slide between two fixed pages, to show that tile content moves with its tile, also for a tile with data.
     @Test(.enabled(if: snapshotDirectory != nil)) func drawSlide() async throws {
         let directory = URL(fileURLWithPath: try #require(snapshotDirectory))
         let registry = WidgetRegistry()
@@ -206,13 +206,30 @@ private let snapshotDirectory = ProcessInfo.processInfo.environment["LEDGE_SNAPS
                 {"id": "note-b", "type": "core.text", "frame": [0, 0, 6, 2], "config": {"topic": "note"}},
                 {"id": "terminal", "type": "core.button", "frame": [6, 0, 2, 2],
                  "config": {"icon": "app", "label": "Terminal",
-                            "action": {"kind": "open-app", "bundleId": "com.apple.Terminal"}}}]}]}
+                            "action": {"kind": "open-app", "bundleId": "com.apple.Terminal"}}},
+                {"id": "usage", "type": "core.usage", "frame": [0, 2, 6, 2], "config": {"topic": "usage.claude"}}]}]}
             """
         let layout = try LayoutLoader.load(Data(json.utf8), sizeRule: registry.sizeRule(for:)).get()
         let model = DashboardModel()
         model.apply(layout: layout, error: nil)
         let store = StateStore()
         try await store.publish(Topic("note")!, .string("Hello"))
+        let now = Date().timeIntervalSince1970
+        try await store.publish(
+            Topic("usage.claude")!,
+            .object([
+                "title": .string("Usage"),
+                "windows": .array([
+                    .object([
+                        "label": .string("Current"), "used": .number(34),
+                        "resetsAt": .number(now + 8040), "period": .number(18_000),
+                    ]),
+                    .object([
+                        "label": .string("Weekly"), "used": .number(52),
+                        "resetsAt": .number(now + 388_800), "period": .number(604_800),
+                    ]),
+                ]),
+            ]))
         let host = NSHostingView(
             rootView: GridView(model: model, registry: registry, actions: NoActions(), state: store)
                 .environment(\.colorScheme, .dark))
