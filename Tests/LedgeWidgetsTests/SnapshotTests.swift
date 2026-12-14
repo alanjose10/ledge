@@ -190,4 +190,26 @@ private let snapshotDirectory = ProcessInfo.processInfo.environment["LEDGE_SNAPS
             try data.write(to: directory.appendingPathComponent("page-\(index)-\(name).png"))
         }
     }
+
+    // Draws the page pill alone, as dots and as a count, and writes one PNG file for each.
+    @Test(.enabled(if: snapshotDirectory != nil)) func drawPageIndicator() throws {
+        let directory = URL(fileURLWithPath: try #require(snapshotDirectory))
+        let cases: [(String, PageIndicatorContent)] = [
+            ("dots", PageIndicatorContent(marks: .dots(count: 3, current: 2), name: "Work")),
+            ("count", PageIndicatorContent(marks: .count("3 / 12"), name: "Work")),
+        ]
+        for (label, content) in cases {
+            let host = NSHostingView(
+                rootView: PageIndicatorView(content: content, unit: 1)
+                    .padding(20)
+                    .background(Color.black)
+                    .environment(\.colorScheme, .dark))
+            host.frame = CGRect(origin: .zero, size: host.fittingSize)
+            host.layoutSubtreeIfNeeded()
+            let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            let data = try #require(bitmap.representation(using: .png, properties: [:]))
+            try data.write(to: directory.appendingPathComponent("page-indicator-\(label).png"))
+        }
+    }
 }

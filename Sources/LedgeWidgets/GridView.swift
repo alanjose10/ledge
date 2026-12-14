@@ -9,6 +9,9 @@ public struct GridView: View {
     private let state: StateStore
     private let apps: (any AppActivating)?
     private let liveWebTiles: LiveWebTiles?
+    @State private var pill: PageIndicatorContent?
+    /// Each page change gets a new token, so the hide task of the old change ends and the time starts again.
+    @State private var pillToken = 0
 
     /// `liveWebTiles` is for the panel grid only: its web views can move into the "Open Web Tile" window.
     public init(
@@ -28,7 +31,27 @@ public struct GridView: View {
             ZStack(alignment: .topLeading) {
                 Color.black
                 content(container: proxy.size)
+                pillOverlay(container: proxy.size)
             }
+        }
+        .onChange(of: model.pageIndex) {
+            let next = PageIndicator.content(pageNames: model.pageNames, current: model.pageIndex)
+            withAnimation(.easeOut(duration: 0.15)) { pill = next }
+            pillToken += 1
+        }
+        .task(id: pillToken) {
+            guard pill != nil else { return }
+            try? await Task.sleep(for: .seconds(PageIndicator.shownSeconds))
+            if !Task.isCancelled { withAnimation(.easeOut(duration: 0.3)) { pill = nil } }
+        }
+    }
+
+    @ViewBuilder private func pillOverlay(container: CGSize) -> some View {
+        let metrics = GridMetrics(container: container, grid: model.layout?.grid ?? GridSize(columns: 1, rows: 1))
+        if metrics.unit > 0, let pill {
+            PageIndicatorView(content: pill, unit: metrics.unit)
+                .position(x: metrics.canvas.midX, y: metrics.canvas.maxY - 40 * metrics.unit)
+                .transition(.opacity)
         }
     }
 

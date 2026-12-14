@@ -37,6 +37,14 @@ final class DashboardPanel: NSPanel, TypingWindow {
     override var canBecomeKey: Bool { allowsTyping }
     override var canBecomeMain: Bool { false }
 
+    /// Returns false for an event that the window must drop. See `PointerPagerHost`.
+    var pointerFilter: ((NSEvent) -> Bool)?
+
+    override func sendEvent(_ event: NSEvent) {
+        if let pointerFilter, !pointerFilter(event) { return }
+        super.sendEvent(event)
+    }
+
     var joinsAllSpaces: Bool { collectionBehavior.contains(.canJoinAllSpaces) }
 
     /// True while the panel shows on its screen. On one Space only, it is false while the Edge shows another Space.

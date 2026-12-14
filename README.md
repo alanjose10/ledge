@@ -566,7 +566,7 @@ When an action fails, the button flashes red. The log gets the cause.
 
 ## Touch
 
-The Edge sends touch to the app, and the app operates the panel. Four gestures work:
+The Edge sends touch to the app, and the app operates the panel. Five gestures work:
 
 - **Tap:** a short touch runs the widget under the finger, as a mouse click does.
 - **Hold:** keep the finger still for 0.5 s.
@@ -619,6 +619,25 @@ The 5 s let the USB device come up after the display, at a plug-in. The warning 
 There is no warning before the app has the Input Monitoring permission, or when the Edge is not connected.
 
 In [private mode](#run-an-isolated-instance) (`LEDGE_HOME`), the app never opens the touch device.
+
+### Mouse and trackpad
+
+A horizontal drag with the mouse changes the page, as a swipe does.
+The direction, the length and the rules for a button, a web widget and a slider are the same as for a swipe.
+A press of 0.5 s or more, then a drag, does not change the page.
+A horizontal scroll with a thumb wheel or a trackpad changes one page for each gesture.
+A scroll that moves the content to the left shows the next page.
+A vertical scroll still scrolls a web widget.
+
+### Page indicator
+
+A page change shows a small pill at the bottom center of the dashboard.
+The pill has one dot for each page and the name of the page. The dot of the current page is filled.
+A layout with more than 10 pages shows a text such as `3 / 12` in place of the dots.
+The pill shows for 1.5 s, then it fades out. A new page change starts the 1.5 s again.
+Each source of a page change shows the pill: touch, mouse, scroll, `ledgectl page`, the `page` action and the menu.
+The pill does not show for a layout with one page, or when the app starts.
+The pill takes no touch and no focus. A tap under the pill goes to the tile below it.
 
 ## Slider
 
@@ -1166,6 +1185,7 @@ These checks are not yet done.
 - [ ] The panel comes back after you unplug and plug in the display again.
 - [ ] The panel covers the menu bar on the target display.
 - [ ] The active app keeps the focus after a button tap.
+- [ ] A page change shows the page pill for about 1.5 s. A tap under the pill reaches the tile below it.
 
 Weather, calendar and timer checks, on the Edge:
 
@@ -1190,6 +1210,14 @@ Touch checks, on the Edge, with the Input Monitoring permission:
 - [ ] A swipe changes the page in both directions.
 - [ ] A swipe that starts on a button does not fire it, and changes the page.
 - [ ] A swipe that starts on a web widget changes the page.
+- [ ] A swipe changes one page only, also when the finger moves a long way.
+- [ ] A drag with the mouse on a button changes the page. The button does not fire.
+- [ ] A drag with the mouse on a web widget changes the page. No text is selected.
+- [ ] A drag with the mouse on a slider moves the slider. The page does not change.
+- [ ] One move of the thumb wheel of the mouse on the Edge changes one page. A two-finger trackpad swipe changes one page.
+- [ ] In the simulator window, the mouse drag, the wheel and the trackpad swipe change the page as on the Edge.
+- [ ] A vertical wheel scroll or trackpad scroll still scrolls a web widget.
+- [ ] Press a button with a hold action for 0.5 s, then drag. The hold action runs. The page does not change.
 - [ ] A vertical drag scrolls the web widget. The 120 s return to `url` counts the touch as input.
 - [ ] A `core.web` tile with `keepData` on `https://music.youtube.com`: answer the consent page, restart the app. The consent page does not show again.
 - [ ] **Open Web Tile** shows only when the layout has a `core.web` tile with `keepData`. It lists each such tile.
