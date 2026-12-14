@@ -270,6 +270,13 @@ private final class LayoutProblemBox: Sendable {
                 statusItem.socketAvailable = socketAvailable
                 statusItem.calendar = self.calendar
                 statusItem.webTiles = (liveWebTiles, webTileWindows)
+                if let bundleID = Bundle.main.bundleIdentifier {
+                    let folders = WebStoreDirectory.webKit(
+                        bundleID: bundleID, home: FileManager.default.homeDirectoryForCurrentUser)
+                    statusItem.unusedWebData = UnusedWebData(folders: folders, remover: WebKitStoreRemover()) {
+                        [model] in (model.layout, model.layoutError != nil)
+                    }
+                }
                 self.statusItem = statusItem
             }
             displayManager.start()

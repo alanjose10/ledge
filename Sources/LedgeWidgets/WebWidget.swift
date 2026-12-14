@@ -1,5 +1,4 @@
 import AppKit
-import CryptoKit
 import LedgeCore
 import os
 import SwiftUI
@@ -76,27 +75,8 @@ public enum WebWidget: BuiltInWidget {
         case persistent(UUID)
     }
 
-    /// Never change this value: each change gives each `keepData` tile a new, empty store.
-    static let storeNamespace = UUID(uuidString: "d0c4ac09-b3c8-4c76-99e1-f5a39680c30e")!
-
-    /// A version 5 UUID (RFC 4122): SHA-1 of the namespace bytes and the UTF-8 name.
-    static func nameBasedUUID(namespace: UUID, name: String) -> UUID {
-        var hash = Insecure.SHA1()
-        withUnsafeBytes(of: namespace.uuid) { hash.update(bufferPointer: $0) }
-        hash.update(data: Data(name.utf8))
-        var bytes = Array(hash.finalize().prefix(16))
-        bytes[6] = (bytes[6] & 0x0F) | 0x50
-        bytes[8] = (bytes[8] & 0x3F) | 0x80
-        return bytes.withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }
-    }
-
-    /// The same widget id gives the same store after a restart, and two ids never share a store.
-    static func storeUUID(widgetID: String) -> UUID {
-        nameBasedUUID(namespace: storeNamespace, name: widgetID)
-    }
-
     static func dataStore(config: Config, widgetID: String) -> DataStoreChoice {
-        config.keepData ? .persistent(storeUUID(widgetID: widgetID)) : .nonPersistent
+        config.keepData ? .persistent(WebStores.storeUUID(widgetID: widgetID)) : .nonPersistent
     }
 
     /// A music player must start the next song or the song after an ad with no tap, so it needs `[]`.
