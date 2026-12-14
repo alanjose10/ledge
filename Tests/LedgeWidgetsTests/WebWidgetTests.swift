@@ -89,6 +89,23 @@ private func tick(_ watch: inout WebWidget.HomeWatch, at now: TimeInterval, _ cu
         }
     }
 
+    // The sideScroll field is false when absent, and true when set.
+    @Test func configSideScrollDefaultsToFalse() throws {
+        #expect(try config(#"{"url":"https://a.b"}"#).sideScroll == false)
+        #expect(try config(#"{"url":"https://a.b","sideScroll":true}"#).sideScroll == true)
+        #expect(try config(#"{"url":"https://a.b","sideScroll":false}"#).sideScroll == false)
+    }
+
+    // A sideScroll value of the wrong type fails the decode.
+    @Test func configRejectsBadSideScrollType() {
+        for json in [
+            #"{"url":"https://a.b","sideScroll":"yes"}"#, #"{"url":"https://a.b","sideScroll":1}"#,
+            #"{"url":"https://a.b","sideScroll":[]}"#,
+        ] {
+            #expect(throws: DecodingError.self, "\(json)") { try config(json) }
+        }
+    }
+
     // The name-based UUID matches the version 5 example of RFC 4122 for the DNS namespace.
     @Test func storeUUIDMatchesRFCVector() {
         let dns = UUID(uuidString: "6ba7b810-9dad-11d1-80b4-00c04fd430c8")!

@@ -20,4 +20,17 @@ import Testing
         #expect(scroll.locationInWindow == CGPoint(x: 2000, y: 420))
         #expect(abs(scroll.timestamp - 93630.5) < 1e-6)
     }
+
+    // Checks that the second wheel of a two-wheel pixel event gives AppKit a horizontal delta with the same sign,
+    // and that the scroll phase stays. A finger that moves right thus moves the content right.
+    @Test func secondWheelGivesHorizontalDelta() throws {
+        let event = try #require(
+            CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: 0, wheel2: 7, wheel3: 0))
+        event.setIntegerValueField(.scrollWheelEventScrollPhase, value: ScrollEventValues.scrollPhase(.began))
+        let scroll = try #require(NSEvent(cgEvent: event))
+        #expect(scroll.scrollingDeltaX == 7)
+        #expect(scroll.scrollingDeltaY == 0)
+        #expect(scroll.hasPreciseScrollingDeltas)
+        #expect(scroll.phase == .began)
+    }
 }

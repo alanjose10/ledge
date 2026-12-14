@@ -40,14 +40,20 @@ public struct ScrollSample: Sendable, Equatable {
     public var momentum: Bool
     /// `NSEvent.timestamp`.
     public var time: TimeInterval
+    /// True when the pointer is over a side-scroll target. The pager reads it only at the start of a gesture.
+    public var overSideScroll: Bool
 
-    public init(dx: CGFloat, dy: CGFloat, precise: Bool, phase: ScrollGesturePhase, momentum: Bool, time: TimeInterval) {
+    public init(
+        dx: CGFloat, dy: CGFloat, precise: Bool, phase: ScrollGesturePhase, momentum: Bool, time: TimeInterval,
+        overSideScroll: Bool = false
+    ) {
         self.dx = dx
         self.dy = dy
         self.precise = precise
         self.phase = phase
         self.momentum = momentum
         self.time = time
+        self.overSideScroll = overSideScroll
     }
 }
 
@@ -67,14 +73,20 @@ public struct PointerPager {
     private var scrollOpen = false
     private var scrollSum: CGFloat = 0
     private var scrollPaged = false
+    /// Set at the start of a scroll gesture over a side-scroll target. It stays up to the next start, so that the
+    /// momentum of the gesture also passes.
+    private var scrollPasses = false
     private var lastWheelTime: TimeInterval?
 
     public init() {}
 
-    /// `point` has a top-left origin in the window content.
-    public mutating func mouseDown(at point: CGPoint, unit: CGFloat, onDragTarget: Bool, time: TimeInterval) -> PointerDecision {
+    /// `point` has a top-left origin in the window content. A drag that starts on a drag target or on a side-scroll
+    /// target passes in full.
+    public mutating func mouseDown(
+        at point: CGPoint, unit: CGFloat, onDragTarget: Bool, onSideScrollTarget: Bool = false, time: TimeInterval
+    ) -> PointerDecision {
         self.unit = unit
-        state = onDragTarget ? .passing : .pending(start: point, downTime: time)
+        state = onDragTarget || onSideScrollTarget ? .passing : .pending(start: point, downTime: time)
         return .pass
     }
 
@@ -136,26 +148,26 @@ extension PointerPager {
 
     public mutating func scroll(_ sample: ScrollSample) -> PointerDecision {
         if sample.momentum {
-            return isHorizontal(sample) ? .drop : .pass
+            return scrollPasses || !isHorizontal(sample) ? .pass : .drop
         }
         switch sample.phase {
         case .began:
-            openScroll()
+            openScroll(sample)
             return .pass
         case .ended:
             scrollOpen = false
             return .pass
         case .changed:
-            if !scrollOpen { openScroll() }
+            if !scrollOpen { openScroll(sample) }
         case .none:
             if let last = lastWheelTime, sample.time - last <= Self.wheelGap {
-                if !scrollOpen { openScroll() }
+                if !scrollOpen { openScroll(sample) }
             } else {
-                openScroll()
+                openScroll(sample)
             }
             lastWheelTime = sample.time
         }
-        guard isHorizontal(sample) else { return .pass }
+        guard !scrollPasses, isHorizontal(sample) else { return .pass }
         scrollSum += sample.dx
         // A slow wheel gives fractional line deltas, so any non-zero line delta pages.
         let reached = sample.precise ? abs(scrollSum) >= Self.preciseLimit : abs(scrollSum) > 0
@@ -164,10 +176,11 @@ extension PointerPager {
         return PointerDecision(forward: false, page: scrollSum < 0 ? .next : .previous)
     }
 
-    private mutating func openScroll() {
+    private mutating func openScroll(_ sample: ScrollSample) {
         scrollOpen = true
         scrollSum = 0
         scrollPaged = false
+        scrollPasses = sample.overSideScroll
     }
 
     private func isHorizontal(_ sample: ScrollSample) -> Bool {

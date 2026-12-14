@@ -18,14 +18,16 @@ import Testing
         private var fingerDown = false
 
         @discardableResult
-        mutating func feed(_ x: CGFloat, _ y: CGFloat, down: Bool = true, target: Bool = false) -> TouchStep {
+        mutating func feed(
+            _ x: CGFloat, _ y: CGFloat, down: Bool = true, target: Bool = false, side: Bool = false
+        ) -> TouchStep {
             defer {
                 time += 0.008
                 fingerDown = down
             }
             return flow.sample(
                 conditions, down: down, isNewTouch: down && !fingerDown, time: time, point: CGPoint(x: x, y: y),
-                onDragTarget: target)
+                onDragTarget: target, onSideScrollTarget: side)
         }
 
         /// The display frame `k` after the lift, at 60 Hz.
@@ -51,7 +53,7 @@ import Testing
     }
 
     private func momentumPhases(_ step: TouchStep) -> [MomentumPhase] {
-        outputs(step).compactMap { if case .momentum(_, let phase) = $0 { phase } else { nil } }
+        outputs(step).compactMap { if case .momentum(_, _, let phase) = $0 { phase } else { nil } }
     }
 
     // Checks that a flick lift sends the scroll end and the momentum begin to the panel, with the fling speed.
@@ -217,6 +219,29 @@ import Testing
         #expect(down.outputs == [RoutedOutput(sink: .otherApp, output: .press(p))])
         #expect(f.feed(105, 100).outputs.isEmpty)
         #expect(f.feed(105, 100, down: false).outputs == [RoutedOutput(sink: .otherApp, output: .release(p))])
+    }
+
+    // Checks that a sideways drag on a side-scroll target of the panel scrolls the panel on the x axis.
+    @Test func sideScrollTargetScrollsPanel() {
+        var f = Feeder()
+        f.feed(800, 300, side: true)
+        let move = f.feed(780, 300)
+        #expect(move.outputs == [
+            RoutedOutput(sink: .panel, output: .cancelPress),
+            RoutedOutput(sink: .panel, output: .scroll(dx: -20, dy: 0, phase: .began)),
+        ])
+    }
+
+    // Checks that a touch for another app ignores the side-scroll flag, so a long swipe there still gives a page.
+    @Test func otherAppIgnoresSideScrollTarget() {
+        var f = Feeder()
+        f.conditions = Self.otherApp
+        f.feed(800, 300, side: true)
+        var routed: [RoutedOutput] = []
+        for i in 1...20 { routed += f.feed(800 - CGFloat(i) * 10, 300).outputs }
+        routed += f.feed(600, 300, down: false).outputs
+        #expect(routed.last == RoutedOutput(sink: .otherApp, output: .page(.next)))
+        #expect(!routed.contains { if case .scroll = $0.output { true } else { false } })
     }
 
     // Checks that a fling in another app coasts there, and that a new panel touch stops it there and scrolls the panel.

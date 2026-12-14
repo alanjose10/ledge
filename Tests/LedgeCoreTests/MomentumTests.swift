@@ -6,7 +6,7 @@ import Testing
 @Suite struct MomentumTests {
     private func window(_ samples: [(CGFloat, TimeInterval)]) -> VelocityWindow {
         var window = VelocityWindow()
-        for (y, time) in samples { window.add(y: y, time: time) }
+        for (y, time) in samples { window.add(position: y, time: time) }
         return window
     }
 
@@ -20,7 +20,7 @@ import Testing
     @Test func windowBoundary() {
         var window = window([(0, 0), (100, 0.1)])
         #expect(abs(window.velocity(unit: 1) - 1000) < 0.001)
-        window.add(y: 100, time: 0.1001)
+        window.add(position: 100, time: 0.1001)
         #expect(window.velocity(unit: 1) == 0)
     }
 
@@ -55,7 +55,7 @@ import Testing
         var window = VelocityWindow()
         // Only the first 8 samples have y 0. All samples are inside the 0.1 s window.
         for index in 0..<40 {
-            window.add(y: index < 8 ? 0 : 1000, time: Double(index) * 0.001)
+            window.add(position: index < 8 ? 0 : 1000, time: Double(index) * 0.001)
         }
         // The 32 newest samples all have y 1000, so the velocity is 0.
         #expect(window.velocity(unit: 1) == 0)
@@ -65,10 +65,10 @@ import Testing
     @Test func sampleLimitKeepsExactly32() {
         var window = VelocityWindow()
         for index in 0..<32 {
-            window.add(y: index == 0 ? 0 : 100, time: Double(index) * 0.001)
+            window.add(position: index == 0 ? 0 : 100, time: Double(index) * 0.001)
         }
         #expect(abs(window.velocity(unit: 1) - 100 / 0.031) < 0.01)
-        window.add(y: 100, time: 0.032)
+        window.add(position: 100, time: 0.032)
         #expect(window.velocity(unit: 1) == 0)
     }
 

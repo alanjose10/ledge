@@ -71,7 +71,7 @@ The grid is always 32 columns by 9 rows, and every layout must say so with `"gri
 | `core.status-list` | 6×4 or larger | `topic` (necessary), `placeholder` |
 | `claude.sessions` | 8×4 or larger | none |
 | `core.now-playing` | 6×4 or larger | none |
-| `core.web` | 4×2 or larger | `url` (necessary), `refreshSeconds`, `zoom`, `autoplay`, `keepData`, `keyboard` |
+| `core.web` | 4×2 or larger | `url` (necessary), `refreshSeconds`, `zoom`, `autoplay`, `keepData`, `keyboard`, `sideScroll` |
 | `core.weather` | 2×2 or larger | `city` (necessary), `country`, `units` |
 | `core.calendar` | 4×4 or larger | `calendars` |
 | `core.timer` | 2×2 or larger | `label`, `minutes` |
@@ -523,7 +523,9 @@ The Edge sends touch input to the app, and the app handles it on the panel. Five
   - A button with a `holdAction` runs that action at 0.5 s and pulses. The release then does nothing.
   - A button without a `holdAction` does nothing after 0.5 s, and nothing at the release either.
   - Any other widget acts at the release, as it does for a tap.
-- A swipe is a horizontal drag anywhere on the page, and it changes the page. This also works on a web widget.
+- A swipe is a horizontal drag anywhere on the page, and it changes the page. This also works on a web widget,
+  except on a web widget with `sideScroll` set to `true`, where a horizontal drag scrolls the page sideways.
+  See [Scroll sideways in a web tile](#scroll-sideways-in-a-web-tile).
   Moving your finger to the left shows the next page, and moving it to the right shows the previous page.
   A swipe is at least 120 points long, and it never fires a button or a link.
 - A scroll is a vertical drag, and it scrolls the content under your finger. Today only the web widget scrolls.
@@ -565,6 +567,8 @@ In [private mode](#run-an-isolated-instance) (`LEDGE_HOME`), the app never opens
 A horizontal mouse drag changes the page, just like a swipe. The direction, the minimum length and the rules for buttons, web widgets and sliders are the same as for a swipe. Pressing for 0.5 s or more before you drag doesn't change the page.
 
 A horizontal scroll with a thumb wheel or a trackpad changes one page per gesture. A scroll that moves the content to the left shows the next page. A vertical scroll still scrolls a web widget.
+
+On a web widget with `sideScroll` set to `true`, a mouse drag goes to the page, as in a browser, and a horizontal scroll scrolls the page sideways. Neither changes the page. See [Scroll sideways in a web tile](#scroll-sideways-in-a-web-tile).
 
 ### Page indicator
 
@@ -739,8 +743,9 @@ The `core.web` widget shows a web page in a tile.
 | `autoplay` | `true` or `false` | Optional. The default is `false`. `true` lets the page start media with no tap. |
 | `keepData` | `true` or `false` | Optional. The default is `false`. `true` keeps the cookies and site data of the tile after a restart. |
 | `keyboard` | `true` or `false` | Optional. The default is `false`. `true` lets a tap on a text field of the page start typing mode. See [Type in a web tile](#type-in-a-web-tile). |
+| `sideScroll` | `true` or `false` | Optional. The default is `false`. `true` makes a sideways gesture on the tile scroll the page sideways instead of changing the page. See [Scroll sideways in a web tile](#scroll-sideways-in-a-web-tile). |
 
-The tile identifies itself as Safari, so pages that check the browser still load. By default, a page plays no sound or video until you tap it. Set `autoplay` to `true` to let the page start media on its own. A music player needs this to get from an ad to the song, and from one song to the next.
+The tile identifies itself as Safari, so pages that check the browser still load. Web tiles hide their scroll bars, in the page and in its embedded frames, but the page still scrolls. By default, a page plays no sound or video until you tap it. Set `autoplay` to `true` to let the page start media on its own. A music player needs this to get from an ad to the song, and from one song to the next.
 
 The widget gets taps, drags and scrolls. It only gets keyboard input in typing mode, on a tile with `keyboard` set to `true`. Its page also gets keyboard input in its **Open Web Tile** window. To sign in on a tile with `keepData`, use **Open Web Tile** in the menu bar item. See [Open a web tile in a window](#open-a-web-tile-in-a-window).
 
@@ -759,6 +764,30 @@ Navigation limits:
 - When the `url` page doesn't load, the tile shows "Page not available" and a **Retry** button.
 
 WebKit keeps each store in a folder with a UUID name, `~/Library/WebKit/io.github.alanjose10.Ledge/WebsiteDataStore/<UUID>/`, where the UUID comes from the tile `id`. The app doesn't remove a store when you remove its tile or change its `id`. To remove the site data of all tiles, stop the app and then remove the `WebsiteDataStore` folder.
+
+### Scroll sideways in a web tile
+
+Normally a sideways gesture on a web tile changes the dashboard page. Set `sideScroll` to `true` on a tile whose page scrolls sideways, such as the rows of YouTube, to scroll it instead.
+
+```json
+{ "id": "videos", "type": "core.web", "frame": [0, 0, 8, 4],
+  "config": { "url": "https://www.youtube.com", "keepData": true, "sideScroll": true } }
+```
+
+On such a tile:
+
+- A horizontal touch drag scrolls the content under your finger sideways. A fast flick keeps going with momentum, the same way a vertical scroll does, and a new touch stops it.
+- A vertical touch drag scrolls up and down as before. The direction of a drag is fixed once it moves past a few points, so one drag never scrolls both ways.
+- A mouse drag goes to the page, as it does in a browser, so it can select text or drag a slider of the page.
+- A horizontal scroll from a thumb wheel or a trackpad scrolls the page sideways, momentum included.
+- A tap and a hold work as on any other web tile.
+- None of these gestures change the dashboard page.
+
+The app decides at the start of each gesture. A gesture that starts on the tile stays with the page, even when it moves off the tile. A gesture that starts outside the tile changes the page as usual, even when it moves over the tile.
+
+To change the page, swipe, drag or scroll outside the tile. A tile that fills the whole page leaves no room for that, so use `ledgectl page`, an action, or the menu bar item instead.
+
+`sideScroll` has no effect in **Touch Other Apps** and in the **Open Web Tile** window. A tile with a layout problem changes the page as usual. A `sideScroll` value that isn't `true` or `false` is a config error. On a tile that shows another config error, a sideways gesture does nothing.
 
 ### Type in a web tile
 
@@ -1080,6 +1109,14 @@ Touch checks, on the Edge, with the Input Monitoring permission:
 - [ ] A vertical wheel scroll or trackpad scroll still scrolls a web widget.
 - [ ] Press a button with a hold action for 0.5 s, then drag. The hold action runs, and the page doesn't change.
 - [ ] A vertical drag scrolls the web widget, and the 120 s return to `url` counts the touch as input.
+- [ ] A web tile shows no scroll bars, also with a mouse connected; scrolling still works.
+- [ ] On a `sideScroll` tile on `https://www.youtube.com`, a horizontal touch drag scrolls a row sideways in the direction of the finger, a flick keeps going with momentum, and the page doesn't change.
+- [ ] On a `sideScroll` tile, a vertical touch drag still scrolls up and down, and a tap still opens a link.
+- [ ] On a `sideScroll` tile, a mouse drag goes to the page, and the page doesn't change.
+- [ ] On a `sideScroll` tile, the thumb wheel of the MX Master scrolls a row sideways, and the page doesn't change.
+- [ ] On a `sideScroll` tile, a two-finger trackpad swipe scrolls a row sideways with momentum, and the page doesn't change.
+- [ ] A swipe, a mouse drag, a thumb wheel scroll and a trackpad swipe outside a `sideScroll` tile still change the page, also when they move over the tile.
+- [ ] A horizontal touch drag that starts on a `sideScroll` tile and ends outside it doesn't change the page.
 - [ ] On a `core.web` tile with `keepData` on `https://music.youtube.com`, answer the consent page and restart the app. The consent page doesn't show again.
 - [ ] **Open Web Tile** only shows when the layout has a `core.web` tile with `keepData`, and it lists each such tile.
 - [ ] Play music in a `https://music.youtube.com` tile with `autoplay`. Open the tile in a window, and the music continues. Close the window, and the music continues.

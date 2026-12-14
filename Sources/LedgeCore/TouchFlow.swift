@@ -56,10 +56,11 @@ public struct TouchFlow {
         interpreter = TouchInterpreter(unit: unit)
     }
 
-    /// `point` is nil when the panel has no screen. `onDragTarget` is read at the first sample of a delivered touch.
+    /// `point` is nil when the panel has no screen. `onDragTarget` and `onSideScrollTarget` are read at the first
+    /// sample of a delivered touch.
     public mutating func sample(
         _ conditions: SessionConditions, down: Bool, isNewTouch: Bool, time: TimeInterval, point: CGPoint?,
-        onDragTarget: Bool
+        onDragTarget: Bool, onSideScrollTarget: Bool
     ) -> TouchStep {
         var step = TouchStep()
         if isNewTouch {
@@ -78,9 +79,10 @@ public struct TouchFlow {
         case .deliver, .otherApp:
             if isNewTouch { gesture = decision }
             guard let point else { break }
-            // Another app has no drag targets of the dashboard.
+            // Another app has no drag targets and no side-scroll targets of the dashboard.
             let outputs = interpreter.handle(
-                down: down, point: point, time: time, onDragTarget: decision == .deliver && onDragTarget)
+                down: down, point: point, time: time, onDragTarget: decision == .deliver && onDragTarget,
+                onSideScrollTarget: decision == .deliver && onSideScrollTarget)
             step.outputs += route(outputs)
             if outputs.contains(where: Self.isMomentumBegin) {
                 step.flingSpeed = interpreter.flingVelocity.map(abs)
@@ -125,7 +127,7 @@ public struct TouchFlow {
     }
 
     private static func isMomentumBegin(_ output: TouchOutput) -> Bool {
-        if case .momentum(_, .begin) = output { return true }
+        if case .momentum(_, _, .begin) = output { return true }
         return false
     }
 }
