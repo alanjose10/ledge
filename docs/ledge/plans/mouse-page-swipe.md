@@ -239,3 +239,51 @@ Add the mouse drag, the thumb wheel and the trackpad to the "Swipe" text. Add th
 
 Commit: `Change the page with a mouse drag on the dashboard`
 PR: `GH_TOKEN="$(gh auth token --user alanjose10)" gh pr create --draft --repo alanjose10/ledge`, with the test count and the warning count in the body.
+
+### Task 4: Page indicator pill (spec §7)
+
+**Files:**
+- Create: `Sources/LedgeCore/PageIndicator.swift`, `Tests/LedgeCoreTests/PageIndicatorTests.swift`
+- Create: `Sources/LedgeWidgets/PageIndicatorView.swift`
+- Modify: `Sources/LedgeWidgets/GridView.swift` (overlay at the bottom center of `metrics.canvas`)
+- Modify: `Tests/LedgeWidgetsTests/SnapshotTests.swift` (one picture of the pill alone), `README.md`
+
+**Interfaces:**
+- Produces:
+
+```swift
+public struct PageIndicatorContent: Sendable, Equatable {
+    public enum Marks: Sendable, Equatable {
+        case dots(count: Int, current: Int)
+        case count(String)          // "3 / 12"
+    }
+    public let marks: Marks
+    public let name: String         // cut to nameLimit characters
+}
+
+public enum PageIndicator {
+    public static let shownSeconds: TimeInterval = 1.5
+    public static let maxDots = 10
+    public static let nameLimit = 40
+    /// nil when there are fewer than 2 pages, or `current` is not a page index.
+    public static func content(pageNames: [String], current: Int) -> PageIndicatorContent?
+}
+```
+
+View rules:
+- `GridView` shows the pill when `model.pageIndex` changes (`onChange`), not at the first draw. A `.task(id:)` with a token hides it after `PageIndicator.shownSeconds`. A new change starts the time again. The fade out takes about 0.3 s.
+- The pill has `allowsHitTesting(false)` and takes no focus. Colors: `WidgetTheme.tileColor` pill, `primary` current dot and name, `tertiary` other dots. Each size is a multiple of `metrics.unit`.
+
+- [ ] **Step 1: Write the failing tests** in `PageIndicatorTests`:
+  - `nilForOnePage`: `["A"]`, current 0 → nil. `[]` → nil.
+  - `nilForBadIndex`: `["A","B"]`, current 2 → nil; current −1 → nil.
+  - `dotsForTwoPages`: `["Work","Home"]`, current 1 → `.dots(count: 2, current: 1)`, name `"Home"`.
+  - `dotsUpToTen`: 10 pages, current 9 → `.dots(count: 10, current: 9)`.
+  - `countAboveTen`: 12 pages, current 2 → `.count("3 / 12")`.
+  - `nameIsCut`: a name of 60 characters → a name of at most 40 characters that starts with the first 39 characters of the original.
+- [ ] **Step 2: Run `swift test --filter PageIndicatorTests`.** Expected: build failure, `cannot find 'PageIndicator' in scope`.
+- [ ] **Step 3: Implement `PageIndicator.content` in `Sources/LedgeCore/PageIndicator.swift`.** Use `BoundedText.cut(_:max:)`.
+- [ ] **Step 4: Run the tests.** Expected: all pass.
+- [ ] **Step 5: Add `PageIndicatorView` and the `GridView` overlay.** Add one snapshot of the pill alone (3 dots, current 2, name "Work", and a 12-page count case) to `SnapshotTests`, and name the PNG files in the report.
+- [ ] **Step 6: Update the README** (the page text and one "Manual panel checklist" item: a page change shows the pill for about 1.5 s; a tap under the pill reaches the tile).
+- [ ] **Step 7: Run the full `swift test`.** Expected: all pass, 0 warnings. Run `LEDGE_SNAPSHOT_DIR=$(mktemp -d) swift test --filter SnapshotTests` and give the PNG paths.

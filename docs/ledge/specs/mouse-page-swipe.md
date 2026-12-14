@@ -104,7 +104,21 @@ The shell injects the time. The pager never reads the clock.
 - Manual panel checklist items in the README: the mouse drag, the MX Master 3S thumb wheel,
   a trackpad swipe, a drag on a button and on a web tile, a drag on a slider, and a touch swipe that changes one page only.
 
-## 7. Left to the builder
+## 7. Page indicator (added 2026-12-14)
+
+The owner wants to see how many pages there are, and which page shows, after a page change.
+
+- **What:** a pill at the bottom center of the canvas, over the widgets. It has one dot for each page, with the current page filled, and the page name next to the dots.
+- **When:** at each page change from each source (touch, mouse, wheel, `ledgectl page`, an action, the menu). It shows for 1.5 s, then fades out. A new page change during that time starts the 1.5 s again.
+- **Not shown:** with one page or no layout, and at the start of the app.
+- **Input:** the pill takes no taps, drags or scrolls. Each event goes to the widget below it. It never takes the focus.
+- **Look:** `WidgetTheme.tileColor` for the pill, `primary` for the current dot and the name, `tertiary` for the other dots. Each size scales by `metrics.unit`.
+- **Many pages [call]:** up to 10 pages show dots. More pages show the text "3 / 12" in place of the dots.
+- **Untrusted name [call]:** the layout gives the page name. Cut it with `BoundedText.cut` to 40 characters.
+- **Where:** in `GridView`, so the panel and the simulator both show it. The rules (shown or not, dots or count, the cut name, the 1.5 s value) are pure logic in `LedgeCore`.
+- **Non-goal:** a pill that follows the finger while a swipe is in progress.
+
+## 8. Left to the builder
 
 - How to mark or detect the mouse events that touch posts.
 - The final scroll limits, after a check on the hardware.
@@ -113,3 +127,4 @@ The shell injects the time. The pager never reads the clock.
 ## Decision log
 
 - 2026-12-14: The owner approved the page change by mouse drag and horizontal scroll, everywhere except on sliders, with approach 1.
+- 2026-12-14: The owner approved a page indicator pill with dots and the page name, 1.5 s at each page change, in the same branch (§7).
