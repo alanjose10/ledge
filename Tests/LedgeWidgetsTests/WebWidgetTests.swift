@@ -106,28 +106,11 @@ private func tick(_ watch: inout WebWidget.HomeWatch, at now: TimeInterval, _ cu
         }
     }
 
-    // The name-based UUID matches the version 5 example of RFC 4122 for the DNS namespace.
-    @Test func storeUUIDMatchesRFCVector() {
-        let dns = UUID(uuidString: "6ba7b810-9dad-11d1-80b4-00c04fd430c8")!
-        #expect(WebWidget.nameBasedUUID(namespace: dns, name: "www.example.com")
-            == UUID(uuidString: "2ed6657d-e927-568b-95e1-2665a8aea6a2"))
-    }
-
-    // The same widget id gives the same store UUID; different ids give different ones.
-    @Test func storeUUIDIsStablePerID() {
-        #expect(WebWidget.storeUUID(widgetID: "music") == WebWidget.storeUUID(widgetID: "music"))
-        #expect(WebWidget.storeUUID(widgetID: "music") != WebWidget.storeUUID(widgetID: "Music"))
-        #expect(WebWidget.storeUUID(widgetID: "music") != WebWidget.storeUUID(widgetID: "status-page"))
-        #expect(WebWidget.storeUUID(widgetID: "") != WebWidget.storeUUID(widgetID: "music"))
-    }
-
-    // A store UUID has version 5 and the RFC 4122 variant, also for an empty or long id.
-    @Test func storeUUIDIsVersion5() {
-        for id in ["music", "", String(repeating: "é", count: 500)] {
-            let bytes = WebWidget.storeUUID(widgetID: id).uuid
-            #expect(bytes.6 >> 4 == 5, "\(id)")
-            #expect(bytes.8 >> 6 == 0b10, "\(id)")
-        }
+    // The id "music" keeps the store UUID that existing installs already use on disk.
+    @Test func storeUUIDKeepsKnownValue() throws {
+        let kept = try config(#"{"url":"https://a.b","keepData":true}"#)
+        #expect(WebWidget.dataStore(config: kept, widgetID: "music")
+            == .persistent(UUID(uuidString: "5F8E0510-3A55-5616-B087-5B4DD8346F16")!))
     }
 
     // Without keepData the tile has no persistent store; with keepData it has the store of its own id.
@@ -135,7 +118,7 @@ private func tick(_ watch: inout WebWidget.HomeWatch, at now: TimeInterval, _ cu
         let plain = try config(#"{"url":"https://a.b"}"#)
         let kept = try config(#"{"url":"https://a.b","keepData":true}"#)
         #expect(WebWidget.dataStore(config: plain, widgetID: "music") == .nonPersistent)
-        #expect(WebWidget.dataStore(config: kept, widgetID: "music") == .persistent(WebWidget.storeUUID(widgetID: "music")))
+        #expect(WebWidget.dataStore(config: kept, widgetID: "music") == .persistent(WebStores.storeUUID(widgetID: "music")))
         #expect(WebWidget.dataStore(config: kept, widgetID: "news") != WebWidget.dataStore(config: kept, widgetID: "music"))
     }
 

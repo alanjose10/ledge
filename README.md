@@ -763,7 +763,25 @@ Navigation limits:
 - No two tiles share a store. The `id` of the tile selects its store, so a new `id` gets a new, empty store.
 - When the `url` page doesn't load, the tile shows "Page not available" and a **Retry** button.
 
-WebKit keeps each store in a folder with a UUID name, `~/Library/WebKit/io.github.alanjose10.Ledge/WebsiteDataStore/<UUID>/`, where the UUID comes from the tile `id`. The app doesn't remove a store when you remove its tile or change its `id`. To remove the site data of all tiles, stop the app and then remove the `WebsiteDataStore` folder.
+WebKit keeps each store in a folder with a UUID name, `~/Library/WebKit/io.github.alanjose10.Ledge/WebsiteDataStore/<UUID>/`, where the UUID comes from the tile `id`. The app doesn't remove a store on its own when you remove its tile or change its `id`. Use **Unused Web Data** in the menu bar item to remove those old stores. See [Remove unused web data](#remove-unused-web-data). To remove the site data of all tiles, stop the app and then remove the `WebsiteDataStore` folder.
+
+### Remove unused web data
+
+**Unused Web Data** in the menu bar item has a submenu with two items:
+
+- A line that you can't click. It says how many old tile stores there are and how much space they take, for example `3 old tile stores, 42 MB`. With one store it says `1 old tile store, …`. Sizes are in decimal megabytes, rounded to the nearest whole number. Below 1 MB it shows `<1 MB`.
+- **Remove Unused Web Data**. A click removes the stores on that line: the cookies, site data and sign-ins of old tiles. There's no confirmation dialog. Opening the submenu and clicking the item is the confirmation, so the front app keeps the keyboard.
+
+A store is old when no `core.web` tile with `keepData: true` in the current layout uses it, on any page. A tile with a size or config problem still keeps its store. Only `keepData` set to the JSON value `true` counts. Folders without a UUID name are never removed. The menu can't name the old tile, because the UUID doesn't give back the tile `id`.
+
+- With no old store, the line says `No unused web data`, and **Remove Unused Web Data** is off.
+- When the layout file has an error or no layout is loaded, the line says `Fix the layout first`, and **Remove Unused Web Data** is off.
+- The app reads the folders and their sizes each time the submenu opens. It doesn't keep a list.
+- Just before it removes anything, the app reads the layout and the folders again. It only removes the stores from the line that are still unused, so a tile that comes back in the layout keeps its store. A layout error at that moment stops the removal.
+- While a removal runs, **Remove Unused Web Data** is off.
+- WebKit refuses to remove a store that a web view still uses. That store stays, and the next scan shows it again.
+- The log gets the number of removed, failed and skipped stores at info level, with no UUID or path.
+- The item doesn't exist in private mode, because private mode makes no menu bar item. It also doesn't show when you run the bare binary from `swift build`, which has no bundle id.
 
 ### Scroll sideways in a web tile
 
@@ -972,6 +990,7 @@ The menu bar item shows a grid symbol. It shows a warning symbol instead when th
 - **Reveal Config Folder** shows the file in the Finder.
 - **Page** chooses the page.
 - **Open Web Tile** moves the page of a `core.web` tile with `keepData` into a window. It only shows when the layout has such a tile. See [Open a web tile in a window](#open-a-web-tile-in-a-window).
+- **Unused Web Data** shows how many WebKit stores of old web tiles are on disk, and removes them. See [Remove unused web data](#remove-unused-web-data).
 - **Display** chooses the display for the panel. **Automatic** chooses a display named `XENEON EDGE`, or else a 2560×720 display. The main display isn't available.
 - **Unlock Edge** keeps the panel on only one Space of the Edge. See [Unlock the Edge](#unlock-the-edge).
 - **Experimental: Touch Other Apps** sends taps and scrolls on the Edge to the app under your finger. It's off by default. See [Touch in other apps](#touch-in-other-apps).
@@ -1120,6 +1139,7 @@ Touch checks, on the Edge, with the Input Monitoring permission:
 - [ ] A horizontal touch drag that starts on a `sideScroll` tile and ends outside it doesn't change the page.
 - [ ] On a `core.web` tile with `keepData` on `https://music.youtube.com`, answer the consent page and restart the app. The consent page doesn't show again.
 - [ ] **Open Web Tile** only shows when the layout has a `core.web` tile with `keepData`, and it lists each such tile.
+- [ ] Sign in on two `keepData` tiles, then change the `id` of one of them. **Unused Web Data** shows `1 old tile store`. Click **Remove Unused Web Data**: the submenu then shows `No unused web data`, the other tile is still signed in, and the front app keeps the keyboard.
 - [ ] Play music in a `https://music.youtube.com` tile with `autoplay`. Open the tile in a window, and the music continues. Close the window, and the music continues.
 - [ ] Open the tile in a window. The tile shows **In a window · tap to bring back**.
 - [ ] Tap **In a window · tap to bring back** on the Edge. The window closes, the same page shows in the tile at its zoom, and the music continues. The keys go back to the front app. The log shows "A web tile window closed", and with `--debug` it also shows "A tap on the placeholder".

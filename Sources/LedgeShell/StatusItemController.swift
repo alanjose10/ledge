@@ -39,6 +39,10 @@ import LedgeWidgets
     var calendar: CalendarService?
     /// The live web views of the panel tiles, and their windows. Nil when the app makes no panel.
     var webTiles: (tiles: LiveWebTiles, windows: WebTileWindows)?
+    /// Nil when the app has no bundle id, as in a run of the bare binary. The "Unused Web Data" item then does not show.
+    var unusedWebData: UnusedWebData?
+    /// The submenu of "Unused Web Data". It fills when it opens, so the main menu does not read the disk.
+    private var unusedWebDataMenu: NSMenu?
 
     init(
         model: DashboardModel, displayManager: DisplayManager, defaults: UserDefaults = .standard,
@@ -75,6 +79,10 @@ import LedgeWidgets
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
+        if menu === unusedWebDataMenu {
+            fillUnusedWebDataMenu(menu)
+            return
+        }
         menu.removeAllItems()
 
         let errors = [
@@ -139,6 +147,21 @@ import LedgeWidgets
             }
         }
 
+        // It also shows with no web tile in the layout: the stores of removed tiles are what it finds.
+        if unusedWebData != nil {
+            let submenu = NSMenu()
+            submenu.autoenablesItems = false
+            submenu.delegate = self
+            // A placeholder, so that AppKit opens the submenu. `fillUnusedWebDataMenu` replaces it.
+            let placeholder = NSMenuItem(title: "…", action: nil, keyEquivalent: "")
+            placeholder.isEnabled = false
+            submenu.addItem(placeholder)
+            unusedWebDataMenu = submenu
+            let unused = NSMenuItem(title: "Unused Web Data", action: nil, keyEquivalent: "")
+            unused.submenu = submenu
+            menu.addItem(unused)
+        }
+
         let displays = NSMenuItem(title: "Display", action: nil, keyEquivalent: "")
         displays.submenu = displayMenu()
         menu.addItem(displays)
@@ -198,6 +221,21 @@ import LedgeWidgets
             submenu.addItem(item)
         }
         return submenu
+    }
+
+    /// The submenu is the confirm step: no dialog, so the frontmost app keeps the focus.
+    private func fillUnusedWebDataMenu(_ submenu: NSMenu) {
+        submenu.removeAllItems()
+        guard let unusedWebData else { return }
+        let scan = unusedWebData.scan()
+        let info = NSMenuItem(title: scan.summary.infoLine, action: nil, keyEquivalent: "")
+        info.isEnabled = false
+        submenu.addItem(info)
+        let remove = item(
+            "Remove Unused Web Data", #selector(removeUnusedWebData(_:)),
+            enabled: scan.summary.canRemove && !unusedWebData.isRemoving)
+        remove.representedObject = UnusedWebStoresBox(scan.stores)
+        submenu.addItem(remove)
     }
 
     private func displayMenu() -> NSMenu {
@@ -278,6 +316,11 @@ import LedgeWidgets
         webTiles?.windows.open(box.entry)
     }
 
+    @objc private func removeUnusedWebData(_ sender: NSMenuItem) {
+        guard let box = sender.representedObject as? UnusedWebStoresBox, let unusedWebData else { return }
+        Task { _ = await unusedWebData.remove(shown: box.stores) }
+    }
+
     @objc private func selectDisplay(_ sender: NSMenuItem) {
         displayManager.selectedUUID = sender.representedObject as? String
     }
@@ -308,4 +351,10 @@ import LedgeWidgets
 private final class WebTileEntryBox: NSObject {
     let entry: OpenWebTileEntry
     init(_ entry: OpenWebTileEntry) { self.entry = entry }
+}
+
+/// The stores of the information line. The removal takes only these stores.
+private final class UnusedWebStoresBox: NSObject {
+    let stores: [UnusedWebStore]
+    init(_ stores: [UnusedWebStore]) { self.stores = stores }
 }
