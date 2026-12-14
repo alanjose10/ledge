@@ -44,8 +44,8 @@ public struct GridView: View {
         // A reset of the token can let the completion of an old slide end a new slide, so reset only when necessary.
         .onAppear {
             guard slide.current != model.pageIndex else { return }
-            slide = PageSlide(current: model.pageIndex)
-            offsets = slide.targets
+            _ = slide.change(to: model.pageIndex, direction: nil)
+            withoutAnimation { offsets = slide.targets }
         }
         .onChange(of: model.pageIndex) {
             startSlide()
@@ -74,7 +74,9 @@ public struct GridView: View {
 
     private func startSlide() {
         let direction = reduceMotion ? nil : model.slideDirection
+        let before = slide.token
         let jumps = slide.change(to: model.pageIndex, direction: direction)
+        guard slide.token != before else { return }
         withoutAnimation {
             offsets = offsets.filter { slide.targets[$0.key] != nil }.merging(jumps) { _, jump in jump }
         }

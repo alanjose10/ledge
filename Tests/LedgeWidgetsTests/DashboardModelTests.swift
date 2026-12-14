@@ -171,6 +171,18 @@ private func throwsFailed(_ body: () throws -> Void) -> Bool {
         #expect(model.slideDirection == .forward)
     }
 
+    // The direction is set before `pageIndex` changes, so the page callback reads the new direction.
+    @Test func directionIsSetBeforeThePageCallback() throws {
+        let model = DashboardModel()
+        model.apply(layout: layout(pages: ["A", "B", "C"]), error: nil)
+        try model.switchPage(.next)
+        #expect(model.slideDirection == .forward)
+        var seen: [SlideDirection?] = []
+        model.onPageChange = { _ in seen.append(model.slideDirection) }
+        try model.switchPage(.previous)
+        #expect(seen == [.backward])
+    }
+
     // A reload that changes the page records no direction.
     @Test func reloadRecordsNoDirection() throws {
         let model = DashboardModel()

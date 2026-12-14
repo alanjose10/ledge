@@ -97,4 +97,15 @@ import Testing
         #expect(s.change(to: 1, direction: .forward) == [:])
         #expect(s == before)
     }
+
+    // A third change in a row to the first page starts a new entry, because that page is not in the slide.
+    @Test func thirdChangeBackToFirstPageEntersFromTheSide() {
+        var s = PageSlide(current: 0)
+        _ = s.change(to: 1, direction: .forward)
+        _ = s.change(to: 2, direction: .forward)
+        #expect(s.change(to: 0, direction: .forward) == [0: 1])
+        #expect(s.current == 0)
+        #expect(s.leaving == 2)
+        #expect(s.targets == [0: 0, 2: -1])
+    }
 }
