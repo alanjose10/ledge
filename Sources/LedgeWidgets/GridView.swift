@@ -143,7 +143,8 @@ public struct GridView: View {
                         pageIndex: current, leavingPageIndex: slide.leaving, keepsLoaded: registry.keepsLoaded(type:)),
                         id: \.widget.viewIdentity
                     ) { entry in
-                        widgetView(entry.widget, metrics: metrics)
+                        // A widget body can be a `Group`. Its content then changes as a new view and does not slide.
+                        ZStack { widgetView(entry.widget, metrics: metrics) }
                             .placed(in: metrics.rect(for: entry.widget.spec.frame))
                             // Each tile moves as one unit. Else content that changes during a slide goes to its end position at once.
                             .geometryGroup()
