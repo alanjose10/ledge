@@ -152,4 +152,33 @@ private func throwsFailed(_ body: () throws -> Void) -> Bool {
         model.apply(layout: layout(pages: ["A", "B"]), error: nil)
         #expect(calls == [0])
     }
+
+    // Each switch records the direction of its target, also at the wrap.
+    @Test func switchRecordsTheDirection() throws {
+        let model = DashboardModel()
+        model.apply(layout: layout(pages: ["A", "B", "C"]), error: nil)
+        try model.switchPage(.next)
+        #expect(model.slideDirection == .forward)
+        try model.switchPage(.index(0))
+        #expect(model.slideDirection == .backward)
+        try model.switchPage(.previous)
+        #expect(model.pageIndex == 2)
+        #expect(model.slideDirection == .backward)
+        try model.switchPage(.next)
+        #expect(model.pageIndex == 0)
+        #expect(model.slideDirection == .forward)
+        try model.switchPage(.name("C"))
+        #expect(model.slideDirection == .forward)
+    }
+
+    // A reload that changes the page records no direction.
+    @Test func reloadRecordsNoDirection() throws {
+        let model = DashboardModel()
+        model.apply(layout: layout(pages: ["A", "B", "C"]), error: nil)
+        try model.switchPage(.next)
+        #expect(model.slideDirection == .forward)
+        model.apply(layout: layout(pages: ["X", "Y"]), error: nil)
+        #expect(model.pageIndex == 0)
+        #expect(model.slideDirection == nil)
+    }
 }

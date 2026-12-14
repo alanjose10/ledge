@@ -8,6 +8,8 @@ import Observation
     public private(set) var pageIndex: Int = 0 {
         didSet { if pageIndex != oldValue { onPageChange?(pageIndex) } }
     }
+    /// The direction of the last change of `pageIndex`. Nil after a layout reload.
+    public private(set) var slideDirection: SlideDirection?
     /// Called when `pageIndex` gets a different value, with the new index.
     @ObservationIgnored public var onPageChange: (@MainActor (Int) -> Void)?
 
@@ -26,27 +28,32 @@ import Observation
             // Keep the index, so that a reload does not jump between pages with the same name.
             return
         }
+        slideDirection = nil
         pageIndex = currentName.flatMap { names.firstIndex(of: $0) } ?? 0
     }
 
     public func switchPage(_ target: PageTarget) throws {
         let count = pageNames.count
         guard count > 0 else { throw ActionError.failed("No layout is loaded.") }
+        let index: Int
         switch target {
         case .name(let name):
-            guard let index = pageNames.firstIndex(of: name) else {
+            guard let found = pageNames.firstIndex(of: name) else {
                 throw ActionError.failed("The page \"\(name)\" does not exist.")
             }
-            pageIndex = index
-        case .index(let index):
-            guard pageNames.indices.contains(index) else {
-                throw ActionError.failed("The page index \(index) is out of range.")
+            index = found
+        case .index(let requested):
+            guard pageNames.indices.contains(requested) else {
+                throw ActionError.failed("The page index \(requested) is out of range.")
             }
-            pageIndex = index
+            index = requested
         case .next:
-            pageIndex = (pageIndex + 1) % count
+            index = (pageIndex + 1) % count
         case .previous:
-            pageIndex = (pageIndex - 1 + count) % count
+            index = (pageIndex - 1 + count) % count
         }
+        // Set the direction first, so that an observer of `pageIndex` reads the new value.
+        slideDirection = PageSlide.direction(from: pageIndex, to: index, target: target)
+        pageIndex = index
     }
 }
