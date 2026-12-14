@@ -39,51 +39,52 @@ The layout lives in the config folder, `~/.config/ledge`, as `layout.json`. `XDG
 
 On the first start, the app creates the folder and writes a default layout. It never replaces a `layout.json` that already exists, so to get the default layout back, delete the file and start the app. The app reloads the file every time you save it.
 
-The default layout has one page, `Main`, on a grid of 16 columns and 4 rows:
+The default layout has one page, `Main`, on the grid of 32 columns and 9 rows:
 
 ```
- 0         4               10                 15 16
-+---------+---------------+------------------+--+
-|  clock  |               |   now playing    |b3|
-|         |  Claude Code  |                  |b4|
-+----+----+  sessions     +------------------+--+
-| b1 | b2 |               |   text (note)       |
-|    |    |               |                     |
-+----+----+---------------+---------------------+
+0       4       8              20                 30 32
++---------------+--------------+---------------------+
+|     clock     |              |     now playing     |
+|               |  Claude Code |                     |
++-------+-------+  sessions    +------------------+--+
+|  b1   |  b2   |              |   text (note)    |b3|
+|       |       |              |                  |b4|
++-------+-------+--------------+------------------+--+
 ```
 
+- The top band is 5 rows high and the bottom band is 4 rows high. The Claude Code sessions use all 9 rows.
 - A clock, the [Claude Code sessions](#claude-code-sessions) and [Now playing](#now-playing).
-- Buttons that open macOS apps: Safari (b1), Terminal (b2), Music (b3) and System Settings (b4).
+- Buttons that open macOS apps: Safari (b1), Terminal (b2), Music (b3) and System Settings (b4). b1 and b2 are 4×4, and b3 and b4 are 2×2.
 - A `core.text` tile on the topic `note`. Its placeholder is the command that sets the text:
   `ledgectl publish note '"Hello"'`.
 
 The default layout has no web widget and no `shell`, `keystroke` or `open-url` action. A first start therefore runs no command, and the app makes no network request of its own.
 
-Each widget has a frame `[x, y, w, h]` in grid cells, with the origin at the top left cell. Each widget type supports only some sizes:
+The grid is always 32 columns by 9 rows, and every layout must say so with `"grid": { "columns": 32, "rows": 9 }`. Any other grid is an error: "The grid must be 32 columns and 9 rows." Each widget has a frame `[x, y, w, h]` in grid cells, with the origin at the top left cell. Each widget type supports only some sizes:
 
 | Type | Sizes (columns × rows) | Config |
 |---|---|---|
-| `core.clock` | 2×1, 3×2, 4×2 | `hour24`, `showSeconds`, `showDate`, `timeZone` |
-| `core.button` | 1×1, 2×1, 2×2 | `icon` (an SF Symbol name, or `app`), `iconApp`, `iconFile`, `label`, `color`, `action` (necessary), `holdAction`, `stateTopic` |
-| `core.text` | any | `topic` (necessary), `placeholder` |
-| `core.progress` | 2×1 or larger | `topic` (necessary), `placeholder` |
-| `core.status-list` | 3×2 or larger | `topic` (necessary), `placeholder` |
-| `claude.sessions` | 4×2, 4×4, 6×4 | none |
-| `core.now-playing` | 3×2, 4×2, 5×2, 6×2, 6×4 | none |
-| `core.web` | 2×1 or larger | `url` (necessary), `refreshSeconds`, `zoom`, `autoplay`, `keepData`, `keyboard` |
-| `core.weather` | any | `city` (necessary), `country`, `units` |
-| `core.calendar` | 2×2 or larger | `calendars` |
-| `core.timer` | any | `label`, `minutes` |
-| `core.slider` | 1×2 or larger, or 2×1 or larger | `control` (necessary), `label`, `muteTap` |
+| `core.clock` | 4×2 or larger | `hour24`, `showSeconds`, `showDate`, `timeZone` |
+| `core.button` | 2×2, 3×3, 4×4, 4×2, 6×3 | `icon` (an SF Symbol name, or `app`), `iconApp`, `iconFile`, `label`, `color`, `action` (necessary), `holdAction`, `stateTopic` |
+| `core.text` | 2×2 or larger | `topic` (necessary), `placeholder` |
+| `core.progress` | 4×2 or larger | `topic` (necessary), `placeholder` |
+| `core.status-list` | 6×4 or larger | `topic` (necessary), `placeholder` |
+| `claude.sessions` | 8×4 or larger | none |
+| `core.now-playing` | 6×4 or larger | none |
+| `core.web` | 4×2 or larger | `url` (necessary), `refreshSeconds`, `zoom`, `autoplay`, `keepData`, `keyboard` |
+| `core.weather` | 2×2 or larger | `city` (necessary), `country`, `units` |
+| `core.calendar` | 4×4 or larger | `calendars` |
+| `core.timer` | 2×2 or larger | `label`, `minutes` |
+| `core.slider` | 2×4 or larger, or 4×2 or larger | `control` (necessary), `label`, `muteTap` |
 
-Grid cells are taller than they are wide, so a 1×1 or 2×2 button is drawn as a square in the middle of its cells. An empty grid cell shows a faint square of the same shape.
+Every grid cell is a square, 80 px on each side on the Edge. A 2×2, 3×3 or 4×4 button is square, and a 4×2 or 6×3 button uses the wide look: the tile fills all its cells, with the icon and label centered in it. Buttons with 3 or more rows draw a larger symbol, app icon and label. An empty grid cell shows a faint square.
 
 The icon `app` shows the icon of the app that an `open-app` action opens. For any other action, set `iconApp` to a bundle identifier to show that app's icon. If there's no `icon`, you can set `iconFile` to the path of an image file to show that image instead. The path is absolute or starts with `~/`, and the file can be at most 5 MiB.
 
 A button can also have an optional `holdAction`, which is an action just like `action`. See [Touch](#touch) for how a hold works.
 
 ```json
-{ "id": "mail", "type": "core.button", "frame": [5, 0, 1, 1],
+{ "id": "mail", "type": "core.button", "frame": [10, 0, 2, 2],
   "config": { "icon": "envelope", "label": "Mail",
               "action": { "kind": "open-app", "bundleId": "com.apple.mail" },
               "holdAction": { "kind": "open-url", "url": "mailto:" } } }
@@ -96,27 +97,27 @@ Here's a full example:
 ```json
 {
   "version": 1,
-  "grid": { "columns": 16, "rows": 4 },
+  "grid": { "columns": 32, "rows": 9 },
   "pages": [
     {
       "name": "Work",
       "widgets": [
-        { "id": "clock", "type": "core.clock", "frame": [0, 0, 3, 2] },
-        { "id": "safari", "type": "core.button", "frame": [3, 0, 1, 1],
+        { "id": "clock", "type": "core.clock", "frame": [0, 0, 6, 4] },
+        { "id": "safari", "type": "core.button", "frame": [6, 0, 2, 2],
           "config": { "icon": "safari", "label": "Safari",
                       "action": { "kind": "open-app", "bundleId": "com.apple.Safari" } } },
-        { "id": "docs", "type": "core.button", "frame": [4, 0, 1, 1],
+        { "id": "docs", "type": "core.button", "frame": [8, 0, 2, 2],
           "config": { "icon": "book", "label": "Docs",
                       "action": { "kind": "open-url", "url": "https://developer.apple.com/documentation/" } } },
-        { "id": "next", "type": "core.button", "frame": [15, 3, 1, 1],
+        { "id": "next", "type": "core.button", "frame": [30, 7, 2, 2],
           "config": { "icon": "arrow.right", "action": { "kind": "page", "to": "next" } } }
       ]
     },
     {
       "name": "Home",
       "widgets": [
-        { "id": "home-clock", "type": "core.clock", "frame": [0, 0, 4, 2] },
-        { "id": "back", "type": "core.button", "frame": [15, 3, 1, 1],
+        { "id": "home-clock", "type": "core.clock", "frame": [0, 0, 8, 4] },
+        { "id": "back", "type": "core.button", "frame": [30, 7, 2, 2],
           "config": { "icon": "arrow.left", "action": { "kind": "page", "name": "Work" } } }
       ]
     }
@@ -127,7 +128,7 @@ Here's a full example:
 The `icon` value `app` shows the real icon of the app that an `open-app` action with a `bundleId` opens:
 
 ```json
-{ "id": "mail", "type": "core.button", "frame": [5, 0, 1, 1],
+{ "id": "mail", "type": "core.button", "frame": [10, 0, 2, 2],
   "config": { "icon": "app", "label": "Mail",
               "action": { "kind": "open-app", "bundleId": "com.apple.mail" } } }
 ```
@@ -142,6 +143,15 @@ A mistake in the file never stops the app:
 
 - If the file doesn't load, the app keeps the last good layout, and the menu bar item shows a warning symbol and the error.
 - If one widget has a problem, an error tile with the cause takes its place, and the other widgets keep working.
+
+### Upgrade a 16×4 layout
+
+Older versions used a grid of 16 columns and 4 rows. The app doesn't convert those layouts for you. A 16×4 layout now doesn't load, and the menu bar item shows the error "The grid must be 32 columns and 9 rows." To convert one by hand:
+
+- Set `grid` to `{ "columns": 32, "rows": 9 }`.
+- Double every `x` and every `w`. An old width of N columns becomes 2N columns.
+- Lay out the rows again for 9 rows. A tile that used the full old height of 4 rows becomes 9 rows high. Two half-height tiles stacked on each other become 4 rows and 5 rows, or you can use three bands of 3 rows each.
+- Check each new size against the table above.
 
 ## ledgectl
 
@@ -256,7 +266,7 @@ Each topic widget shows the value of its `topic`. When the topic has no value, t
 `core.text` shows a string, or an object with `text` and optional `title` and `color`:
 
 ```json
-{ "id": "build", "type": "core.text", "frame": [0, 2, 3, 2],
+{ "id": "build", "type": "core.text", "frame": [0, 5, 6, 4],
   "config": { "topic": "build.status", "placeholder": "No build" } }
 ```
 
@@ -268,7 +278,7 @@ ledgectl publish build.status '"green"'
 `core.progress` shows a bar. `value` goes from 0 to 1, and `state` is `running`, `ok` or `failed`:
 
 ```json
-{ "id": "tests", "type": "core.progress", "frame": [3, 2, 4, 1],
+{ "id": "tests", "type": "core.progress", "frame": [6, 5, 8, 2],
   "config": { "topic": "tests.progress", "placeholder": "No test run" } }
 ```
 
@@ -279,7 +289,7 @@ ledgectl publish tests.progress '{"label":"api tests","value":0.4,"state":"runni
 `core.status-list` shows one row per item, where `state` is `ok`, `warn`, `error`, `running` or `idle`:
 
 ```json
-{ "id": "services", "type": "core.status-list", "frame": [7, 2, 4, 2],
+{ "id": "services", "type": "core.status-list", "frame": [14, 5, 8, 4],
   "config": { "topic": "services.status", "placeholder": "No services" } }
 ```
 
@@ -290,7 +300,7 @@ ledgectl publish services.status '{"items":[{"label":"api","state":"ok"},{"label
 A `core.button` with a `stateTopic` changes its look based on the value of that topic. The value is an object with optional `icon`, `label`, `color` and `badge` fields:
 
 ```json
-{ "id": "mute", "type": "core.button", "frame": [11, 2, 1, 1],
+{ "id": "mute", "type": "core.button", "frame": [22, 5, 2, 2],
   "config": { "icon": "mic", "label": "Mic", "stateTopic": "mic.state",
               "action": { "kind": "shortcut", "name": "Toggle Mic" } } }
 ```
@@ -319,7 +329,7 @@ Each value has a time limit of 300 seconds, so a stopped script doesn't leave ol
 
 ## Usage widget
 
-`core.usage` shows how much of a limit you've used, when the limit resets, and whether you're using it too fast. Its config has a `topic` and an optional `placeholder`, and the size is at least 2×2. A tile that is 2 rows high and 4 or more columns wide puts the windows side by side. Other sizes stack them in a column.
+`core.usage` shows how much of a limit you've used, when the limit resets, and whether you're using it too fast. Its config has a `topic` and an optional `placeholder`, and the size is at least 4×4. A tile that is 8 or more columns wide and at most 6 rows high puts the windows side by side. Other sizes stack them in a column.
 
 The value is an object with a `windows` array of 1 to 4 windows, and an optional `title`:
 
@@ -347,7 +357,7 @@ printf '%s' "$input" | sh /path/to/examples/claude-usage.sh >/dev/null 2>&1 &
 Then add the widget to the layout:
 
 ```json
-{"id": "usage", "type": "core.usage", "frame": [8, 0, 2, 4], "config": {"topic": "usage.claude"}}
+{"id": "usage", "type": "core.usage", "frame": [16, 0, 4, 9], "config": {"topic": "usage.claude"}}
 ```
 
 The numbers only change while a Claude Code session is active, because that's the only time the status line runs. Claude Code gives no separate number for a single model.
@@ -374,7 +384,7 @@ The script keeps its history in the topic `usage.claude-state`.
 
 ### Facts and bars in the usage widget
 
-The value of a `core.usage` widget can also have `stats` and `series`. A tile with 3 or more rows shows them below the windows.
+The value of a `core.usage` widget can also have `stats` and `series`. A tile with 7 or more rows shows them below the windows. So does a 5- or 6-row tile that puts the windows side by side, which means 8 or more columns.
 
 ```json
 {"windows": [{"label": "Weekly", "used": 22}],
@@ -388,11 +398,11 @@ The value of a `core.usage` widget can also have `stats` and `series`. A tile wi
 
 ## System graph
 
-`core.system-graph` draws the CPU load and memory use of this Mac as two lines over the last minute. It has no config, and the size is at least 2×1. It reads the kernel counters once a second, starts no process and needs no permission. The memory value is app memory, wired memory and compressed memory, as a share of physical memory.
+`core.system-graph` draws the CPU load and memory use of this Mac as two lines over the last minute. It has no config, and the size is at least 4×2. It reads the kernel counters once a second, starts no process and needs no permission. The memory value is app memory, wired memory and compressed memory, as a share of physical memory.
 
 ## Session pet
 
-`claude.pet` is a small pixel animal that shows the state of all your Claude Code sessions at a glance. It has no config, and the size is at least 2×1.
+`claude.pet` is a small pixel animal that shows the state of all your Claude Code sessions at a glance. It has no config, and the size is at least 4×2.
 
 | Sessions | The animal | The line below |
 |---|---|---|
@@ -408,7 +418,7 @@ A tap goes to the terminal of the first session that needs you, the same as a ta
 `core.weather` shows the weather for one city, with no script and no account. The data comes from Open-Meteo.
 
 ```json
-{ "id": "weather", "type": "core.weather", "frame": [0, 2, 2, 2],
+{ "id": "weather", "type": "core.weather", "frame": [0, 5, 4, 4],
   "config": { "city": "London", "country": "GB", "units": "fahrenheit" } }
 ```
 
@@ -418,13 +428,13 @@ A tap goes to the terminal of the first session that needs you, the same as a ta
 | `country` | Optional. A country name or an ISO code, for a city name that several countries have. |
 | `units` | Optional. `celsius` (the default) or `fahrenheit`. |
 
-The tile can be any size, and it shows more as it grows:
+The tile is 2×2 or larger, and it shows more as it grows:
 
 | Size | Content |
 |---|---|
-| 1 column | The icon and the temperature now. |
-| 2 or more columns, 1 row | Also the condition and the high and low of today. |
-| 2 or more columns, 2 or more rows | Also the city, the chance of rain for the rest of today, and the next 6 hours. |
+| 2 or 3 columns | The icon and the temperature now. |
+| 4 or more columns, 2 or 3 rows | Also the condition and the high and low of today. |
+| 4 or more columns, 4 or more rows | Also the city, the chance of rain for the rest of today, and the next 6 hours. |
 
 - A service reads the cities from the layout and fetches the data every 15 minutes, and right away after a wake. It publishes the data to the topic `weather.<city key>`, which scripts can read but not write.
 - The city key is the city plus the `country`, in lowercase, with each run of other characters turned into one `-`. `New York` gives `weather.new-york`, and `London` with `CA` gives `weather.london-ca`. Tiles with the same key share one topic.
@@ -440,11 +450,11 @@ The tile can be any size, and it shows more as it grows:
 `core.calendar` shows your macOS Calendar events from now until midnight.
 
 ```json
-{ "id": "today", "type": "core.calendar", "frame": [12, 0, 4, 4],
+{ "id": "today", "type": "core.calendar", "frame": [24, 0, 8, 9],
   "config": { "calendars": ["Work", "Home"] } }
 ```
 
-- The size is 2×2 or larger.
+- The size is 4×4 or larger.
 - `calendars` is optional. It's a list of calendar titles, and it can't be empty. Without it, the tile shows all calendars.
 - All-day events share one line at the top, for example `Holiday · Sam's birthday`.
 - Each event has a bar in the color of its calendar, the start and end time, and the title. An event in progress is also highlighted, and the highlight goes away when the event ends.
@@ -465,7 +475,7 @@ The app needs the Calendar permission (full access to events):
 `core.timer` is a countdown for a fixed time, such as a focus block.
 
 ```json
-{ "id": "focus", "type": "core.timer", "frame": [2, 2, 2, 1],
+{ "id": "focus", "type": "core.timer", "frame": [4, 5, 4, 2],
   "config": { "label": "Focus", "minutes": 25 } }
 ```
 
@@ -474,7 +484,7 @@ The app needs the Calendar permission (full access to events):
 | `label` | Optional. The name of the timer, at most 40 characters. The default is `Timer`. |
 | `minutes` | Optional. From 1 to 1440. The default is 25. |
 
-- The tile can be any size. A 1×1 tile shows a ring with the time left, and a larger tile also shows the label and a bar.
+- The tile is 2×2 or larger. A 2×2 tile shows a ring with the time left, and a larger tile also shows the label and a bar.
 - The `id` of the widget names the timer. It can contain only `a-z`, `0-9`, `_` and `-`, or the tile becomes an error tile. Use one tile per timer.
 - A tap starts the timer, pauses it, and resumes it. A tap on a finished timer resets it.
 - A hold of 0.5 s resets the timer at any time, and the release after the hold does nothing.
@@ -575,7 +585,7 @@ During a slide, the new page takes taps and swipes right away, and the old page 
 `core.slider` sets the system volume or the brightness of the Edge with a finger drag. The whole tile is a rounded pill, like the ones in Control Center.
 
 ```json
-{ "id": "volume", "type": "core.slider", "frame": [10, 3, 3, 1],
+{ "id": "volume", "type": "core.slider", "frame": [20, 7, 6, 2],
   "config": { "control": "volume", "label": "Volume" } }
 ```
 
@@ -585,7 +595,7 @@ During a slide, the new page takes taps and swipes right away, and the old page 
 | `label` | Optional. The name for VoiceOver, at most 40 characters. The default is `Volume` or `Edge`. The tile shows no label. |
 | `muteTap` | Optional. `true` or `false`. The default is `true` for `volume`. `true` with `edgeBrightness` makes an error tile. |
 
-- The tile is 1×2 or larger, or 2×1 or larger. A 1×1 tile is an error tile.
+- The tile is 2×4 or larger, or 4×2 or larger. A smaller tile, such as 2×2 or 3×3, is an error tile.
 - The shape of the tile sets the direction. A tile that is taller than it is wide is vertical: the fill grows from the bottom, and dragging up raises the value. Any other tile is horizontal: the fill grows from the left, and dragging right raises the value.
 - At rest, the tile shows an icon and the fill. During a drag, it also shows the percent.
 - The value moves by the distance of your drag, so it never jumps to where your finger is. A drag of 4 points or less changes nothing.
@@ -630,14 +640,14 @@ The `claude.sessions` widget shows one row per Claude Code session. A row shows 
 
 Rows are sorted by state: `needs-you`, `working`, `done`, `idle`. Within a state, the row with the most recent change comes first, and rows with the same state and the same time are sorted by session id.
 
-A `needs-you` row has an orange tint across the whole row and a bold project name. It also shows the message from Claude Code, if there is one. At the 6×4 size, it shows the text `needs you` before the time too.
+A `needs-you` row has an orange tint across the whole row and a bold project name. It also shows the message from Claude Code, if there is one. At 10 or more columns, it shows the text `needs you` before the time too.
 
-The 4×4 and 6×4 sizes use larger rows than 4×2, so you can read them from further away. On a 2560×720 display with 4 grid rows, 4×2 shows 6 rows and the other sizes show 10 rows. If there are more sessions than that, the last row shows `+N more`.
+Tiles with 5 or more rows use larger rows than 4-row tiles, so you can read them from further away. On the Edge, an 8×4 or 8×5 tile shows 5 rows, and an 8×9 or 12×9 tile shows 10 rows. If there are more sessions than that, the last row shows `+N more`.
 
 Tap a row to bring the terminal app of that session to the front. The app only brings forward a terminal app that is already open. It never opens an app, and it never brings the dashboard itself to the front. macOS can refuse the activation.
 
 ```json
-{ "id": "sessions", "type": "claude.sessions", "frame": [0, 0, 4, 4] }
+{ "id": "sessions", "type": "claude.sessions", "frame": [0, 0, 8, 9] }
 ```
 
 ### Add the hooks
@@ -691,10 +701,10 @@ Each session has the topic `claude.session.<id>`. The `claude.` namespace is res
 The `core.now-playing` widget shows what's playing in Google Chrome. The only music sources are a YouTube Music tab (`music.youtube.com`) and a YouTube video tab (`www.youtube.com/watch`), and a YouTube Music tab comes before a YouTube tab. The app reads the tab title every 5 s and skips incognito windows.
 
 ```json
-{ "id": "music", "type": "core.now-playing", "frame": [4, 0, 4, 2] }
+{ "id": "music", "type": "core.now-playing", "frame": [8, 0, 8, 4] }
 ```
 
-The widget shows a line of text and three controls: previous, play/pause and next. It comes in the sizes 4×2, 5×2, 6×2 and 6×4, and a wider tile gives the text and the controls more room. A title that's too long ends in "…". It gets one line when there's a second line under it, and two lines otherwise.
+The widget shows a line of text and three controls: previous, play/pause and next. The size is at least 6×4, and a wider tile gives the text and the controls more room. A tile that's 12 or more columns wide and 7 or more rows high uses the large look, with bigger artwork and a bigger title. A title that's too long ends in "…". It gets one line when there's a second line under it, and two lines otherwise.
 
 For a YouTube video, the text is the video title. For YouTube Music, it's the song name, but in some states that site leaves the song name out of its tab title, and the text is then `YouTube Music`. Chrome doesn't say whether the tab is playing, so the widget has no play state, no artwork and no progress bar.
 
@@ -717,7 +727,7 @@ To control the music from a script or a button, use `ledgectl media toggle|next|
 The `core.web` widget shows a web page in a tile.
 
 ```json
-{ "id": "status-page", "type": "core.web", "frame": [8, 0, 4, 2],
+{ "id": "status-page", "type": "core.web", "frame": [16, 0, 8, 4],
   "config": { "url": "https://example.com/status", "refreshSeconds": 300, "zoom": 0.8 } }
 ```
 
@@ -755,7 +765,7 @@ WebKit keeps each store in a folder with a UUID name, `~/Library/WebKit/io.githu
 Set `keyboard` to `true` on a tile to type into its page, for example to search for a song in YouTube Music. The dashboard then takes the keyboard in "typing mode", for that tile only.
 
 ```json
-{ "id": "music", "type": "core.web", "frame": [0, 0, 6, 4],
+{ "id": "music", "type": "core.web", "frame": [0, 0, 12, 9],
   "config": { "url": "https://music.youtube.com", "keepData": true, "autoplay": true, "keyboard": true } }
 ```
 
@@ -1023,6 +1033,7 @@ The panel behavior has no automated tests. Do these checks on a second display, 
 - [ ] The panel comes back after sleep and wake.
 - [ ] The panel comes back after you unplug the display and plug it in again.
 - [ ] The panel covers the menu bar on the target display.
+- [ ] Each grid cell on the Edge is a square.
 - [ ] The active app keeps focus after a button tap.
 - [ ] A page change shows the page pill for about 1.5 s, and a tap under the pill reaches the tile below it.
 - [ ] Every source slides in the right direction: touch, mouse, wheel, trackpad, `ledgectl page`, an action and the menu.
@@ -1039,7 +1050,7 @@ The panel behavior has no automated tests. Do these checks on a second display, 
 
 Weather, calendar and timer checks, on the Edge:
 
-- [ ] The weather tile shows the right content at 1×1, 2×1 and 2×2, and shows °F with `"units": "fahrenheit"`.
+- [ ] The weather tile shows the right content at 2×2, 4×2 and 4×4, and shows °F with `"units": "fahrenheit"`.
 - [ ] After 20 minutes with no network, the weather tile shows `Updated HH:MM`. After a wake, it refreshes at once.
 - [ ] A new event in Calendar shows up within a few seconds. An event in progress has the highlight, and the highlight goes away when it ends. An all-day event shows in the top line.
 - [ ] With `calendars` set to one calendar, the events of other calendars go away.
