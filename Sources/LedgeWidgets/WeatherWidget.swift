@@ -14,6 +14,8 @@ public enum WeatherWidget: BuiltInWidget {
     static let shownHours = 6
     static let staleAfter: TimeInterval = 1200
     static let noDataAfter: TimeInterval = 3 * 3600
+    /// The most time that `updatedAt` can be after `now`. This allows for a small clock skew. A later time is not valid.
+    static let maxAheadOfNow: TimeInterval = 300
 
     struct Report: Equatable {
         var city: String
@@ -46,7 +48,8 @@ public enum WeatherWidget: BuiltInWidget {
             let code = code(current["code"])
         else { return .noData }
         let updatedAt = Date(timeIntervalSince1970: updated)
-        guard now.timeIntervalSince(updatedAt) <= noDataAfter else { return .noData }
+        let age = now.timeIntervalSince(updatedAt)
+        guard age <= noDataAfter, age >= -maxAheadOfNow else { return .noData }
         let today = fields["today"]
         var hours: [WeatherHour] = []
         if case .array(let elements)? = fields["hours"] {

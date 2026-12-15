@@ -55,6 +55,11 @@ public struct Forecast: Sendable, Equatable {
 public enum OpenMeteo {
     static let maxHours = 24
 
+    /// The network reply and the stored value are untrusted. A position outside these bounds is not valid.
+    public static func isValidPosition(latitude: Double, longitude: Double) -> Bool {
+        (-90...90).contains(latitude) && (-180...180).contains(longitude)
+    }
+
     public static func geocodingURL(city: String) -> URL {
         url("https://geocoding-api.open-meteo.com/v1/search", [
             "name": city, "count": "10", "language": "en", "format": "json",
@@ -63,8 +68,8 @@ public enum OpenMeteo {
 
     public static func forecastURL(latitude: Double, longitude: Double) -> URL {
         url("https://api.open-meteo.com/v1/forecast", [
-            "latitude": "\(latitude)",
-            "longitude": "\(longitude)",
+            "latitude": coordinate(latitude),
+            "longitude": coordinate(longitude),
             "current": "temperature_2m,weather_code,is_day",
             "hourly": "temperature_2m,weather_code,is_day,precipitation_probability",
             "daily": "temperature_2m_max,temperature_2m_min",
@@ -72,6 +77,12 @@ public enum OpenMeteo {
             "forecast_days": "2",
             "timeformat": "unixtime",
         ], order: ["latitude", "longitude", "current", "hourly", "daily", "timezone", "forecast_days", "timeformat"])
+    }
+
+    /// `String(format:)` with no locale always writes a point. A small negative value rounds to "-0.0000".
+    private static func coordinate(_ value: Double) -> String {
+        let text = String(format: "%.4f", value)
+        return text == "-0.0000" ? "0.0000" : text
     }
 
     private static func url(_ base: String, _ items: [String: String], order: [String]) -> URL {
@@ -88,7 +99,8 @@ public enum OpenMeteo {
         guard let results = root["results"] as? [[String: Any]] else { return [] }
         return results.compactMap { entry in
             guard let latitude = (entry["latitude"] as? NSNumber)?.doubleValue,
-                  let longitude = (entry["longitude"] as? NSNumber)?.doubleValue else { return nil }
+                  let longitude = (entry["longitude"] as? NSNumber)?.doubleValue,
+                  isValidPosition(latitude: latitude, longitude: longitude) else { return nil }
             return GeoResult(
                 latitude: latitude, longitude: longitude,
                 country: entry["country"] as? String, countryCode: entry["country_code"] as? String)

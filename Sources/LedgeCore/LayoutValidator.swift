@@ -98,6 +98,9 @@ public enum LayoutLoader {
     public static let maxDepth = 64
 
     public static func load(_ data: Data, sizeRule: (String) -> SizeRule?) -> Result<ValidatedLayout, LayoutFileError> {
+        // Some editors write a UTF-8 byte order mark. Only this file accepts one: the socket and the state file refuse it.
+        let utf8Mark: [UInt8] = [0xEF, 0xBB, 0xBF]
+        let data = data.starts(with: utf8Mark) ? Data(data.dropFirst(utf8Mark.count)) : data
         // Before the decode: a deep file overflowed the stack at each launch.
         guard JSONDepth.maximum(in: data) <= maxDepth else {
             return .failure(.unparseable("The file has more than \(maxDepth) levels of arrays and objects, or it is not UTF-8."))

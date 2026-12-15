@@ -441,9 +441,9 @@ The tile is 2×2 or larger, and it shows more as it grows:
 - The service looks up the position of the city once and keeps it in the topic. Without `country`, it takes the first match.
 - The topic holds the temperature in °C. The tile converts it, so two tiles for the same city can show different units.
 - The chance of rain is the highest chance between now and midnight.
-- A failed request keeps the last value. After 20 minutes the tile shows `Updated HH:MM`. After 3 hours, or when there's no value at all, it shows `No weather data`. An unknown city shows `City not found`.
+- A failed request keeps the last value. After 20 minutes the tile shows `Updated HH:MM`. After 3 hours, when the update time is more than 5 minutes in the future, or when there's no value at all, it shows `No weather data`. An unknown city shows `City not found`.
 - A tap does nothing.
-- Only the city name (once, to find the position) and the position (to get the forecast) leave the Mac. See [Security](#security).
+- Only the city name (once, to find the position) and the position (to get the forecast, rounded to 4 decimal places) leave the Mac. See [Security](#security).
 
 ## Calendar
 

@@ -177,6 +177,19 @@ private final class GatedFetcher: WeatherFetching {
         await service.stop()
     }
 
+    // Checks that a stored latitude out of range never reaches the forecast URL: the service looks the city up again.
+    @Test func storedPositionOutOfRange() async throws {
+        let store = StateStore()
+        try await store.publish(
+            london.topic, .object(["city": .string("London"), "latitude": .number(1e300), "longitude": .number(-0.12574)]))
+        let fetcher = FakeFetcher()
+        let service = makeService(store, fetcher)
+        await service.apply(cities: [london])
+        #expect(fetcher.geocodingURLs.count == 1)
+        #expect(fetcher.forecastURLs == [OpenMeteo.forecastURL(latitude: 51.50853, longitude: -0.12574)])
+        await service.stop()
+    }
+
     // Checks that a request carries only the Task 3 query items: the city name, or the position of the value.
     @Test func requestsCarryOnlyNameOrPosition() async {
         let store = StateStore()
