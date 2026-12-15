@@ -195,7 +195,7 @@ public actor WeatherService {
     private func storedPosition(_ city: WeatherCity) async -> (Double, Double)? {
         guard case .object(let object)? = await store.get(city.topic)?.value,
               case .number(let latitude)? = object["latitude"], case .number(let longitude)? = object["longitude"],
-              latitude.isFinite, longitude.isFinite else { return nil }
+              OpenMeteo.isValidPosition(latitude: latitude, longitude: longitude) else { return nil }
         return (latitude, longitude)
     }
 

@@ -76,6 +76,33 @@ private func problems(_ widgets: String) throws -> [WidgetProblem?] {
         }
     }
 
+    // Checks that a layout with one UTF-8 byte order mark loads.
+    @Test func utf8ByteOrderMarkLoads() throws {
+        let loaded = try LayoutLoader.load(Data([0xEF, 0xBB, 0xBF]) + layout(""), sizeRule: rules).get()
+        #expect(loaded.pages.count == 1)
+        #expect(loaded.grid == GridSize(columns: 32, rows: 9))
+    }
+
+    // Checks that a UTF-16 mark, a mark with no JSON, two marks, and a mark before deep JSON give .unparseable with no crash.
+    @Test func otherByteOrderMarksAreRefused() throws {
+        let utf8Mark = Data([0xEF, 0xBB, 0xBF])
+        let text = String(decoding: layout(""), as: UTF8.self)
+        let utf16 = try #require(text.data(using: .utf16))
+        try #require(utf16.starts(with: [0xFF, 0xFE]) || utf16.starts(with: [0xFE, 0xFF]))
+        let deep = Data((String(repeating: "[", count: 400) + String(repeating: "]", count: 400)).utf8)
+        let cases: [(String, Data)] = [
+            ("UTF-16 big-endian mark", Data([0xFE, 0xFF]) + layout("")),
+            ("UTF-16 little-endian mark", Data([0xFF, 0xFE]) + layout("")),
+            ("UTF-16 text", utf16),
+            ("mark only", utf8Mark),
+            ("two marks", utf8Mark + utf8Mark + layout("")),
+            ("mark and deep JSON", utf8Mark + deep),
+        ]
+        for (name, data) in cases {
+            if case .unparseable = fileError(data) {} else { Issue.record("expected .unparseable for \(name)") }
+        }
+    }
+
     // Checks that an empty Data value gives .unparseable.
     @Test func emptyDataIsUnparseable() {
         if case .unparseable = fileError(Data()) {} else { Issue.record("expected .unparseable") }

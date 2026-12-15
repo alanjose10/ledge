@@ -32,14 +32,30 @@ import Testing
         #expect(forecast.path == "/v1/forecast")
         #expect(names(forecast).count == 8)
         #expect(Set(names(forecast)) == ["latitude", "longitude", "current", "hourly", "daily", "timezone", "forecast_days", "timeformat"])
-        #expect(value(forecast, "latitude") == "51.51")
-        #expect(value(forecast, "longitude") == "-0.13")
+        #expect(value(forecast, "latitude") == "51.5100")
+        #expect(value(forecast, "longitude") == "-0.1300")
         #expect(value(forecast, "current") == "temperature_2m,weather_code,is_day")
         #expect(value(forecast, "hourly") == "temperature_2m,weather_code,is_day,precipitation_probability")
         #expect(value(forecast, "daily") == "temperature_2m_max,temperature_2m_min")
         #expect(value(forecast, "timezone") == "auto")
         #expect(value(forecast, "forecast_days") == "2")
         #expect(value(forecast, "timeformat") == "unixtime")
+    }
+
+    // Checks that each coordinate has 4 fixed decimals and a point, with no exponent and no "-0.0000".
+    @Test func coordinatesHaveFourFixedDecimals() {
+        let cases: [(latitude: Double, longitude: Double, text: (String, String))] = [
+            (1e-05, -1e-05, ("0.0000", "0.0000")),
+            (-0.00004, 0.00004, ("0.0000", "0.0000")),
+            (51.5074, -0.1278, ("51.5074", "-0.1278")),
+            (90, 180, ("90.0000", "180.0000")),
+            (-90, -180, ("-90.0000", "-180.0000")),
+        ]
+        for item in cases {
+            let url = OpenMeteo.forecastURL(latitude: item.latitude, longitude: item.longitude)
+            #expect(value(url, "latitude") == item.text.0, "\(item.latitude)")
+            #expect(value(url, "longitude") == item.text.1, "\(item.longitude)")
+        }
     }
 
     // Checks that the city name goes percent-encoded, with `+` as `%2B` so that the server cannot read it as a space.
@@ -58,6 +74,23 @@ import Testing
         #expect(london.first?.country == "United Kingdom")
         #expect(try #require(OpenMeteo.parseGeocoding(try fixture("geocoding-none"))).isEmpty)
         #expect(OpenMeteo.parseGeocoding(Data("x".utf8)) == nil)
+    }
+
+    // Checks that a result out of range goes, the bounds ±90 and ±180 stay, and a later valid match is the pick.
+    @Test func geocodingDropsOutOfRangePositions() throws {
+        let reply = #"{"results":["#
+            + #"{"latitude":90.0001,"longitude":-0.12,"country_code":"GB"},"#
+            + #"{"latitude":1e300,"longitude":-0.12,"country_code":"GB"},"#
+            + #"{"latitude":51.5,"longitude":-180.0001,"country_code":"GB"},"#
+            + #"{"latitude":51.5,"longitude":1e300,"country_code":"GB"},"#
+            + #"{"latitude":51.5,"longitude":-0.12,"country_code":"GB"},"#
+            + #"{"latitude":90,"longitude":180},{"latitude":-90,"longitude":-180}]}"#
+        let results = try #require(OpenMeteo.parseGeocoding(Data(reply.utf8)))
+        #expect(results.map(\.latitude) == [51.5, 90, -90])
+        #expect(results.map(\.longitude) == [-0.12, 180, -180])
+        #expect(OpenMeteo.pick(results, country: "GB") == GeoResult(latitude: 51.5, longitude: -0.12, countryCode: "GB"))
+        #expect(!OpenMeteo.isValidPosition(latitude: .nan, longitude: 0))
+        #expect(!OpenMeteo.isValidPosition(latitude: 0, longitude: .infinity))
     }
 
     @Test func pickRule() throws {

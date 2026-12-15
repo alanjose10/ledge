@@ -52,6 +52,14 @@ import LedgeCore
         #expect(WeatherWidget.content(from: value(), now: updated.addingTimeInterval(10_801)) == .noData)
     }
 
+    // Checks the future limit: an update time 300 s ahead of now is fresh, and 301 s or more ahead gives no data.
+    @Test func futureUpdateTime() throws {
+        let ahead = try #require(report(WeatherWidget.content(from: value(updatedAt: 1_797_000_300), now: updated)))
+        #expect(!WeatherWidget.isStale(updatedAt: ahead.updatedAt, now: updated))
+        #expect(WeatherWidget.content(from: value(updatedAt: 1_797_000_301), now: updated) == .noData)
+        #expect(WeatherWidget.content(from: value(updatedAt: 1_797_000_000 + 365 * 86_400), now: updated) == .noData)
+    }
+
     // Checks the not-found problem, a missing value and a value of the wrong kind.
     @Test func notFoundAndNoValue() {
         let notFound = JSONValue.object(["city": .string("Atlantis"), "problem": .string("not-found")])
