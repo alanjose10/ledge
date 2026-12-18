@@ -605,13 +605,14 @@ During a slide, the new page takes taps and swipes right away, and the old page 
 
 - The tile is 2×4 or larger, or 4×2 or larger. A smaller tile, such as 2×2 or 3×3, is an error tile.
 - The shape of the tile sets the direction. A tile that is taller than it is wide is vertical: the fill grows from the bottom, and dragging up raises the value. Any other tile is horizontal: the fill grows from the left, and dragging right raises the value.
-- At rest, the tile shows an icon and the fill. During a drag, it also shows the percent.
+- The volume pill has a cyan speaker and a pale blue fill. Edge brightness has an amber sun and a pale gold fill. Both use a charcoal track.
+- The small handle marks the level. It grows during a drag, and the percentage appears at the far end. At high levels the percentage moves to the center to stay clear of the handle.
 - The value moves by the distance of your drag, so it never jumps to where your finger is. A drag of 4 points or less changes nothing.
 - A tap on the pill changes nothing, and neither does a still hold followed by a lift.
 - After you lift your finger, the pill keeps the dragged value until the tile gets the new value, for at most 1 s.
 - On a `volume` slider, a tap on the speaker icon mutes the volume, and a second tap unmutes it. `"muteTap": false` turns this off.
-  A drag that starts on the icon changes the level, the same as anywhere else on the pill.
-  A muted slider shows the icon `speaker.slash`, and dragging a muted slider changes the level and unmutes.
+  A drag that starts on the icon changes the level, the same as anywhere else on the pill. If the handle crosses the speaker, tap the visible part of the speaker to mute. A tap on the handle does nothing.
+  A muted slider shows a dimmer fill and a white `speaker.slash` icon, and dragging a muted slider changes the level and unmutes.
 - The mouse works the same way: drag on the pill.
 - Volume:
   - The slider follows the default output device and shows every change, including ones from a volume key or another app.
@@ -1243,7 +1244,7 @@ Momentum checks, on the Edge:
 Slider checks, on the Edge:
 
 - [ ] Drag the volume slider. The volume follows the finger, the macOS volume shows the same value, and the value at the lift stays.
-- [ ] Tap the volume pill. The value doesn't change.
+- [ ] Tap the volume pill away from the speaker. Tap the handle where it crosses the speaker. Neither the level nor the mute state changes.
 - [ ] Set the volume to 5 %. Drag up from the bottom of the vertical pill, and right from the left of the horizontal pill.
   The fill follows the finger, and the volume changes. A tap on the speaker icon still mutes.
 - [ ] Hold a finger still on a slider for 1 s, then lift. The value doesn't change. Do this on a vertical pill and on a horizontal pill.
@@ -1266,8 +1267,8 @@ Slider checks, on the Edge:
 - [ ] On a vertical pill, a drag up raises the value. On a horizontal pill, a drag right raises it.
 - [ ] A button with a `level` action sets the value. Check both `set` and `toggle-mute`.
 - [ ] With the mouse, a drag on a slider works, and a click on the pill does nothing.
-- [ ] A drag shows the percent at the far end of the pill. The icon and the percent have the right color on both the fill and the track.
-- [ ] VoiceOver reads the `label` and the percent of a slider.
+- [ ] Drag from 0% to 100% on both axes. Check that the handle grows and stays visible at each end. Check the icon and percentage on both the fill and the track. The percentage must stay clear of the handle.
+- [ ] VoiceOver reads the `label` and percentage. It also announces when the volume is muted.
 - [ ] No dashboard window becomes key or main during a slider drag, and a `keystroke` button still sends its keys to the front app.
 
 Dashboard On/Off checks, on the Edge:

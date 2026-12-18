@@ -31,18 +31,19 @@ import LedgeCore
         }
     }
 
-    // Checks that the icon zone is the square of the short side at the bottom end of a tall pill.
+    // Checks that the icon zone is at the bottom and excludes the edge of the pill.
     @Test func iconHitVerticalAtBottom() {
         let hit = SliderWidget.iconHit(tile: CGSize(width: 152, height: 352), axis: .vertical)
-        #expect(hit == CGRect(x: 0, y: 200, width: 152, height: 152))
+        #expect(!hit.contains(CGPoint(x: 12, y: 276)))
         #expect(hit.contains(CGPoint(x: 76, y: 300)))
         #expect(!hit.contains(CGPoint(x: 76, y: 40)))
     }
 
-    // Checks that the icon zone is the square of the short side at the left end of a wide pill.
+    // Checks that the icon zone is on the left and excludes the edge of the pill.
     @Test func iconHitHorizontalAtLeft() {
         let hit = SliderWidget.iconHit(tile: CGSize(width: 472, height: 172), axis: .horizontal)
-        #expect(hit == CGRect(x: 0, y: 0, width: 172, height: 172))
+        #expect(hit.contains(CGPoint(x: 86, y: 86)))
+        #expect(!hit.contains(CGPoint(x: 86, y: 12)))
         #expect(!hit.contains(CGPoint(x: 400, y: 86)))
     }
 
@@ -52,6 +53,48 @@ import LedgeCore
         #expect(SliderGeometry.cornerRadius(for: CGSize(width: 472, height: 172), unit: 1) == 86)
         #expect(SliderGeometry.cornerRadius(for: CGSize(width: 312, height: 352), unit: 1) == 86)
         #expect(SliderGeometry.cornerRadius(for: CGSize(width: 624, height: 704), unit: 2) == 172)
+    }
+
+    // Checks handle travel, drag feedback and space for the percent at both display scales.
+    @Test func handleAndReadout() {
+        for unit: CGFloat in [1, 0.5] {
+            for axis in [SliderAxis.horizontal, .vertical] {
+                let vertical = axis == .vertical
+                let size = CGSize(width: (vertical ? 152 : 312) * unit, height: (vertical ? 312 : 152) * unit)
+                let bounds = CGRect(origin: .zero, size: size)
+                for level in [0.0, 0.25, 0.5, 0.66, 0.67, 0.68, 0.95, 1.0] {
+                    let marks = SliderWidget.Marks(level: level, size: size, axis: axis, unit: unit)
+                    let handle = marks.handle(active: true)
+                    let idle = marks.handle(active: false)
+                    #expect(bounds.contains(handle))
+                    #expect(handle.contains(idle))
+                    #expect(handle != idle)
+                    #expect(!handle.intersects(marks.readout))
+                    #expect(bounds.contains(marks.readout))
+                    if level == 0.25 {
+                        #expect((vertical ? handle.midY : handle.midX) == (vertical ? 234 : 78) * unit)
+                    }
+                }
+            }
+        }
+    }
+
+    // Checks that a tap on the handle cannot mute audio where the handle crosses the speaker.
+    @Test func handleOverSpeaker() {
+        let size = CGSize(width: 312, height: 152)
+        let marks = SliderWidget.Marks(level: 0.25, size: size, axis: .horizontal, unit: 1)
+        let icon = SliderWidget.iconHit(tile: size, axis: .horizontal)
+        #expect(!marks.hitsSpeaker(CGPoint(x: 78, y: 76), icon: icon))
+        #expect(marks.hitsSpeaker(CGPoint(x: 58, y: 76), icon: icon))
+    }
+
+    // Checks that VoiceOver distinguishes mute from zero volume and a device error.
+    @Test func accessibleLevel() {
+        let muted = entry(LevelTopicValue.volume(level: 0.42, muted: true), at: 1)
+        let silent = entry(LevelTopicValue.volume(level: 0, muted: false), at: 1)
+        #expect(display(muted).accessibilityValue == "Muted, 42%")
+        #expect(display(silent).accessibilityValue == "0%")
+        #expect(display(nil, control: .edgeBrightness).accessibilityValue == "Edge does not answer")
     }
 
     // Checks that the fill grows from the bottom of a tall pill and from the left of a wide pill.
@@ -243,8 +286,7 @@ import LedgeCore
         #expect(back.end(at: CGPoint(x: 31, y: 60), tile: tile) == .nothing)
     }
 
-    // Checks the owner's 1x2 and 3x1 volume pills at 6 %: a drag up or right from the fill end raises the level.
-    // At this level the fill end is in the icon zone, so this drag did nothing before.
+    // Checks a drag from low volume outside the speaker target on both axes.
     @Test(arguments: [
         (CGSize(width: 152, height: 352), SliderAxis.vertical, CGPoint(x: 76, y: 330), CGPoint(x: 76, y: 230)),
         (CGSize(width: 472, height: 172), SliderAxis.horizontal, CGPoint(x: 29, y: 86), CGPoint(x: 129, y: 86)),
@@ -252,7 +294,7 @@ import LedgeCore
     func lowVolumeDragFromFillEnd(tile: CGSize, axis: SliderAxis, start: CGPoint, to: CGPoint) {
         #expect(SliderMath.axis(for: tile) == axis)
         let onIcon = SliderWidget.iconHit(tile: tile, axis: axis).contains(start)
-        #expect(onIcon)
+        #expect(!onIcon)
         let length = axis == .vertical ? tile.height : tile.width
         var g = SliderGesture(
             start: start, startLevel: 0.0625, onIcon: onIcon, muteTap: true, axis: axis, trackLength: length - 40,

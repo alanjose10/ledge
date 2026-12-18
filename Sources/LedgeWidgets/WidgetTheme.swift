@@ -18,6 +18,12 @@ public enum WidgetTheme {
     /// The empty part of a slider pill, as in Control Center. It is lighter than `fill`, so the pill shows on black.
     static let sliderTrack = Color(red: 0.47, green: 0.47, blue: 0.5).opacity(0.5)
 
+    static let volumeAccent = Color(red: 0.016, green: 0.68, blue: 0.875)
+    static let brightnessAccent = Color(red: 0.94, green: 0.655, blue: 0.07)
+    static let sliderBase = Color(red: 0.988, green: 0.988, blue: 0.98)
+    static let volumeFill = Color(red: 0.835, green: 0.957, blue: 1)
+    static let brightnessFill = Color(red: 1, green: 0.94, blue: 0.79)
+
     // Fixed colors, so the accent color of the system does not change the dashboard.
     static let blue = Color(red: 0.04, green: 0.52, blue: 1)
     static let green = Color(red: 0.19, green: 0.82, blue: 0.35)
