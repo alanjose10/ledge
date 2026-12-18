@@ -12,6 +12,8 @@ The Weather & focus page, with sample data.
 
 ## Build and run
 
+For new widgets and changes to existing tiles, see the [widget style guide](WIDGET_STYLE.md).
+
 You need macOS 15 or later and a Swift 6 toolchain.
 
 ```sh
@@ -447,7 +449,7 @@ The tile is 2×2 or larger, and it shows more as it grows:
 
 ## Calendar
 
-`core.calendar` shows your macOS Calendar events from now until midnight.
+`core.calendar` shows the rest of today and the next six days in your local time zone. It groups events by date and skips empty days.
 
 ```json
 { "id": "today", "type": "core.calendar", "frame": [24, 0, 8, 9],
@@ -456,9 +458,11 @@ The tile is 2×2 or larger, and it shows more as it grows:
 
 - The size is 4×4 or larger.
 - `calendars` is optional. It's a list of calendar titles, and it can't be empty. Without it, the tile shows all calendars.
-- All-day events share one line at the top, for example `Holiday · Sam's birthday`.
-- Each event has a bar in the color of its calendar, the start and end time, and the title. An event in progress is also highlighted, and the highlight goes away when the event ends.
-- The tile shows as many events as fit, then `+N more`. With no events left, it shows `Nothing left today`.
+- Each tile applies its calendar filter before it counts up to 100 timed events and 20 all-day events. The private topic keeps up to 1,000 of each type across all calendars, with the same 100 and 20 limits per calendar. On very busy weeks, later events can still drop out if the topic reaches these limits or its 256 KiB size limit.
+- All-day events share one line at the top of each date they cover, for example `Holiday · Sam's birthday`.
+- Each timed event has a bar in the color of its calendar, the start and end time, and the title. An event in progress is also highlighted, and the highlight goes away when the event ends.
+- An overnight event appears once, on its start date or under Today if it already started. The end time includes the day offset, such as `23:00–01:00 +1d`.
+- If the events don’t fit, the tile puts each time and title on one line. It shows as many rows as fit, then `+N more` for the hidden rows. An empty week shows `No events in the next 7 days`.
 - Events you declined and cancelled events are hidden.
 - Without access, or with no data, the tile shows `No calendar access`.
 - A tap does nothing.
@@ -1101,7 +1105,9 @@ Weather, calendar and timer checks, on the Edge:
 
 - [ ] The weather tile shows the right content at 2×2, 4×2 and 4×4, and shows °F with `"units": "fahrenheit"`.
 - [ ] After 20 minutes with no network, the weather tile shows `Updated HH:MM`. After a wake, it refreshes at once.
-- [ ] A new event in Calendar shows up within a few seconds. An event in progress has the highlight, and the highlight goes away when it ends. An all-day event shows in the top line.
+- [ ] A new event in Calendar shows up within a few seconds. An event in progress has the highlight, and the highlight goes away when it ends. An all-day event shows at the top of its date.
+- [ ] Check that the date column skips empty days and that an event tomorrow moves to Today at midnight.
+- [ ] Check that a 4×4 calendar tile shows seven timed events and the all-day line. Check that the times are easy to read.
 - [ ] With `calendars` set to one calendar, the events of other calendars go away.
 - [ ] Remove the Calendar access. The tile shows `No calendar access`, and the menu item shows.
 - [ ] `ledgectl state get calendar.today` fails, and `state.json` has no calendar data.

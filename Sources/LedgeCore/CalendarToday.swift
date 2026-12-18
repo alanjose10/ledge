@@ -40,8 +40,9 @@ public enum CalendarToday {
     public static let topic = Topic("calendar.today")!
     public static let deniedValue: JSONValue = .object(["permission": .string("denied")])
 
-    static let maxEvents = 100
-    static let maxAllDay = 20
+    package static let maxTopicItems = 1000
+    package static let maxEvents = 100
+    package static let maxAllDay = 20
     static let maxTitle = 200
     static let maxCalendarName = 100
 
@@ -58,37 +59,76 @@ public enum CalendarToday {
             ?? startOfToday.addingTimeInterval(24 * 3600)
     }
 
+    package static let agendaDays = 7
+
+    package static func agendaEnd(now: Date, calendar: Calendar) -> Date {
+        let start = calendar.startOfDay(for: now)
+        return calendar.date(byAdding: .day, value: agendaDays, to: start)
+            ?? start.addingTimeInterval(Double(agendaDays) * 86_400)
+    }
+
     public static func select(_ items: [CalendarItem], now: Date, calendar: Calendar)
         -> CalendarSelection
     {
-        let midnight = nextMidnight(after: now, calendar: calendar)
+        let end = agendaEnd(now: now, calendar: calendar)
         let kept = items.filter {
-            !$0.declined && !$0.cancelled && $0.end > now && $0.start < midnight
+            !$0.declined && !$0.cancelled && $0.end > now && $0.start < end
         }
         let events = kept.filter { !$0.isAllDay }.sorted {
             $0.start != $1.start ? $0.start < $1.start : $0.title < $1.title
         }
-        let allDay = kept.filter(\.isAllDay).sorted { $0.title < $1.title }
+        let allDay = kept.filter(\.isAllDay).sorted {
+            $0.start != $1.start ? $0.start < $1.start : $0.title < $1.title
+        }
         return CalendarSelection(allDay: allDay, events: events)
     }
 
     public static func value(_ selection: CalendarSelection) -> JSONValue {
-        .object([
-            "allDay": .array(selection.allDay.prefix(maxAllDay).map { entry($0, timed: false) }),
-            "events": .array(selection.events.prefix(maxEvents).map { entry($0, timed: true) }),
-        ])
+        let encoder = LedgeJSON.encoder()
+        var remaining = StateStore.maxValueBytes - #"{"allDay":[],"events":[]}"#.utf8.count
+        func append(_ items: ArraySlice<JSONValue>, to list: inout [JSONValue]) {
+            for item in items {
+                guard let size = try? encoder.encode(item).count else { continue }
+                let cost = size + (list.isEmpty ? 0 : 1)
+                guard cost <= remaining else { break }
+                list.append(item)
+                remaining -= cost
+            }
+        }
+
+        // Reserve the original all-day rows before timed events use the rest of the byte budget.
+        let days = entries(selection.allDay, timed: false)
+        var allDay: [JSONValue] = []
+        var events: [JSONValue] = []
+        append(days.prefix(maxAllDay), to: &allDay)
+        append(entries(selection.events, timed: true)[...], to: &events)
+        append(days.dropFirst(maxAllDay), to: &allDay)
+        return .object(["allDay": .array(allDay), "events": .array(events)])
     }
 
-    private static func entry(_ item: CalendarItem, timed: Bool) -> JSONValue {
+    // Tiles can select different calendars. No tile needs more than its limit from any one calendar.
+    private static func entries(_ items: [CalendarItem], timed: Bool) -> [JSONValue] {
+        let limit = timed ? maxEvents : maxAllDay
+        var counts: [String: Int] = [:]
+        var result: [JSONValue] = []
+        for item in items {
+            let name = BoundedText.cut(item.calendar, max: maxCalendarName)
+            guard counts[name, default: 0] < limit else { continue }
+            counts[name, default: 0] += 1
+            result.append(entry(item, calendar: name))
+            if result.count == maxTopicItems { break }
+        }
+        return result
+    }
+
+    private static func entry(_ item: CalendarItem, calendar: String) -> JSONValue {
         var object: [String: JSONValue] = [
             "title": .string(BoundedText.cut(item.title, max: maxTitle)),
-            "calendar": .string(BoundedText.cut(item.calendar, max: maxCalendarName)),
+            "calendar": .string(calendar),
         ]
         if let color = item.colorHex { object["color"] = .string(color) }
-        if timed {
-            object["start"] = .number(item.start.timeIntervalSince1970)
-            object["end"] = .number(item.end.timeIntervalSince1970)
-        }
+        object["start"] = .number(item.start.timeIntervalSince1970)
+        object["end"] = .number(item.end.timeIntervalSince1970)
         return .object(object)
     }
 }

@@ -61,6 +61,27 @@ import LedgeCore
         #expect(all.events.count == 3)
     }
 
+    // Checks that other calendars cannot use the event limits of the selected calendar.
+    @Test func filtersBeforeLimits() throws {
+        func items(_ allDay: Bool) -> [CalendarItem] {
+            let other = CalendarItem(
+                title: "Other", calendar: "Home", colorHex: nil, start: now, end: now.addingTimeInterval(600),
+                isAllDay: allDay, declined: false, cancelled: false)
+            var selected = other
+            selected.title = "Offsite"
+            selected.calendar = "Work"
+            return Array(repeating: other, count: 101) + [selected]
+        }
+        let source = CalendarToday.value(CalendarSelection(allDay: items(true), events: items(false)))
+        let work = try #require(day(CalendarWidget.content(from: source, calendars: ["Work"], now: now)))
+        #expect(work.events.map(\.title) == ["Offsite"])
+        #expect(work.allDay.map(\.title) == ["Offsite"])
+
+        let all = try #require(day(CalendarWidget.content(from: source, calendars: nil, now: now)))
+        #expect(all.events.count == 100)
+        #expect(all.allDay.count == 20)
+    }
+
     // Checks that a calendar title over the display cut still matches its full title in `calendars`.
     @Test func longCalendarTitleMatches() throws {
         let long = String(repeating: "c", count: 64) + "-work"
@@ -118,6 +139,52 @@ import LedgeCore
         ]
         #expect(CalendarWidget.allDayLine(items) == "Holiday · Sam's birthday")
         #expect(CalendarWidget.allDayLine([]) == nil)
+    }
+
+    // Checks the date labels for three events today, two tomorrow and one on Monday.
+    @Test func groupsNonemptyDays() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "Europe/London"))
+        let events = [0, 0, 0, 1, 1, 3, 7].enumerated().map { index, offset in
+            let start = now.timeIntervalSince1970 + Double(offset * 86_400 + index * 600)
+            return event("Visit \(index)", start: start, end: start + 600)
+        }
+        let parsed = try #require(day(CalendarWidget.content(from: value(events: events), calendars: nil, now: now)))
+        let rows = CalendarWidget.agenda(allDay: [], events: parsed.events, now: now, calendar: calendar)
+        #expect(rows.map(\.dayLabel) == ["Today", nil, nil, "Tomorrow", nil, "Mon 14"])
+        #expect(rows.compactMap(\.event).map(\.title) == (0..<6).map { "Visit \($0)" })
+    }
+
+    // Checks that an all-day event stops at its exclusive end and an overnight event appears once.
+    @Test func spansMidnight() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "Europe/London"))
+        let start = calendar.startOfDay(for: now).timeIntervalSince1970
+        let source = value(
+            allDay: [event("Trip", start: start - 86_400, end: start + 172_800),
+                     event("Past", start: start - 86_400, end: start)],
+            events: [event("Train", start: start + 82_800, end: start + 90_000)])
+        let parsed = try #require(day(CalendarWidget.content(from: source, calendars: nil, now: now)))
+        let rows = CalendarWidget.agenda(allDay: parsed.allDay, events: parsed.events, now: now, calendar: calendar)
+        #expect(rows.map(\.dayLabel) == ["Today", nil, "Tomorrow"])
+        #expect(rows.compactMap(\.allDay) == ["Trip", "Trip"])
+        #expect(rows.compactMap(\.event).map(\.title) == ["Train"])
+        let train = try #require(rows.compactMap(\.event).first)
+        #expect(CalendarWidget.timeRange(train, now: now, timeZone: calendar.timeZone) == "23:00–01:00 +1d")
+        let midnight = Date(timeIntervalSince1970: start + 86_400)
+        #expect(CalendarWidget.timeRange(train, now: midnight, timeZone: calendar.timeZone) == "Until 01:00")
+    }
+
+    // Checks that seven events fit in the space of five normal rows at both display scales.
+    @Test func compactRowsOnBusyDays() {
+        for unit: CGFloat in [1, 0.5] {
+            let normal = CalendarWidget.Rows(total: 5, available: 246 * unit, unit: unit)
+            #expect(normal.capacity == 5)
+            let busy = CalendarWidget.Rows(total: 7, available: 246 * unit, unit: unit)
+            #expect(busy.capacity >= 7)
+            let split = CalendarWidget.overflow(total: 10, fitting: busy.capacity)
+            #expect(split.shown == 6 && split.more == 4)
+        }
     }
 
     // Checks the overflow rule: one row holds "+N more" when the rows do not all fit.
