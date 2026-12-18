@@ -165,7 +165,7 @@ import Foundation
         if status == .fullAccess {
             let date = now()
             let items = source.items(
-                from: calendar.startOfDay(for: date), to: CalendarToday.nextMidnight(after: date, calendar: calendar))
+                from: calendar.startOfDay(for: date), to: CalendarToday.agendaEnd(now: date, calendar: calendar))
             let selection = CalendarToday.select(items, now: date, calendar: calendar)
             counts = (selection.events.count, selection.allDay.count)
             value = CalendarToday.value(selection)
@@ -183,7 +183,7 @@ import Foundation
                 try await store.publish(CalendarToday.topic, value)
                 if let counts {
                     LedgeLog.calendar.info(
-                        "Calendar today: \(counts.events, privacy: .public) events, \(counts.allDay, privacy: .public) all-day.")
+                        "Calendar agenda: \(counts.events, privacy: .public) events, \(counts.allDay, privacy: .public) all-day.")
                 }
             } catch {
                 LedgeLog.calendar.error("Cannot store the calendar value.")

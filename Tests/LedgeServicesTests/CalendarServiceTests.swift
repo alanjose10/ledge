@@ -67,8 +67,8 @@ private func item(_ title: String, _ start: Date, _ end: Date) -> CalendarItem {
         }
     }
 
-    // Checks that full access publishes the filtered events of today, read from the start of the day to midnight.
-    @Test func fullAccessPublishesToday() async {
+    // Checks that the source request covers seven local dates.
+    @Test func fullAccessPublishesWeek() async {
         let store = StateStore()
         let source = FakeSource(status: .fullAccess)
         source.items = [item("Past", date(8), date(9)), item("Standup", date(11), date(12))]
@@ -77,7 +77,7 @@ private func item(_ title: String, _ start: Date, _ end: Date) -> CalendarItem {
         #expect(await store.get(CalendarToday.topic)?.value == expected)
         #expect(source.ranges.count == 1)
         #expect(source.ranges.first?.0 == date(0))
-        #expect(source.ranges.first?.1 == CalendarToday.nextMidnight(after: date(10), calendar: london))
+        #expect(source.ranges.first?.1 == london.date(byAdding: .day, value: 7, to: date(0)))
     }
 
     // Checks that a refresh with the same value writes nothing, and a changed value writes once.

@@ -110,29 +110,26 @@ private let snapshotDirectory = ProcessInfo.processInfo.environment["LEDGE_SNAPS
                 "today": .object(["high": .number(13), "low": .number(7.2), "rainChance": .number(40)]),
                 "hours": .array(hourly),
             ]))
-        func timed(_ title: String, _ calendar: String, _ color: String, from: TimeInterval, to: TimeInterval) -> JSONValue {
-            .object([
-                "title": .string(title), "calendar": .string(calendar), "color": .string(color),
-                "start": .number(now.timeIntervalSince1970 + from), "end": .number(now.timeIntervalSince1970 + to),
-            ])
+        let calendar = Calendar.current
+        func visit(_ title: String, _ days: Int, _ hour: Int, home: Bool = false) -> CalendarItem {
+            let start = calendar.date(
+                byAdding: DateComponents(day: days, hour: hour), to: calendar.startOfDay(for: now)) ?? now
+            return CalendarItem(
+                title: title, calendar: home ? "Home" : "Work", colorHex: home ? "#30D158" : "#0A84FF",
+                start: start, end: start.addingTimeInterval(3600), isAllDay: false, declined: false, cancelled: false)
         }
-        try await store.publish(
-            CalendarToday.topic,
-            .object([
-                "allDay": .array([
-                    .object(["title": .string("Holiday"), "calendar": .string("Home"), "color": .string("#FF9F0A")]),
-                    .object(["title": .string("Sam's birthday"), "calendar": .string("Home"), "color": .string("#FF9F0A")]),
-                ]),
-                "events": .array([
-                    timed("Standup", "Work", "#0A84FF", from: -600, to: 900),
-                    timed("Design review", "Work", "#0A84FF", from: 3600, to: 7200),
-                    timed("Lunch with Ana", "Home", "#30D158", from: 10_800, to: 14_400),
-                    timed("Dentist", "Home", "#30D158", from: 18_000, to: 21_600),
-                    timed("Plan the sprint", "Work", "#0A84FF", from: 25_200, to: 28_800),
-                    timed("Pick up parcel", "Home", "#30D158", from: 32_400, to: 34_200),
-                    timed("Book club", "Home", "#BF5AF2", from: 36_000, to: 39_600),
-                ]),
-            ]))
+        var live = visit("Standup", 0, 0)
+        live.start = now.addingTimeInterval(-600)
+        live.end = now.addingTimeInterval(900)
+        var holiday = visit("Holiday", 4, 0, home: true)
+        holiday.isAllDay = true
+        holiday.end = CalendarToday.nextMidnight(after: holiday.start, calendar: calendar)
+        let agenda = CalendarToday.select([
+            live, visit("Review", 0, 19), visit("Dinner", 0, 20, home: true),
+            visit("Dentist", 1, 9, home: true), visit("Lunch", 1, 12, home: true),
+            visit("Planning", 3, 11), holiday,
+        ], now: now, calendar: calendar)
+        try await store.publish(CalendarToday.topic, CalendarToday.value(agenda))
         let muted = ProcessInfo.processInfo.environment["LEDGE_SNAPSHOT_MUTED"] == "1"
         try await store.publish(Topic("core.volume")!, LevelTopicValue.volume(level: 0.42, muted: muted))
         try await store.publish(

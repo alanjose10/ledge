@@ -1,7 +1,7 @@
 import LedgeCore
 import SwiftUI
 
-/// The rest of today from the private `calendar.today` topic (spec 5.4). A tap does nothing.
+/// Seven local dates from the private `calendar.today` topic. A tap does nothing.
 public enum CalendarWidget: BuiltInWidget {
     public static let type = "core.calendar"
     public static let displayName = "Calendar"
@@ -35,6 +35,7 @@ public enum CalendarWidget: BuiltInWidget {
         var title: String
         var calendar: String
         var colorHex: String?
+        var interval: DateInterval?
     }
 
     enum Content: Equatable {
@@ -42,8 +43,6 @@ public enum CalendarWidget: BuiltInWidget {
         case day(allDay: [AllDay], events: [Event])
     }
 
-    static let maxEvents = 100
-    static let maxAllDay = 20
     static let maxTitle = 120
     static let maxCalendarName = 64
 
@@ -58,20 +57,29 @@ public enum CalendarWidget: BuiltInWidget {
 
         var allDay: [AllDay] = []
         if case .array(let elements)? = fields["allDay"] {
-            allDay = elements.prefix(maxAllDay).compactMap { element in
-                guard let (title, calendar) = names(element), keeps(calendar) else { return nil }
-                return AllDay(title: title, calendar: calendar, colorHex: element["color"]?.stringValue)
+            for element in elements.prefix(CalendarToday.maxTopicItems) {
+                guard let (title, calendar) = names(element), keeps(calendar) else { continue }
+                var interval: DateInterval?
+                if element["start"] != nil || element["end"] != nil {
+                    guard let start = date(element["start"]), let end = date(element["end"]),
+                        start < end, end > now else { continue }
+                    interval = DateInterval(start: start, end: end)
+                }
+                allDay.append(AllDay(
+                    title: title, calendar: calendar, colorHex: element["color"]?.stringValue, interval: interval))
+                if allDay.count == CalendarToday.maxAllDay { break }
             }
         }
         var events: [Event] = []
         if case .array(let elements)? = fields["events"] {
-            events = elements.prefix(maxEvents).compactMap { element in
+            for element in elements.prefix(CalendarToday.maxTopicItems) {
                 guard let (title, calendar) = names(element), keeps(calendar),
                     let start = date(element["start"]), let end = date(element["end"]),
                     end > start, end > now
-                else { return nil }
-                return Event(
-                    title: title, calendar: calendar, colorHex: element["color"]?.stringValue, start: start, end: end)
+                else { continue }
+                events.append(Event(
+                    title: title, calendar: calendar, colorHex: element["color"]?.stringValue, start: start, end: end))
+                if events.count == CalendarToday.maxEvents { break }
             }
         }
         return .day(allDay: allDay, events: events)
@@ -91,6 +99,63 @@ public enum CalendarWidget: BuiltInWidget {
         items.isEmpty ? nil : items.map(\.title).joined(separator: " · ")
     }
 
+    struct AgendaRow {
+        var dayLabel: String?
+        var event: Event?
+        var allDay: String?
+    }
+
+    static func agenda(
+        allDay: [AllDay], events: [Event], now: Date, calendar: Calendar = .current
+    ) -> [AgendaRow] {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_GB")
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = "EEE d"
+        var result: [AgendaRow] = []
+        var start = calendar.startOfDay(for: now)
+        for offset in 0..<CalendarToday.agendaDays {
+            let end = CalendarToday.nextMidnight(after: start, calendar: calendar)
+            let first = result.count
+            let days = allDay.filter { item in
+                guard let interval = item.interval else { return offset == 0 }
+                return interval.start < end && interval.end > start
+            }
+            if let line = allDayLine(days) {
+                result.append(AgendaRow(allDay: line))
+            }
+            for event in events where event.start < end && (offset == 0 || event.start >= start) {
+                result.append(AgendaRow(event: event))
+            }
+            if result.count > first {
+                result[first].dayLabel = switch offset {
+                case 0: "Today"
+                case 1: "Tomorrow"
+                default: formatter.string(from: start)
+                }
+            }
+            start = end
+        }
+        return result
+    }
+
+    struct Rows {
+        let compact: Bool
+        let height: CGFloat
+        let spacing: CGFloat
+        let capacity: Int
+
+        init(total: Int, available: CGFloat, unit: CGFloat) {
+            let normalHeight = 44 * unit
+            let normalSpacing = 6 * unit
+            compact = CGFloat(total) * (normalHeight + normalSpacing) > available + normalSpacing
+            height = compact ? 28 * unit : normalHeight
+            spacing = compact ? 4 * unit : normalSpacing
+            capacity = max(Int((available + spacing) / (height + spacing)), 0)
+        }
+    }
+
     /// When rows do not all fit, one row holds "+N more".
     static func overflow(total: Int, fitting: Int) -> (shown: Int, more: Int) {
         if total <= fitting { return (total, 0) }
@@ -102,12 +167,18 @@ public enum CalendarWidget: BuiltInWidget {
         event.start <= now && now < event.end
     }
 
-    static func timeRange(_ event: Event, timeZone: TimeZone = .current) -> String {
+    static func timeRange(_ event: Event, now: Date, timeZone: TimeZone = .current) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = timeZone
         formatter.dateFormat = "HH:mm"
-        return formatter.string(from: event.start) + "–" + formatter.string(from: event.end)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let start = calendar.startOfDay(for: max(now, event.start))
+        let end = calendar.startOfDay(for: event.end)
+        let days = calendar.dateComponents([.day], from: start, to: end).day ?? 0
+        let prefix = event.start < start ? "Until " : formatter.string(from: event.start) + "–"
+        return prefix + formatter.string(from: event.end) + (days > 0 ? " +\(days)d" : "")
     }
 
     @MainActor public static func body(config: Config, context: WidgetContext) -> some View {
@@ -120,9 +191,6 @@ private struct CalendarTile: View {
     let unit: CGFloat
 
     @State private var observer: TopicObserver
-
-    private var rowHeight: CGFloat { 44 * unit }
-    private var rowSpacing: CGFloat { 6 * unit }
 
     init(calendars: [String]?, unit: CGFloat, state: StateStore) {
         self.calendars = calendars
@@ -137,7 +205,12 @@ private struct CalendarTile: View {
             case .noAccess:
                 PlaceholderText(text: "No calendar access", unit: unit)
             case .day(let allDay, let events):
-                day(allDay: allDay, events: events, now: timeline.date)
+                let agenda = CalendarWidget.agenda(allDay: allDay, events: events, now: timeline.date)
+                if agenda.isEmpty {
+                    PlaceholderText(text: "No events in the next 7 days", unit: unit)
+                } else {
+                    list(agenda, now: timeline.date)
+                }
             }
         }
         .padding(WidgetTheme.padding * unit)
@@ -146,64 +219,79 @@ private struct CalendarTile: View {
         .task { await observer.run() }
     }
 
-    private func day(allDay: [CalendarWidget.AllDay], events: [CalendarWidget.Event], now: Date) -> some View {
-        VStack(alignment: .leading, spacing: 10 * unit) {
-            if let line = CalendarWidget.allDayLine(allDay) {
-                Text(verbatim: line)
-                    .font(.system(size: 19 * unit, weight: .medium))
-                    .foregroundStyle(WidgetTheme.secondary)
-                    .lineLimit(1)
-            }
-            if events.isEmpty {
-                PlaceholderText(text: "Nothing left today", unit: unit)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                GeometryReader { proxy in
-                    let fitting = max(Int((proxy.size.height + rowSpacing) / (rowHeight + rowSpacing)), 0)
-                    let split = CalendarWidget.overflow(total: events.count, fitting: fitting)
-                    VStack(alignment: .leading, spacing: rowSpacing) {
-                        ForEach(Array(events.prefix(split.shown).enumerated()), id: \.offset) { _, event in
-                            row(event, now: now)
-                        }
-                        if split.more > 0 {
-                            Text(verbatim: "+\(split.more) more")
-                                .font(.system(size: 19 * unit, weight: .medium))
-                                .foregroundStyle(WidgetTheme.tertiary)
-                                .frame(height: rowHeight, alignment: .leading)
+    private func list(_ agenda: [CalendarWidget.AgendaRow], now: Date) -> some View {
+        GeometryReader { proxy in
+            let rows = CalendarWidget.Rows(total: agenda.count, available: proxy.size.height, unit: unit)
+            let split = CalendarWidget.overflow(total: agenda.count, fitting: rows.capacity)
+            let narrow = proxy.size.width < 360 * unit
+            let dateWidth = (narrow ? 68 : 92) * unit
+            let count = CGFloat(max(1, min(agenda.count, rows.capacity)))
+            let height = min(rows.height + 10 * unit, (proxy.size.height + rows.spacing) / count - rows.spacing)
+            VStack(alignment: .leading, spacing: rows.spacing) {
+                ForEach(Array(agenda.prefix(split.shown).enumerated()), id: \.offset) { index, item in
+                    HStack(spacing: 8 * unit) {
+                        Text(verbatim: item.dayLabel ?? "")
+                            .font(.system(size: (narrow ? 15 : 18) * unit, weight: .semibold))
+                            .foregroundStyle(item.dayLabel == "Today" ? WidgetTheme.highlight : WidgetTheme.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                            .frame(width: dateWidth, alignment: .leading)
+                        details(item, now: now, rows: rows, narrow: narrow)
+                    }
+                    .frame(height: height)
+                    .overlay(alignment: .top) {
+                        if index > 0, item.dayLabel != nil {
+                            Rectangle()
+                                .fill(WidgetTheme.separator)
+                                .frame(height: unit)
+                                .offset(y: -rows.spacing / 2)
                         }
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                }
+                if split.more > 0 {
+                    Text(verbatim: "+\(split.more) more")
+                        .font(.system(size: 16 * unit, weight: .medium))
+                        .foregroundStyle(WidgetTheme.secondary)
+                        .padding(.leading, dateWidth + 8 * unit)
+                        .frame(height: height)
                 }
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    private func row(_ event: CalendarWidget.Event, now: Date) -> some View {
-        let live = CalendarWidget.isInProgress(event, now: now)
-        return HStack(spacing: 10 * unit) {
-            if live {
-                Capsule().fill(WidgetTheme.highlight).frame(width: 4 * unit)
-            }
+    private func details(
+        _ item: CalendarWidget.AgendaRow, now: Date, rows: CalendarWidget.Rows, narrow: Bool
+    ) -> some View {
+        let compact = rows.compact
+        let live = item.event.map { CalendarWidget.isInProgress($0, now: now) } ?? false
+        let layout = compact
+            ? AnyLayout(HStackLayout(spacing: 6 * unit))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: unit))
+        let title = item.event?.title ?? item.allDay ?? ""
+        let time = item.event.map { CalendarWidget.timeRange($0, now: now) } ?? "All day"
+        return HStack(spacing: 7 * unit) {
             Capsule()
-                .fill(WidgetTheme.color(hex: event.colorHex) ?? WidgetTheme.gray)
-                .frame(width: 5 * unit)
-            VStack(alignment: .leading, spacing: 1 * unit) {
-                Text(verbatim: CalendarWidget.timeRange(event))
-                    .font(.system(size: 17 * unit, weight: .medium).monospacedDigit())
-                    .foregroundStyle(WidgetTheme.secondary)
-                Text(verbatim: event.title)
-                    .font(.system(size: 22 * unit, weight: .semibold))
+                .fill(WidgetTheme.color(hex: item.event?.colorHex) ?? WidgetTheme.gray)
+                .frame(width: 3 * unit, height: (compact ? 18 : 34) * unit)
+            layout {
+                Text(verbatim: title)
+                    .font(.system(size: (compact ? (narrow ? 16 : 18) : 20) * unit, weight: .semibold))
                     .foregroundStyle(WidgetTheme.primary)
+                    .minimumScaleFactor(0.85)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(verbatim: time)
+                    .font(.system(size: (compact && narrow ? 13 : 16) * unit, weight: .medium).monospacedDigit())
+                    .foregroundStyle(live ? WidgetTheme.highlight : WidgetTheme.secondary)
+                    .layoutPriority(1)
             }
             .lineLimit(1)
-            .minimumScaleFactor(0.7)
-            Spacer(minLength: 0)
         }
-        .padding(.vertical, 2 * unit)
-        .frame(height: rowHeight)
+        .padding(.trailing, 5 * unit)
+        .frame(height: rows.height)
         .background {
-            if live { WidgetTheme.innerShape(unit: unit).fill(WidgetTheme.highlight.opacity(0.14)) }
+            if live {
+                WidgetTheme.innerShape(unit: unit).fill(WidgetTheme.highlight.opacity(0.12))
+            }
         }
     }
 }

@@ -23,26 +23,30 @@ private func item(
 }
 
 @Suite struct CalendarTodayTests {
-    @Test func selectsNowToMidnight() {
+    // Checks the first and last events of the seven local dates.
+    @Test func selectsSevenDays() {
         let now = date(2026, 12, 11, 10)
         let items = [
             item("past", date(2026, 12, 11, 9), date(2026, 12, 11, 9, 30)),
             item("running", date(2026, 12, 11, 9, 30), date(2026, 12, 11, 10, 30)),
             item("crosses", date(2026, 12, 11, 23, 30), date(2026, 12, 12, 0, 30)),
+            item("last", date(2026, 12, 17, 23), date(2026, 12, 18, 1)),
+            item("outside", date(2026, 12, 18), date(2026, 12, 18, 1)),
             item("tomorrow", date(2026, 12, 12, 8), date(2026, 12, 12, 9)),
         ]
         let titles = CalendarToday.select(items, now: now, calendar: cal).events.map(\.title)
-        #expect(titles == ["running", "crosses"])
+        #expect(titles == ["running", "crosses", "tomorrow", "last"])
     }
 
+    // Checks that all-day events keep date order across the week.
     @Test func allDaySeparate() {
         let now = date(2026, 12, 11, 10)
         let items = [
             item("today", date(2026, 12, 11), date(2026, 12, 12), allDay: true),
-            item("tomorrow", date(2026, 12, 12), date(2026, 12, 13), allDay: true),
+            item("Afternoon off", date(2026, 12, 12), date(2026, 12, 13), allDay: true),
         ]
         let selection = CalendarToday.select(items, now: now, calendar: cal)
-        #expect(selection.allDay.map(\.title) == ["today"])
+        #expect(selection.allDay.map(\.title) == ["today", "Afternoon off"])
         #expect(selection.events.isEmpty)
     }
 
@@ -79,10 +83,11 @@ private func item(
         #expect(midnight.timeIntervalSince(startOfDay) == 23 * 3600)
     }
 
+    // Checks both local clock changes at the end of the agenda.
     @Test func clockChangeDaysEndAtLocalMidnight() {
         // 2026-03-29 has 23 hours, 2026-10-25 has 25 hours in London.
         for (m, d) in [(3, 29), (10, 25)] {
-            let now = date(2026, m, d, 12)
+            let now = date(2026, m, d - 6, 12)
             let items = [
                 item("late", date(2026, m, d, 23, 30), date(2026, m, d + 1, 0, 15)),
                 item("next", date(2026, m, d + 1, 0, 30), date(2026, m, d + 1, 1, 30)),
@@ -103,6 +108,48 @@ private func item(
         let selection = CalendarToday.select(items, now: now, calendar: cal)
         #expect(selection.events.map(\.title) == ["meeting"])
         #expect(selection.allDay.isEmpty)
+    }
+
+    // Checks the private topic size when each event has a different calendar.
+    @Test func topicLimitAcrossCalendars() {
+        let start = date(2026, 12, 11, 9)
+        let items = (0...1000).map { index in
+            var event = item("Visit", start, start.addingTimeInterval(600))
+            event.calendar = "Calendar \(index)"
+            return event
+        }
+        let value = CalendarToday.value(CalendarSelection(allDay: [], events: items))
+        guard case .array(let events)? = value["events"] else {
+            Issue.record("No events array")
+            return
+        }
+        #expect(events.count == 1000)
+        #expect(events.last?["calendar"] == .string("Calendar 999"))
+    }
+
+    // Checks that a full day with long titles fits the store and retains both event types.
+    @Test func largeCalendarFitsStore() async throws {
+        let start = date(2026, 12, 11, 9)
+        let title = String(repeating: "🌍", count: 200)
+        let events = (0..<1000).map { index in
+            var event = item(title, start, start.addingTimeInterval(600))
+            event.calendar = "\(index)" + String(repeating: "🌍", count: 100)
+            return event
+        }
+        let days = events.map { event in
+            var day = event
+            day.isAllDay = true
+            return day
+        }
+        let value = CalendarToday.value(CalendarSelection(allDay: days, events: events))
+        let store = StateStore(now: { start })
+        try await store.publish(CalendarToday.topic, value)
+        guard case .array(let timed)? = value["events"], case .array(let allDay)? = value["allDay"] else {
+            Issue.record("No calendar arrays")
+            return
+        }
+        #expect(timed.count >= 100)
+        #expect(allDay.count >= 20)
     }
 
     @Test func valueShapeAndCaps() {
@@ -134,7 +181,8 @@ private func item(
         #expect(first["start"] == .number(date(2026, 12, 11, 9).timeIntervalSince1970))
         #expect(first["end"] == .number(date(2026, 12, 11, 11).timeIntervalSince1970))
         guard case .object(let day) = days[0] else { return }
-        #expect(day["start"] == nil && day["end"] == nil)
+        #expect(day["start"] == .number(date(2026, 12, 11).timeIntervalSince1970))
+        #expect(day["end"] == .number(date(2026, 12, 12).timeIntervalSince1970))
     }
 
     @Test func deniedValue() {
