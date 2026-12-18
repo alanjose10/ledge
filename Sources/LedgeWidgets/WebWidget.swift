@@ -266,10 +266,24 @@ public enum WebWidget: BuiltInWidget {
             checkConfig: { _ = try $0.decode(Config.self) }
         ) { context in
             _ = try context.config.decode(Config.self)
+            let unit = context.metrics.unit
             return AnyView(
-                PlaceholderText(text: offText, unit: context.metrics.unit)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .tileBackground(unit: context.metrics.unit))
+                VStack(spacing: 12 * unit) {
+                    Image(systemName: "lock.shield")
+                        .font(.system(size: 29 * unit, weight: .medium))
+                        .foregroundStyle(WidgetTheme.highlight)
+                        .frame(width: 58 * unit, height: 58 * unit)
+                        .background(WidgetTheme.highlight.opacity(0.10), in: Circle())
+                        .accessibilityHidden(true)
+                    Text(verbatim: offText)
+                        .font(.system(size: 20 * unit, weight: .medium))
+                        .foregroundStyle(WidgetTheme.secondary)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                }
+                .padding(.horizontal, WidgetTheme.padding * unit)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .tileBackground(unit: unit))
         }
     }
 }

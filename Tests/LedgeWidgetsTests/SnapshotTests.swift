@@ -13,6 +13,7 @@ private struct NoActions: ActionDispatching {
 /// without it. The window is never shown, and the web widget loads no page.
 /// `LEDGE_SNAPSHOT_STATES` and `LEDGE_SNAPSHOT_WAIT_MS` change the sample sessions and the time before each picture.
 /// `LEDGE_SNAPSHOT_MUTED=1` mutes the sample volume, so a volume slider shows its muted look.
+/// `LEDGE_SNAPSHOT_USAGE` supplies the JSON value for the `usage.ai` topic.
 /// The slide test writes `slide-40ms.png`, `slide-90ms.png` and `slide-140ms.png`: frames of a page slide.
 private let snapshotDirectory = ProcessInfo.processInfo.environment["LEDGE_SNAPSHOT_DIR"]
 
@@ -25,6 +26,35 @@ private let snapshotDirectory = ProcessInfo.processInfo.environment["LEDGE_SNAPS
     private func sampleState() async throws -> StateStore {
         let store = StateStore()
         let now = Date()
+        if let path = ProcessInfo.processInfo.environment["LEDGE_SNAPSHOT_USAGE"] {
+            let file = try FileHandle(forReadingFrom: URL(fileURLWithPath: path))
+            defer { try? file.close() }
+            let input = try file.read(upToCount: StateStore.maxValueBytes)
+            let bytes = try #require(input)
+            try await store.publish(Topic("usage.ai")!, LedgeJSON.decoder().decode(JSONValue.self, from: bytes))
+        }
+        if let sample = ProcessInfo.processInfo.environment["LEDGE_SNAPSHOT_ATTENTION"] {
+            var feed = Attention()
+            if sample != "quiet" {
+                for (index, kind) in ["approval", "user_input", "review"].enumerated() {
+                    feed.rows.append(.init(provider: index == 0 ? "Claude" : "Codex",
+                        project: ["Ledge", "Website", "Server"][index],
+                        title: ["Allow the test suite to run?", "Which branch should I use?", "Review the API changes"][index],
+                        kind: kind, since: now.addingTimeInterval(-[480, 180, 60][index]),
+                        environment: UUID(), thread: "sample"))
+                }
+            }
+            for (i, source) in ["T3", "tmux · dev", "Desktop", "Terminal"].enumerated() {
+                var row = Attention.Request(provider: i == 1 ? "Codex" : "Claude",
+                    project: ["Ledge", "Website", "Server", "Notes"][i],
+                    title: ["Update calendar filters", "Fix the build", "Add a rate limit", "Edit the README"][i],
+                    kind: ["Active", "Open", "Idle", "Idle"][i], since: now.addingTimeInterval(-Double(i + 1) * 180))
+                row.source = source
+                row.terminal = "com.apple.Terminal"
+                feed.sessions.append(row)
+            }
+            try await store.publish(Attention.topic, try value(feed))
+        }
         let sessions: [(String, ClaudeSessionState, String?, String?, TimeInterval)] = [
             ("dashboard", .needsYou, "Restyle the widgets", "Permission needed to run a command", 95),
             ("api-server", .working, "Add the rate limit", nil, 340),
@@ -50,7 +80,7 @@ private let snapshotDirectory = ProcessInfo.processInfo.environment["LEDGE_SNAPS
             Topic("mac.power")!, .object(["title": .string("Power"), "text": .string("82% on battery")]))
         try await store.publish(
             Topic("mac.disk")!,
-            .object(["label": .string("Disk 55% used"), "value": .number(0.55), "state": .string("ok")]))
+            .object(["label": .string("Disk space used"), "value": .number(0.55), "state": .string("ok")]))
         try await store.publish(
             Topic("dev.services")!,
             .object([
@@ -58,6 +88,7 @@ private let snapshotDirectory = ProcessInfo.processInfo.environment["LEDGE_SNAPS
                     .object(["label": .string("web"), "state": .string("ok"), "detail": .string("3000")]),
                     .object(["label": .string("api"), "state": .string("ok"), "detail": .string("8000")]),
                     .object(["label": .string("db"), "state": .string("error"), "detail": .string("5432")]),
+                    .object(["label": .string("worker"), "state": .string("running"), "detail": .string("9000")]),
                     .object(["label": .string("cache"), "state": .string("idle"), "detail": .string("6379")]),
                 ])
             ]))

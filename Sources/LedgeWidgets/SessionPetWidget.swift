@@ -136,6 +136,12 @@ private struct SessionPetTile: View {
         let rows = ClaudeSessionsWidget.rows(from: observer.entries)
         let states = rows.map(\.state)
         let mood = SessionPetWidget.mood(states)
+        let tint: Color = switch mood {
+        case .alert: WidgetTheme.orange
+        case .working: WidgetTheme.highlight
+        case .resting: WidgetTheme.green
+        case .asleep: WidgetTheme.secondary
+        }
         Button {
             SessionPetWidget.tap(rows, context: context)
         } label: {
@@ -146,11 +152,20 @@ private struct SessionPetTile: View {
                         draw(mood, tick: tick, in: &canvas, size: size)
                     }
                 }
+                .background {
+                    Ellipse()
+                        .fill(RadialGradient(
+                            colors: [tint.opacity(0.16), .clear], center: .center,
+                            startRadius: 0, endRadius: 115 * unit))
+                }
                 Text(verbatim: SessionPetWidget.statusText(states))
-                    .font(.system(size: 22 * unit, weight: .semibold))
-                    .foregroundStyle(mood == .alert ? WidgetTheme.orange : WidgetTheme.secondary)
+                    .font(.system(size: 20 * unit, weight: .semibold, design: .rounded))
+                    .foregroundStyle(tint)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
+                    .padding(.horizontal, 14 * unit)
+                    .padding(.vertical, 6 * unit)
+                    .background(tint.opacity(0.11), in: Capsule())
             }
             .padding(WidgetTheme.padding * unit)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -168,7 +183,7 @@ private struct SessionPetTile: View {
         let pixel = floor(min(size.width / CGFloat(SessionPetWidget.spriteColumns + 10), size.height / CGFloat(rows.count + 5)))
         guard pixel >= 1 else { return }
         let width = CGFloat(SessionPetWidget.spriteColumns) * pixel
-        let ground = size.height - pixel
+        let ground = (size.height + CGFloat(rows.count + 3) * pixel) / 2
         let left = ((size.width - width) / 2 / pixel).rounded() * pixel
         let top = ground - CGFloat(rows.count + frame.lift) * pixel
 

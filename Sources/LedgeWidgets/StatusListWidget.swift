@@ -73,10 +73,11 @@ private struct StatusListTile: View {
     private var rowHeight: CGFloat { 40 * unit }
 
     var body: some View {
-        Group {
+        // The task needs a view before the first topic value arrives.
+        ZStack {
             if let items = StatusListWidget.items(from: observer.entry?.value) {
                 GeometryReader { proxy in
-                    rows(items, capacity: Int(proxy.size.height / rowHeight))
+                    rows(items, height: proxy.size.height)
                 }
             } else if let placeholder = config.placeholder {
                 PlaceholderText(text: placeholder, unit: unit)
@@ -89,23 +90,26 @@ private struct StatusListTile: View {
         .task { await observer.run() }
     }
 
-    private func rows(_ items: [StatusListWidget.Item], capacity: Int) -> some View {
+    private func rows(_ items: [StatusListWidget.Item], height: CGFloat) -> some View {
+        let capacity = Int(height / rowHeight)
+        let stride = min(70 * unit, height / CGFloat(max(1, min(items.count, capacity))))
         let visible = StatusListWidget.visibleRows(itemCount: items.count, capacity: capacity)
         return VStack(alignment: .leading, spacing: 0) {
-            ForEach(0..<visible.shown, id: \.self) { index in
-                row(items[index])
+            ForEach(Array(items.prefix(visible.shown).enumerated()), id: \.offset) { index, item in
+                row(item)
+                    .frame(height: stride)
                     .overlay(alignment: .top) {
                         if index > 0 {
                             WidgetTheme.separator
                                 .frame(height: max(1, unit))
-                                .padding(.leading, 26 * unit)
+                                .padding(.leading, 46 * unit)
                         }
                     }
             }
             if visible.more > 0 {
                 Text("+\(visible.more) more")
                     .foregroundStyle(WidgetTheme.secondary)
-                    .frame(height: rowHeight)
+                    .frame(height: stride)
             }
         }
         .font(.system(size: 24 * unit))
@@ -113,19 +117,31 @@ private struct StatusListTile: View {
     }
 
     private func row(_ item: StatusListWidget.Item) -> some View {
-        HStack(spacing: 14 * unit) {
-            Circle()
-                .fill(StatusListWidget.color(item.state))
-                .frame(width: 12 * unit, height: 12 * unit)
-            Text(item.label)
+        let color = StatusListWidget.color(item.state)
+        let symbol = switch item.state {
+        case .ok: "checkmark"
+        case .warn: "exclamationmark"
+        case .error: "xmark"
+        case .running: "arrow.triangle.2.circlepath"
+        case .idle: "minus"
+        }
+        return HStack(spacing: 14 * unit) {
+            Image(systemName: symbol)
+                .font(.system(size: 16 * unit, weight: .bold))
+                .foregroundStyle(color)
+                .frame(width: 32 * unit, height: 32 * unit)
+                .background(color.opacity(0.14), in: Circle())
+                .accessibilityLabel(Text(verbatim: item.state.rawValue))
+            Text(verbatim: item.label)
+                .font(.system(size: 23 * unit, weight: .semibold))
                 .foregroundStyle(WidgetTheme.primary)
             Spacer(minLength: 8 * unit)
             if let detail = item.detail {
-                Text(detail)
+                Text(verbatim: detail)
+                    .font(.system(size: 20 * unit, weight: .medium).monospacedDigit())
                     .foregroundStyle(WidgetTheme.secondary)
                     .layoutPriority(-1)
             }
         }
-        .frame(height: rowHeight)
     }
 }

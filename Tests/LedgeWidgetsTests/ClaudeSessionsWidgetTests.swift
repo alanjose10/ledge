@@ -48,6 +48,15 @@ private final class RecordingActions: ActionDispatching {
 }
 
 @Suite struct ClaudeSessionsWidgetTests {
+    // Checks that a short list can show more detail without loss of rows on a busy day.
+    @Test func adaptiveRows() {
+        let tall = GridSize(columns: 8, rows: 9)
+        #expect(ClaudeSessionsWidget.expandsRows(size: tall, count: 5, capacity: 10))
+        #expect(!ClaudeSessionsWidget.expandsRows(size: tall, count: 7, capacity: 10))
+        #expect(!ClaudeSessionsWidget.expandsRows(size: tall, count: 11, capacity: 10))
+        #expect(!ClaudeSessionsWidget.expandsRows(size: GridSize(columns: 8, rows: 4), count: 2, capacity: 5))
+    }
+
     // Rows are needs-you, working, done, idle; inside one state the most recent change first.
     @Test func rowsAreSortedByStateThenRecentChange() {
         let rows = ClaudeSessionsWidget.rows(from: [

@@ -219,7 +219,11 @@ private struct UsageTile: View {
 
     var body: some View {
         Group {
-            if let entry = observer.entry, let content = UsageWidget.content(from: entry.value) {
+            if let entry = observer.entry, case .object? = entry.value["providers"] {
+                TimelineView(.periodic(from: .now, by: 30)) { timeline in
+                    ProviderUsageView(entry: entry, now: timeline.date, unit: unit)
+                }
+            } else if let entry = observer.entry, let content = UsageWidget.content(from: entry.value) {
                 // The reset time and the pace follow the clock.
                 TimelineView(.periodic(from: .now, by: 30)) { timeline in
                     filled(content, updatedAt: entry.updatedAt, now: timeline.date)
@@ -242,12 +246,12 @@ private struct UsageTile: View {
                 if let age = UsageWidget.ageText(updatedAt: updatedAt, now: now) {
                     Text(verbatim: age)
                         .font(.system(size: 17 * unit, weight: .medium))
-                        .foregroundStyle(WidgetTheme.tertiary)
+                        .foregroundStyle(WidgetTheme.secondary)
                         .lineLimit(1)
                 }
             }
             let layout = sideBySide
-                ? AnyLayout(HStackLayout(spacing: 28 * unit)) : AnyLayout(VStackLayout(spacing: 10 * unit))
+                ? AnyLayout(HStackLayout(spacing: 20 * unit)) : AnyLayout(VStackLayout(spacing: 10 * unit))
             layout {
                 ForEach(Array(content.windows.enumerated()), id: \.offset) { _, window in
                     block(UsageWidget.current(window, now: now), now: now)
@@ -267,9 +271,9 @@ private struct UsageTile: View {
                     Text(verbatim: stat.label.uppercased())
                         .font(.system(size: 15 * unit, weight: .semibold))
                         .tracking(1 * unit)
-                        .foregroundStyle(WidgetTheme.tertiary)
+                        .foregroundStyle(WidgetTheme.secondary)
                     Text(verbatim: stat.value)
-                        .font(.system(size: 30 * unit, weight: .medium, design: .rounded).monospacedDigit())
+                        .font(.system(size: 27 * unit, weight: .semibold).monospacedDigit())
                         .foregroundStyle(WidgetTheme.color(hex: stat.colorHex) ?? WidgetTheme.primary)
                     Text(verbatim: stat.detail ?? " ")
                         .font(.system(size: 16 * unit, weight: .medium))
@@ -291,7 +295,7 @@ private struct UsageTile: View {
                 Text(verbatim: series.label.uppercased())
                     .font(.system(size: 15 * unit, weight: .semibold))
                     .tracking(1 * unit)
-                    .foregroundStyle(WidgetTheme.tertiary)
+                    .foregroundStyle(WidgetTheme.secondary)
                     .lineLimit(1)
             }
             HStack(alignment: .bottom, spacing: 8 * unit) {
@@ -300,15 +304,17 @@ private struct UsageTile: View {
                         GeometryReader { proxy in
                             let over = series.mark.map { value > $0 } ?? false
                             let isLast = index == series.values.count - 1
-                            RoundedRectangle(cornerRadius: 4 * unit, style: .continuous)
-                                .fill(over ? WidgetTheme.orange : (isLast ? WidgetTheme.green : WidgetTheme.gray))
-                                .frame(height: max(3 * unit, proxy.size.height * value / top))
-                                .frame(maxHeight: .infinity, alignment: .bottom)
+                            let color = over ? WidgetTheme.orange : (isLast ? WidgetTheme.green : WidgetTheme.gray)
+                            RoundedRectangle(cornerRadius: 5 * unit, style: .continuous)
+                                .fill(LinearGradient(
+                                    colors: [color, color.opacity(0.5)], startPoint: .top, endPoint: .bottom))
+                                .frame(width: min(36 * unit, proxy.size.width), height: max(3 * unit, proxy.size.height * value / top))
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                         }
                         if !series.labels.isEmpty {
                             Text(verbatim: series.labels[index])
                                 .font(.system(size: 14 * unit, weight: .medium))
-                                .foregroundStyle(WidgetTheme.tertiary)
+                                .foregroundStyle(WidgetTheme.secondary)
                                 .lineLimit(1)
                         }
                     }
@@ -332,32 +338,39 @@ private struct UsageTile: View {
     private func block(_ window: UsageWidget.Window, now: Date) -> some View {
         let pace = UsageWidget.pace(window, now: now)
         let color = UsageWidget.color(window, pace: pace)
-        let detail = [UsageWidget.resetText(window, now: now), UsageWidget.paceText(pace, now: now)]
-            .compactMap { $0 }.joined(separator: " · ")
+        let reset = UsageWidget.resetText(window, now: now)
+        let forecast = UsageWidget.paceText(pace, now: now)
         return GeometryReader { proxy in
-            // The number takes what the bar and the detail line leave, inside fixed bounds.
-            let numberSize = min(max(proxy.size.height - 58 * unit, 30 * unit), 84 * unit)
-            VStack(alignment: .leading, spacing: 8 * unit) {
-                HStack(alignment: .firstTextBaseline, spacing: 8 * unit) {
-                    Text(verbatim: "\(Int(window.used.rounded()))%")
-                        .font(.system(size: numberSize, weight: .medium, design: .rounded).monospacedDigit())
-                        .foregroundStyle(color)
-                        .minimumScaleFactor(0.5)
-                    Spacer(minLength: 0)
+            let stacked = sideBySide && proxy.size.height >= 94 * unit
+            let numberSize = min(max(proxy.size.height - (stacked ? 74 : 52) * unit, 26 * unit), 48 * unit)
+            VStack(alignment: .leading, spacing: 4 * unit) {
+                HStack(alignment: .firstTextBaseline, spacing: 6 * unit) {
                     Text(verbatim: window.label)
                         .font(.system(size: 18 * unit, weight: .semibold))
                         .foregroundStyle(WidgetTheme.secondary)
-                        .padding(.horizontal, 12 * unit)
-                        .padding(.vertical, 4 * unit)
-                        .background(WidgetTheme.fill, in: Capsule())
+                    Spacer(minLength: 0)
+                    Text(verbatim: "\(Int(window.used.rounded()))%")
+                        .font(.system(size: numberSize, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(WidgetTheme.primary)
+                        .layoutPriority(1)
                 }
                 .lineLimit(1)
+                .minimumScaleFactor(0.6)
                 bar(window, color: color, now: now)
-                Text(verbatim: detail.isEmpty ? " " : detail)
-                    .font(.system(size: 19 * unit, weight: .medium).monospacedDigit())
-                    .foregroundStyle(WidgetTheme.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
+                Group {
+                    if stacked {
+                        VStack(alignment: .leading, spacing: 2 * unit) {
+                            if let reset { Text(verbatim: reset) }
+                            if let forecast { Text(verbatim: forecast).foregroundStyle(color) }
+                        }
+                    } else {
+                        Text(verbatim: [reset, forecast].compactMap { $0 }.joined(separator: " · "))
+                    }
+                }
+                .font(.system(size: 16 * unit, weight: .medium).monospacedDigit())
+                .foregroundStyle(WidgetTheme.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         }
@@ -380,7 +393,7 @@ private struct UsageTile: View {
                     }
                 }
             }
-            .frame(height: 10 * unit)
+            .frame(height: 8 * unit)
             .padding(.vertical, 5 * unit)
     }
 }

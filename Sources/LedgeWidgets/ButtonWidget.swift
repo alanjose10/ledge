@@ -277,7 +277,7 @@ private struct ButtonTile: View {
             apps: apps)
     }
 
-    private var symbolSize: CGFloat { 56 * unit * scale }
+    private var symbolSize: CGFloat { 38 * unit * scale }
 
     private var tileColor: Color {
         if failed { return WidgetTheme.red }
@@ -295,7 +295,7 @@ private struct ButtonTile: View {
                     Text(badge)
                         .font(.system(size: 20 * unit, weight: .bold, design: .rounded).monospacedDigit())
                         .lineLimit(1)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(WidgetTheme.primary)
                         .padding(.horizontal, 9 * unit)
                         .padding(.vertical, 2 * unit)
                         .background(WidgetTheme.red, in: Capsule())
@@ -325,11 +325,19 @@ private struct ButtonTile: View {
     }
 
     private func content(icon: ButtonWidget.TileIcon?, labelText: String?) -> some View {
-        VStack(spacing: 10 * unit) {
+        let wide = !ButtonWidget.isSquare(size)
+        let layout = wide
+            ? AnyLayout(HStackLayout(spacing: 16 * unit * scale))
+            : AnyLayout(VStackLayout(spacing: 8 * unit * scale))
+        let tint = appearance.colorHex == nil && !failed ? WidgetTheme.highlight : WidgetTheme.primary
+        return layout {
             switch icon {
             case .symbol(let name)?:
                 Image(systemName: name)
-                    .font(.system(size: symbolSize, weight: .medium))
+                    .font(.system(size: symbolSize, weight: .semibold))
+                    .foregroundStyle(tint)
+                    .frame(width: 74 * unit * scale, height: 74 * unit * scale)
+                    .background(tint.opacity(0.12), in: Circle())
             case .image(let image)?:
                 Image(nsImage: image)
                     .renderingMode(.original)
@@ -344,13 +352,13 @@ private struct ButtonTile: View {
             }
             if let labelText {
                 Text(labelText)
-                    .font(.system(size: (icon == nil ? 28 : 22) * unit * scale, weight: .medium))
+                    .font(.system(size: (icon == nil ? 28 : 21) * unit * scale, weight: .semibold))
                     .lineLimit(2)
                     .minimumScaleFactor(0.4)
                     .multilineTextAlignment(.center)
             }
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(WidgetTheme.primary)
         .padding(12 * unit)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())

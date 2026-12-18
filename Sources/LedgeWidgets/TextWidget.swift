@@ -53,12 +53,19 @@ private struct TextTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6 * unit) {
             if let content = TextWidget.content(from: observer.entry?.value) {
+                let ink = WidgetTheme.color(hex: content.colorHex)
                 if let title = content.title {
-                    TileCaption(text: title, unit: unit)
+                    HStack(spacing: 9 * unit) {
+                        Capsule()
+                            .fill(ink ?? WidgetTheme.highlight)
+                            .frame(width: 5 * unit, height: 18 * unit)
+                        TileCaption(text: title, unit: unit)
+                    }
                 }
-                Text(content.text)
-                    .font(.system(size: 44 * unit, weight: .semibold, design: .rounded))
-                    .foregroundStyle(WidgetTheme.color(hex: content.colorHex) ?? WidgetTheme.primary)
+                Text(verbatim: content.text)
+                    .font(.system(size: 42 * unit, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(ink ?? WidgetTheme.primary)
                     .lineLimit(3)
                     .minimumScaleFactor(0.3)
                     .multilineTextAlignment(.leading)

@@ -94,20 +94,29 @@ private struct ClockView: View {
 
     private func content(at date: Date) -> some View {
         let zone = TimeZone.current
-        return VStack(spacing: 2 * unit) {
+        let local = ClockWidget.zone(config, systemZone: zone)
+        return VStack(alignment: .leading, spacing: 6 * unit) {
             if showsDate {
-                Text(ClockWidget.dateText(date, config: config, locale: .current, systemZone: zone).uppercased())
-                    .font(.system(size: 26 * unit, weight: .semibold))
-                    .tracking(2 * unit)
-                    .foregroundStyle(WidgetTheme.red)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.3)
+                HStack(spacing: 12 * unit) {
+                    Text(ClockWidget.dateText(date, config: config, locale: .current, systemZone: zone))
+                        .font(.system(size: 24 * unit, weight: .semibold))
+                        .foregroundStyle(WidgetTheme.highlight)
+                    Spacer(minLength: 0)
+                    if let name = local.abbreviation(for: date) {
+                        Text(verbatim: name)
+                            .font(.system(size: 18 * unit, weight: .medium))
+                            .foregroundStyle(WidgetTheme.secondary)
+                    }
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
             }
             Text(ClockWidget.timeText(date, config: config, locale: .current, systemZone: zone))
-                .font(.system(size: timeFont, weight: .light, design: .rounded).monospacedDigit())
+                .font(.system(size: timeFont, weight: .medium, design: .rounded).monospacedDigit())
                 .foregroundStyle(WidgetTheme.primary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.3)
+                .frame(maxWidth: .infinity, alignment: showsDate ? .leading : .center)
         }
         .padding(WidgetTheme.padding * unit)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

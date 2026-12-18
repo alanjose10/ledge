@@ -256,7 +256,7 @@ The app keeps a store of topics, each with a JSON value, and widgets show those 
 - The topics `core.volume` and `core.edge-brightness` hold the volume level and the Edge brightness level, and scripts can read them. See [Slider](#slider).
 - The prefixes `core.`, `claude.`, `weather.` and `timer.` are reserved for the app. `ledgectl` can't write or delete a topic under them, and gets the error `reserved_topic` if it tries. Only `ledgectl claude-hook` writes `claude.` topics. The one exception is that `ledgectl state delete` can remove a session row, `claude.session.<id>`.
   `ledgectl state get`, `list` and `watch` can still read `weather.` and `timer.` topics.
-- The topic `calendar` and every topic under `calendar.` are private. The app keeps the events of your calendars in `calendar.today`. A private topic lives only in memory and never goes into `state.json`.
+- The topics `core.attention`, `calendar` and every topic under `calendar.` are private. The app keeps the events of your calendars in `calendar.today`. A private topic lives only in memory and never goes into `state.json`.
   `ledgectl` can't get, watch, write or delete a private topic, and gets the error `forbidden` if it tries. `state list` and a broad `state watch` pattern skip private topics.
 - The app saves the store, minus private topics, to `state.json` in the config folder. The file has mode `0600`. The app writes it at most 1 s after a change, and when it quits.
 - At start, the app loads `state.json` and drops expired values. If the file isn't valid, the app renames it to `state.json.bad` and starts with an empty store. A file with more than 34 levels (the list, the entry and 32 levels of value) isn't valid.
@@ -347,6 +347,27 @@ The value is an object with a `windows` array of 1 to 4 windows, and an optional
 - `period` is the length of the window in seconds. Together with `resetsAt`, it gives the pace.
 
 The white mark on the bar shows how much of the window has passed. The number is green while the used part is at or below the mark. It turns orange when, at the same rate, you'd hit the limit before the reset, and the tile then shows `Runs out in …`. From 90% it's red. A value older than 15 minutes shows its age at the top right.
+
+### Claude and Codex side by side
+
+The [session dashboard example](examples/session-dashboard.json) puts both providers above six app shortcuts. It includes the session inbox, system graph, smaller pet, calendar and a web tile. Replace the example.com URL with your preferred page.
+
+Use a 6×9 tile for stacked providers or an 8×5 or larger tile for two columns. A 12×7 tile gives the model names and forecasts more room.
+
+```json
+{"id":"limits","type":"core.usage","frame":[0,0,12,7],"config":{"topic":"usage.ai"}}
+```
+
+Run `python3 examples/provider-usage.py` with Python 3.9 or later to publish once. Set `LEDGE_DRY_RUN=1` to print the JSON without a publish. The example does not install a background job. Refresh it before the 15-minute topic expiry.
+
+- The script reads `usage.claude` from Ledge. Keep one of the Claude feeds below active. The account feed can supply Fable. The check time is the time of the combined report, not the time of the last Claude request.
+- The installed Codex CLI requests account limits from OpenAI through `account/rateLimits/read`. The script uses the CLI's existing account. It never sends Claude or T3 data to OpenAI.
+- The script reads the latest daily summary from `$T3CODE_HOME/userdata/usage-summary-cache-v1.json` (default home `~/.t3`). This internal format can change. Open Usage in T3 to refresh the source. The footer shows the summary date and local scan time. Totals cover that calendar day up to the scan, not a rolling 24 hours.
+- The tile shows up to three models per provider. Fable and Astra take priority, then estimated API cost. These estimates are not subscription charges. The normal socket and state rules apply to the published percentages, reset times, model names, counts and costs. See [State](#state).
+
+The `providers` object has `claude` and `codex` entries. Each accepts `windows` as above, an optional `stale` flag and a `models` list with `name`, `tokens` and optional `cost` in USD. The optional top-level `historyLabel` identifies the source date.
+
+A dash means the provider did not report that limit or the reset passed. The white tick marks the fraction of the period that has passed. A bar past the tick means usage exceeds an even pace. The tile waits for 5% of the period before it projects exhaustion or spare quota. The projection assumes a constant rate.
 
 ### Claude Code plan usage
 
@@ -636,6 +657,30 @@ The services publish two topics. Scripts can read them with `ledgectl state get`
 
 `level` is a number from 0 to 1, and `raw` and `max` are the numbers that the Edge reports. The app deletes both topics at start, so an old value never shows.
 
+## Session inbox
+
+```json
+{"id":"inbox","type":"core.attention","frame":[6,0,8,4]}
+```
+
+The minimum size is 8×4. **Needs you** shows requests first. Tap **All** for open sessions, or tap the quiet state. Swipe vertically or tap the range for another page of three rows. Set `"config":{"showAll":true}` to start on All. A rise in the request count returns the tile to Needs you. No extra permission is required.
+
+The tile checks these sources every five seconds outside private mode:
+
+- T3 Code. Ledge reads `~/.t3/userdata/statev2.sqlite` and `environment-id` in read-only mode. It shows up to 24 unresolved Claude and Codex runtime requests and up to 64 running or unsettled threads. Approvals and blockers come first, then questions, then explicit reviews. The tile excludes archived and deleted threads. A T3 schema change can break this source.
+- Local sessions. Ledge checks process names, IDs, terminals and elapsed times with `ps`. It matches Claude Code metadata from `~/.claude/sessions` and the existing Claude hooks. It reads up to 256 directory entries and 64 KiB per file. Claude Desktop Code sessions need a live session record. The tile checks the default tmux server for pane IDs, folder names and session names. It includes up to 64 local sessions. It does not read terminal contents or command arguments.
+- **Open** means the session exists but the source has no confirmed activity state. Standalone Codex terminals need the optional approval hook below. The tile excludes desktop chat history, Codex Desktop and headless helper processes. Times show request age, the last T3 update, the last Claude state change or process age when no state is available.
+
+The private feed stays on the Mac. If it exceeds the state size limit, the tile drops sessions before requests. Tap a T3 row to open its HTTPS thread link via macOS. The link includes the environment and thread IDs and can reach `app.t3.codes`. A local row with a chevron activates the terminal or Claude Desktop app, which may open on another conversation. With one attached tmux client and a known terminal, a tap selects the exact pane. The tile never answers a request.
+
+### Standalone Codex approvals
+
+Copy [codex-approval.py](examples/codex-approval.py) to `~/.config/ledge/codex-approval.py`. Merge [codex-hooks.json](examples/codex-hooks.json) into `~/.codex/hooks.json`. Adjust the Python 3 path if necessary. Review and trust the six entries with `/hooks` in Codex. Restart existing clients if necessary.
+
+The hook observes permission requests in local Codex terminals. It never grants or denies access. It reads at most 1 MiB of input. A private file per process in `~/Library/Caches/io.github.alanjose10.Ledge/approvals` holds the category, time and a digest of the session, turn and tool identifiers. No command, arguments or prompt text go into the file. Nothing leaves the Mac.
+
+Codex has no separate hook for the decision. The row clears on a matching tool result, turn end, interrupt, session end or next prompt. A long command can keep the row visible after approval. Concurrent requests in one process share one marker. Ledge ignores markers after one hour or when the process exits.
+
 ## Claude Code sessions
 
 The `claude.sessions` widget shows one row per Claude Code session. A row shows the project, the title of the session, the state, and the time since the state changed. The project is the last part of the first session folder that the app sees, and it stays the same if the session moves to another folder. In tmux, the row starts with the tmux session name: `[work] project`.
@@ -646,6 +691,8 @@ The `claude.sessions` widget shows one row per Claude Code session. A row shows 
 | `working` | accent color | Claude Code works on a prompt. |
 | `done` | green | Claude Code stopped and waits for the next prompt. |
 | `idle` | gray | The session started and has no prompt yet. |
+
+Tiles at least five rows tall show the title below the project and the elapsed time below the state when all sessions fit. Longer lists switch to compact rows.
 
 Rows are sorted by state: `needs-you`, `working`, `done`, `idle`. Within a state, the row with the most recent change comes first, and rows with the same state and the same time are sorted by session id.
 
@@ -911,7 +958,7 @@ Other limits:
   See [What leaves the hook](#what-leaves-the-hook).
 - The app runs one fixed AppleScript, which reads the tab URLs and titles of Google Chrome and changes nothing.
   No socket request, state value or web page can change the script or start an app.
-- The socket can't read or write the private topics, which are `calendar` and every topic under `calendar.`. They aren't in `state.json`.
+- The socket can't read or write the private topics, which are `core.attention`, `calendar` and every topic under `calendar.`. They aren't in `state.json`.
 - The brightness service only writes VCP code `0x10`, and only to the Edge. It checks the EDID of the monitor before the first write.
   It loads three private `IOAVService` functions of IOKit at run time. If a macOS update removes one of them, the Edge brightness isn't available, but the app still runs.
 - **Touch Other Apps** uses the private function `CGEventSetWindowLocation` and event field 51 (the window number).
@@ -1076,6 +1123,12 @@ Choose **Start at Login** in the menu bar item, and a check mark shows that it's
 - If macOS refuses the change, the item isn't available until the app starts again, and the cause goes to the log.
 
 ## Manual panel checklist
+
+- [ ] Check a real Codex permission prompt, then confirm the row clears after the tool result.
+- [ ] Tap All and swipe vertically. Check that the dashboard page stays put. Tap a tmux row and verify the selected pane.
+- [ ] Tap an inbox request on the Edge. Check that the correct T3 thread opens and the row disappears after an answer.
+
+- [ ] Compare the 12×7 usage tile with the Claude and Codex limits. Check that the tick and reset times advance.
 
 The panel behavior has no automated tests. Do these checks on a second display, after you choose it in the **Display** menu. None of these checks are done yet.
 

@@ -138,23 +138,37 @@ private struct SystemGraphTile: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10 * unit) {
-            HStack(spacing: 20 * unit) {
-                legend("CPU", history.last?.cpu, WidgetTheme.blue)
-                legend("MEM", history.last?.memory, WidgetTheme.green)
+            HStack(spacing: 12 * unit) {
+                legend("CPU", history.last?.cpu, WidgetTheme.highlight)
                 Spacer(minLength: 0)
+                legend("MEM", history.last?.memory, WidgetTheme.green)
             }
             GeometryReader { proxy in
                 ZStack {
-                    // Lines at 0%, 50% and 100%.
-                    ForEach(0..<3, id: \.self) { index in
-                        WidgetTheme.separator
-                            .frame(height: max(1, unit))
-                            .position(x: proxy.size.width / 2, y: proxy.size.height * CGFloat(index) / 2)
+                    ForEach(0..<5, id: \.self) { index in
+                        let y = proxy.size.height * CGFloat(index) / 4
+                        Path { path in
+                            path.move(to: CGPoint(x: 0, y: y))
+                            path.addLine(to: CGPoint(x: proxy.size.width, y: y))
+                        }
+                        .stroke(WidgetTheme.separator.opacity(0.7), style: StrokeStyle(
+                            lineWidth: unit, dash: index == 4 ? [] : [4 * unit, 6 * unit]))
                     }
                     line(history.map(\.memory), WidgetTheme.green, proxy.size)
-                    line(history.map(\.cpu), WidgetTheme.blue, proxy.size)
+                    line(history.map(\.cpu), WidgetTheme.highlight, proxy.size)
+                }
+                if proxy.size.height > 110 * unit {
+                    HStack {
+                        Text("1 min ago")
+                        Spacer()
+                        Text("Now")
+                    }
+                    .font(.system(size: 15 * unit, weight: .medium))
+                    .foregroundStyle(WidgetTheme.secondary)
+                    .offset(y: proxy.size.height + 6 * unit)
                 }
             }
+            .padding(.bottom, 24 * unit)
         }
         .padding(WidgetTheme.padding * unit)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -172,11 +186,11 @@ private struct SystemGraphTile: View {
     private func legend(_ name: String, _ value: Double?, _ color: Color) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8 * unit) {
             Text(verbatim: name)
-                .font(.system(size: 19 * unit, weight: .semibold))
+                .font(.system(size: 17 * unit, weight: .semibold))
                 .tracking(1.2 * unit)
                 .foregroundStyle(WidgetTheme.secondary)
             Text(verbatim: SystemGraphWidget.percentText(value))
-                .font(.system(size: 30 * unit, weight: .medium, design: .rounded).monospacedDigit())
+                .font(.system(size: 32 * unit, weight: .semibold).monospacedDigit())
                 .foregroundStyle(color)
         }
         .lineLimit(1)
@@ -185,6 +199,14 @@ private struct SystemGraphTile: View {
 
     @ViewBuilder private func line(_ values: [Double], _ color: Color, _ size: CGSize) -> some View {
         let points = SystemGraphWidget.points(values, in: size)
+        if let last = points.last {
+            Circle()
+                .fill(color)
+                .overlay(Circle().stroke(WidgetTheme.tileColor, lineWidth: 2 * unit))
+                .frame(width: 11 * unit, height: 11 * unit)
+                .position(last)
+                .zIndex(1)
+        }
         if points.count > 1, let first = points.first, let last = points.last {
             let stroke = Path { path in
                 path.move(to: first)
