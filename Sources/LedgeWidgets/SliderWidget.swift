@@ -49,7 +49,6 @@ struct SliderGesture: Equatable {
 
     /// The level to show and to offer, or nil while the touch is a tap or a move across the axis.
     mutating func change(to point: CGPoint) -> Double? {
-        // The icon zone is a whole end square of the pill. At a low level the fill end is in it, so a drag must work there.
         if togglesMute, !SliderMath.isTap(from: start, to: point, deadZone: deadZone) { leftTapZone = true }
         if abs(SliderMath.along(start, point, axis: axis)) > deadZone { dragged = true }
         guard dragged else { return nil }
@@ -137,8 +136,10 @@ public enum SliderWidget: BuiltInWidget {
     }
 
     /// The icon zone at the start end, in tile coordinates. A tap in it toggles the mute.
-    static func iconHit(tile: CGSize, axis: SliderAxis) -> CGRect {
-        iconSplit(tile: tile, axis: axis).icon
+    static func iconHit(tile: CGSize, axis: SliderAxis, unit: CGFloat = 1) -> CGRect {
+        let end = iconSplit(tile: tile, axis: axis).icon
+        let side = min(96 * unit, end.width, end.height)
+        return CGRect(x: end.midX - side / 2, y: end.midY - side / 2, width: side, height: side)
     }
 
     /// The part of the pill beyond the icon zone. A problem text shows there.
@@ -146,23 +147,48 @@ public enum SliderWidget: BuiltInWidget {
         iconSplit(tile: tile, axis: axis).rest
     }
 
-    /// The zone at the far end that shows the percent during a drag.
-    static func farEnd(tile: CGSize, axis: SliderAxis) -> CGRect {
-        let far: CGRectEdge = axis == .vertical ? .minYEdge : .maxXEdge
-        return CGRect(origin: .zero, size: tile)
-            .divided(atDistance: endLength(tile: tile, axis: axis), from: far).slice
-    }
-
-    /// The fill and the empty part of the pill. A level out of 0...1 is clamped, and NaN gives no fill.
-    static func split(level: Double, in size: CGSize, axis: SliderAxis) -> (fill: CGRect, rest: CGRect) {
-        let fraction = level.isNaN ? 0 : min(1, max(0, level))
-        let parts = CGRect(origin: .zero, size: size)
-            .divided(atDistance: length(size, axis) * fraction, from: startEdge(axis))
-        return (parts.slice, parts.remainder)
-    }
-
     static func fillRect(level: Double, in size: CGSize, axis: SliderAxis) -> CGRect {
-        split(level: level, in: size, axis: axis).fill
+        let fraction = level.isNaN ? 0 : min(1, max(0, level))
+        return CGRect(origin: .zero, size: size)
+            .divided(atDistance: length(size, axis) * fraction, from: startEdge(axis)).slice
+    }
+
+    struct Marks {
+        let fill: CGRect
+        let readout: CGRect
+        let overFill: Bool
+        private let center: CGPoint
+        private let vertical: Bool
+        private let unit: CGFloat
+
+        init(level: Double, size: CGSize, axis: SliderAxis, unit: CGFloat) {
+            self.unit = unit
+            vertical = axis == .vertical
+            fill = SliderWidget.fillRect(level: level, in: size, axis: axis)
+            let length = SliderWidget.length(size, axis)
+            // Keep the handle inside each curved end. The fill still reaches zero and full scale.
+            let inset = 12 * unit
+            let position = min(length - inset, max(inset, vertical ? fill.minY : fill.maxX))
+            center = CGPoint(x: vertical ? size.width / 2 : position, y: vertical ? position : size.height / 2)
+
+            // Move the percent onto the fill before the handle reaches the text.
+            overFill = level > 0.66
+            let offset = overFill ? length / 2 : 56 * unit
+            let x = vertical ? size.width / 2 : size.width - offset
+            let y = vertical ? offset : size.height / 2
+            readout = CGRect(x: x - 42 * unit, y: y - 18 * unit, width: 84 * unit, height: 36 * unit)
+        }
+
+        func hitsSpeaker(_ point: CGPoint, icon: CGRect) -> Bool {
+            icon.contains(point) && !handle(active: false).insetBy(dx: -6 * unit, dy: -6 * unit).contains(point)
+        }
+
+        func handle(active: Bool) -> CGRect {
+            let length = (active ? 54 : 40) * unit
+            let width = vertical ? length : 6 * unit
+            let height = vertical ? 6 * unit : length
+            return CGRect(x: center.x - width / 2, y: center.y - height / 2, width: width, height: height)
+        }
     }
 
     static func percentText(_ level: Double) -> String {
@@ -173,6 +199,11 @@ public enum SliderWidget: BuiltInWidget {
         var level: Double?
         var muted: Bool
         var problem: String?
+
+        var accessibilityValue: String {
+            if let problem { return problem }
+            return (muted ? "Muted, " : "") + SliderWidget.percentText(level ?? 0)
+        }
     }
 
     static func display(
@@ -227,7 +258,7 @@ private struct SliderTile: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: config.label))
-        .accessibilityValue(Text(verbatim: display.problem ?? SliderWidget.percentText(display.level ?? 0)))
+        .accessibilityValue(Text(verbatim: display.accessibilityValue))
         .onChange(of: touching) { _, isTouching in
             if !isTouching {
                 gesture = nil
@@ -247,51 +278,60 @@ private struct SliderTile: View {
         // The default continuous style has a near-flat tip, which shows as a light line at each end of the pill.
         let shape = RoundedRectangle(
             cornerRadius: SliderGeometry.cornerRadius(for: size, unit: unit), style: .circular)
-        let parts = SliderWidget.split(
-            level: display.problem == nil ? display.level ?? 0 : 0, in: size, axis: axis)
+        let vertical = axis == .vertical
+        let volume = config.control == .volume
+        let accent = volume ? WidgetTheme.volumeAccent : WidgetTheme.brightnessAccent
+        let tint = volume ? WidgetTheme.volumeFill : WidgetTheme.brightnessFill
+        let icon = SliderWidget.iconHit(tile: size, axis: axis, unit: unit)
+        let marks = SliderWidget.Marks(level: display.level ?? 0, size: size, axis: axis, unit: unit)
+        let handle = marks.handle(active: dragLevel != nil)
+        let symbol = SliderWidget.symbol(control: config.control, level: display.level ?? 0, muted: display.muted)
         return ZStack(alignment: .topLeading) {
             shape.fill(WidgetTheme.sliderTrack)
-            shape
-                .fill(WidgetTheme.primary)
-                .opacity(display.muted ? 0.35 : 1)
-                .mask(alignment: .topLeading) { region(parts.fill) }
-            // The marks are drawn twice, so the part on the fill takes the accent color and the rest stays light.
-            marks(display, size: size, axis: axis, onFill: false)
-                .mask(alignment: .topLeading) { region(parts.rest) }
-            marks(display, size: size, axis: axis, onFill: true)
-                .mask(alignment: .topLeading) { region(parts.fill) }
-            shape.strokeBorder(.white.opacity(0.08), lineWidth: max(1, unit))
-        }
-        .frame(width: size.width, height: size.height, alignment: .topLeading)
-    }
-
-    private func region(_ rect: CGRect) -> some View {
-        Rectangle().frame(width: rect.width, height: rect.height).offset(x: rect.minX, y: rect.minY)
-    }
-
-    private func marks(_ display: SliderWidget.Display, size: CGSize, axis: SliderAxis, onFill: Bool) -> some View {
-        let short = min(size.width, size.height)
-        let icon = SliderWidget.iconHit(tile: size, axis: axis)
-        let far = SliderWidget.farEnd(tile: size, axis: axis)
-        let light = display.problem == nil ? WidgetTheme.primary : WidgetTheme.tertiary
-        return ZStack(alignment: .topLeading) {
-            let symbol = SliderWidget.symbol(control: config.control, level: display.level ?? 0, muted: display.muted)
+                .overlay {
+                    shape.fill(LinearGradient(
+                        colors: [WidgetTheme.primary.opacity(0.06), .clear, WidgetTheme.primary.opacity(0.09)],
+                        startPoint: .top, endPoint: .bottom))
+                }
+            if display.problem == nil {
+                Rectangle()
+                    .fill(LinearGradient(
+                        colors: [WidgetTheme.sliderBase, display.muted ? WidgetTheme.sliderBase : tint],
+                        startPoint: vertical ? .bottom : .leading, endPoint: vertical ? .top : .trailing))
+                    .frame(width: marks.fill.width, height: marks.fill.height)
+                    .position(x: marks.fill.midX, y: marks.fill.midY)
+                    .opacity(display.muted ? 0.35 : 1)
+                    .clipShape(shape)
+            }
             Image(systemName: symbol)
-                .font(.system(size: min(40 * unit, short * 0.3), weight: .semibold))
+                .font(.system(size: min(46 * unit, min(size.width, size.height) * 0.3), weight: .regular))
                 .symbolVariant(.fill)
-                .foregroundStyle(onFill ? WidgetTheme.highlight : light)
-                .frame(width: icon.width, height: icon.height)
-                .offset(x: icon.minX, y: icon.minY)
+                .foregroundStyle(display.problem != nil ? WidgetTheme.tertiary : display.muted ? WidgetTheme.primary : accent)
+                .opacity(display.problem == nil && handle.intersects(icon.insetBy(dx: 16 * unit, dy: 16 * unit)) ? 0.28 : 1)
+                .position(x: icon.midX, y: icon.midY)
             if let problem = display.problem {
                 problemText(problem, room: SliderWidget.beyondIcon(tile: size, axis: axis), axis: axis)
-            } else if let level = dragLevel {
-                Text(verbatim: SliderWidget.percentText(level))
-                    .font(.system(size: min(22 * unit, short * 0.25), weight: .semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(onFill ? WidgetTheme.highlight : WidgetTheme.secondary)
-                    .frame(width: far.width, height: far.height)
-                    .offset(x: far.minX, y: far.minY)
+            } else {
+                Capsule()
+                    .fill(display.muted ? WidgetTheme.gray : accent)
+                    .overlay { Capsule().stroke(WidgetTheme.primary.opacity(0.94), lineWidth: 1.5 * unit) }
+                    .frame(width: handle.width, height: handle.height)
+                    .shadow(color: WidgetTheme.tileColor.opacity(0.22), radius: 2 * unit, y: unit)
+                    .position(x: handle.midX, y: handle.midY)
+                if let level = dragLevel {
+                    Text(verbatim: SliderWidget.percentText(level))
+                        .font(.system(size: 26 * unit, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(marks.overFill ? WidgetTheme.tileColor : WidgetTheme.primary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(width: marks.readout.width, height: marks.readout.height)
+                        .position(x: marks.readout.midX, y: marks.readout.midY)
+                }
             }
+            shape.strokeBorder(LinearGradient(
+                colors: [WidgetTheme.primary.opacity(0.32), WidgetTheme.primary.opacity(0.05),
+                         WidgetTheme.primary.opacity(0.16)],
+                startPoint: .top, endPoint: .bottom), lineWidth: max(1, unit))
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
     }
@@ -324,9 +364,11 @@ private struct SliderTile: View {
                     lift = nil
                     guard shown.problem == nil, let start = shown.level else { return }
                     let length = axis == .vertical ? tile.height : tile.width
+                    let marks = SliderWidget.Marks(level: start, size: tile, axis: axis, unit: unit)
+                    let icon = SliderWidget.iconHit(tile: tile, axis: axis, unit: unit)
                     gesture = SliderGesture(
                         start: value.startLocation, startLevel: start,
-                        onIcon: SliderWidget.iconHit(tile: tile, axis: axis).contains(value.startLocation),
+                        onIcon: marks.hitsSpeaker(value.startLocation, icon: icon),
                         muteTap: config.muteTap, axis: axis, trackLength: max(1, length - 2 * padding),
                         deadZone: TouchTuning.dragDeadZone * unit)
                     throttle = LevelThrottle(gap: LevelGaps.frameGap)

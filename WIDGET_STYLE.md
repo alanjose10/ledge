@@ -6,7 +6,7 @@ Start with one question the tile should answer at a glance. For a calendar, that
 
 Use [WidgetTheme](Sources/LedgeWidgets/WidgetTheme.swift) as the source for colors, shapes and space.
 
-- Use `tileBackground(unit:)` for the tile surface. Use `WidgetTheme.innerShape(unit:)` for a control or a row highlight.
+- Start with `tileBackground(unit:)`. A control can use its own shape if that shape shows how it works. Use `WidgetTheme.innerShape(unit:)` for controls inside a tile or for a row highlight.
 - Scale fonts, gaps, strokes and other dimensions by `context.metrics.unit`. Pass the unit once to each theme helper.
 - Use the theme palette. Never use the system accent color.
 - Pair color with a label, symbol or position. A user must be able to identify the state without color.
@@ -45,6 +45,17 @@ Decide which information must stay visible. For example, the calendar keeps the 
 - Reserve `highlight` for the current item or an important change. Keep other rows quiet.
 - Give each control an accessible name and role. Use `PressStyle` for a button inside a tile.
 - Keep passive information free of button cues. Preserve the [dashboard focus rules](AGENTS.md#project).
+
+### Drag controls
+
+Use the [slider](Sources/LedgeWidgets/SliderWidget.swift) as an example. Adapt these details to the task.
+
+- Use one accent for related parts. The slider repeats its icon color in a light fill and a small handle.
+- Keep the touch area generous even if the handle is small. The whole slider accepts a drag.
+- Give immediate feedback. The handle grows when a drag starts and returns to its usual size on release.
+- Show the exact value during a drag if the level alone gives enough detail at rest. Keep it available to VoiceOver.
+- Check both ends and each point where the handle crosses text or an icon. Keep the value clear on both surfaces.
+- If two controls overlap, give the visible control priority. Check a tap and a drag at that point.
 
 ## Check the result
 
