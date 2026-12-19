@@ -48,6 +48,7 @@ private final class LayoutProblemBox: Sendable {
     private var brightnessStarted = false
     private var model: DashboardModel?
     /// Nil in private mode. It starts at the first layout with a calendar tile.
+    private var github: Task<Void, Never>?
     private var attention: Task<Void, Never>?
     private var calendar: CalendarService?
     /// Runs in both modes. Private mode gives it a notifier that shows no prompt.
@@ -230,6 +231,13 @@ private final class LayoutProblemBox: Sendable {
                 self?.applyWeather(cities: WeatherCities.list(snapshot.layout))
                 self?.applyTimers(TimerRoster.entries(snapshot.layout))
                 if let self, !self.mode.isPrivate {
+                    let wantsGitHub = snapshot.layout?.widgets(ofType: GitHubWidget.type).contains { $0.problem == nil } ?? false
+                    if wantsGitHub, self.github == nil {
+                        self.github = Task { await GitHubService.monitor(store: store) }
+                    } else if !wantsGitHub {
+                        self.github?.cancel()
+                        self.github = nil
+                    }
                     let wanted = snapshot.layout?.widgets(ofType: AttentionWidget.type).contains { $0.problem == nil } ?? false
                     if wanted, self.attention == nil {
                         self.attention = Task { await AttentionReader.monitor(store: store) }
@@ -479,6 +487,7 @@ private final class LayoutProblemBox: Sendable {
         weatherStart = nil
         weatherApply = nil
         timerApply = nil
+        github?.cancel()
         attention?.cancel()
         calendar?.stop()
         calendar = nil

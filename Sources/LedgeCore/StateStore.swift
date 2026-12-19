@@ -109,10 +109,10 @@ public actor StateStore {
     /// Like `revision`, but it ignores private topics. The state file holds no private topic.
     public private(set) var publicRevision = 0
 
-    /// Calendar and attention topics hold personal data. The socket never sees them, and they never
+    /// Calendar, GitHub and attention topics hold personal data. The socket never sees them, and they never
     /// reach `state.json`.
     public static func isPrivate(_ topic: Topic) -> Bool {
-        topic.name == "core.attention" || topic.name == "calendar" || topic.name.hasPrefix("calendar.")
+        topic == GitHubInbox.topic || topic.name == "core.attention" || topic.name == "calendar" || topic.name.hasPrefix("calendar.")
     }
 
     /// A pattern is private when it can match only private topics.

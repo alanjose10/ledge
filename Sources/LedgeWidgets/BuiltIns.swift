@@ -9,6 +9,7 @@
     registry.register(UsageWidget.self)
     registry.register(ClaudeSessionsWidget.self)
     registry.register(AttentionWidget.self)
+    registry.register(GitHubWidget.self)
     registry.register(SessionPetWidget.self)
     registry.register(SystemGraphWidget.self)
     if loadsWebPages {

@@ -4,10 +4,10 @@ import LedgeCore
 public enum LocalSessions {
     public static func selectPane(_ pane: String) async -> Bool {
         guard let tmux, ClaudeHookCLI.tmuxPane(environment: ["TMUX": "local", "TMUX_PANE": pane]) != nil,
-            let clients = try? await output(tmux, ["list-clients", "-F", "#{client_tty}"]) else { return false }
+            let clients = try? await BoundedProcess.output(tmux, ["list-clients", "-F", "#{client_tty}"]) else { return false }
         let names = clients.split(separator: "\n")
         guard names.count == 1, names[0].hasPrefix("/dev/tty") else { return false }
-        return (try? await output(tmux, ["switch-client", "-c", String(names[0]), "-t", pane])) != nil
+        return (try? await BoundedProcess.output(tmux, ["switch-client", "-c", String(names[0]), "-t", pane])) != nil
     }
 
     struct Approval: Decodable {
@@ -55,12 +55,12 @@ public enum LocalSessions {
     }
 
     static func scan(hooks: [ClaudeSession]) async throws -> [Attention.Request] {
-        let processes = try await output("/bin/ps", ["-ww", "-U", String(getuid()), "-o", "pid=,ppid=,tty=,etime=,comm="])
+        let processes = try await BoundedProcess.output("/bin/ps", ["-ww", "-U", String(getuid()), "-o", "pid=,ppid=,tty=,etime=,comm="])
         var panes = "", clients = ""
         if let tmux, processes.contains("tmux") {
-            panes = (try? await output(tmux, ["list-panes", "-a", "-F",
+            panes = (try? await BoundedProcess.output(tmux, ["list-panes", "-a", "-F",
                 "#{pane_tty}\t#{pane_id}\t#{session_name}\t#{pane_current_path}"])) ?? ""
-            clients = (try? await output(tmux, ["list-clients", "-F", "#{client_pid}"])) ?? ""
+            clients = (try? await BoundedProcess.output(tmux, ["list-clients", "-F", "#{client_pid}"])) ?? ""
         }
         let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/sessions")
         let files = FileManager.default.enumerator(at: dir, includingPropertiesForKeys: [.isRegularFileKey],
@@ -147,36 +147,5 @@ public enum LocalSessions {
             result.append(item)
         }
         return result
-    }
-
-    // Limit both the read and the wait. Never pass a session name to a shell.
-    static func output(_ path: String, _ arguments: [String]) async throws -> String {
-        try await withCheckedThrowingContinuation { continuation in
-            DispatchQueue.global(qos: .utility).async {
-                let process = Process(), pipe = Pipe()
-                process.executableURL = URL(fileURLWithPath: path)
-                process.arguments = arguments
-                process.standardInput = FileHandle.nullDevice
-                process.standardError = FileHandle.nullDevice
-                process.standardOutput = pipe
-                let done = DispatchSemaphore(value: 0)
-                process.terminationHandler = { _ in done.signal() }
-                do {
-                    try process.run()
-                    DispatchQueue.global().asyncAfter(deadline: .now() + 2) {
-                        if process.isRunning { process.terminate() }
-                    }
-                    var data = Data()
-                    while data.count < 524289 {
-                        let chunk = pipe.fileHandleForReading.readData(ofLength: 524289 - data.count)
-                        if chunk.isEmpty { break }
-                        data.append(chunk)
-                    }
-                    guard data.count <= 524288, done.wait(timeout: .now() + 2) == .success,
-                        process.terminationStatus == 0 else { throw CannotStart() }
-                    continuation.resume(returning: String(decoding: data, as: UTF8.self))
-                } catch { continuation.resume(throwing: error) }
-            }
-        }
     }
 }
