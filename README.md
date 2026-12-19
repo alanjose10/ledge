@@ -425,7 +425,7 @@ The value of a `core.usage` widget can also have `stats` and `series`. A tile wi
 
 ## Session pet
 
-`claude.pet` is a small pixel animal that shows the state of all your Claude Code sessions at a glance. It has no config, and the size is at least 4×2.
+`claude.pet` is a small pixel animal that shows the state of all your Claude Code sessions at a glance. It has no config. Use a 3×3 square or larger, or a wide tile of at least 4×2.
 
 | Sessions | The animal | The line below |
 |---|---|---|

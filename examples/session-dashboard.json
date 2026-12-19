@@ -14,7 +14,7 @@
       {"id": "notes", "type": "core.button", "frame": [14, 7, 2, 2], "config": {"icon": "app", "label": "Notes", "action": {"kind": "open-app", "bundleId": "com.apple.Notes"}}},
       {"id": "calendar-app", "type": "core.button", "frame": [16, 7, 2, 2], "config": {"icon": "app", "label": "Calendar", "action": {"kind": "open-app", "bundleId": "com.apple.iCal"}}},
       {"id": "settings", "type": "core.button", "frame": [18, 7, 2, 2], "config": {"icon": "app", "label": "Settings", "action": {"kind": "open-app", "bundleId": "com.apple.systempreferences"}}},
-      {"id": "pet", "type": "claude.pet", "frame": [20, 0, 6, 3]},
+      {"id": "pet", "type": "claude.pet", "frame": [20, 0, 3, 3]},
       {"id": "calendar", "type": "core.calendar", "frame": [20, 3, 6, 6]},
       {"id": "web", "type": "core.web", "frame": [26, 0, 6, 9], "config": {"url": "https://example.com"}}
     ]
