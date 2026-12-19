@@ -6,7 +6,7 @@ public enum ButtonWidget: BuiltInWidget {
     public static let type = "core.button"
     public static let displayName = "Button"
     public static let sizeRule = SizeRule.fixed([
-        GridSize(columns: 2, rows: 2), GridSize(columns: 3, rows: 3), GridSize(columns: 4, rows: 4),
+        GridSize(columns: 1, rows: 1), GridSize(columns: 2, rows: 2), GridSize(columns: 3, rows: 3), GridSize(columns: 4, rows: 4),
         GridSize(columns: 4, rows: 2), GridSize(columns: 6, rows: 3),
     ])
 
@@ -183,13 +183,14 @@ public enum ButtonWidget: BuiltInWidget {
 
     /// The scale of the symbol and the label.
     static func contentScale(_ size: GridSize) -> CGFloat {
-        size.rows >= 3 ? 1.5 : 1
+        size.rows == 1 ? 0.55 : size.rows >= 3 ? 1.5 : 1
     }
 
     /// The side of an app icon in grid units. An app icon is the subject of its tile, so it takes the room that the
     /// tile has: about half of the tile height with a label, and more with no label. A cell is 80 by 80 units.
     static func appIconSide(size: GridSize, hasLabel: Bool) -> CGFloat {
         switch size.rows {
+        case 1: hasLabel ? 40 : 60
         case ...2: hasLabel ? 80 : 112
         case 3: hasLabel ? 140 : 184
         default: hasLabel ? 176 : 224
@@ -284,6 +285,7 @@ private struct ButtonTile: View {
         return WidgetTheme.color(hex: appearance.colorHex) ?? WidgetTheme.tileColor
     }
 
+    private var chromeUnit: CGFloat { size.rows == 1 ? unit * 0.55 : unit }
     private var scale: CGFloat { ButtonWidget.contentScale(size) }
 
     var body: some View {
@@ -293,13 +295,13 @@ private struct ButtonTile: View {
             .overlay(alignment: .topTrailing) {
                 if let badge = appearance.badge {
                     Text(badge)
-                        .font(.system(size: 20 * unit, weight: .bold, design: .rounded).monospacedDigit())
+                        .font(.system(size: 20 * chromeUnit, weight: .bold, design: .rounded).monospacedDigit())
                         .lineLimit(1)
                         .foregroundStyle(WidgetTheme.primary)
-                        .padding(.horizontal, 9 * unit)
-                        .padding(.vertical, 2 * unit)
+                        .padding(.horizontal, 9 * chromeUnit)
+                        .padding(.vertical, 2 * chromeUnit)
                         .background(WidgetTheme.red, in: Capsule())
-                        .padding(12 * unit)
+                        .padding(size.rows == 1 ? 5 * unit : 12 * unit)
                         .allowsHitTesting(false)
                 }
             }
@@ -320,7 +322,7 @@ private struct ButtonTile: View {
 
     private func tile(_ content: some View) -> some View {
         PressTracker(onTap: tap, onHold: hold, onCancel: { pulsing = false }) { isPressed in
-            content.modifier(TileLook(base: tileColor, unit: unit, isPressed: isPressed, isPulsing: pulsing))
+            content.modifier(TileLook(base: tileColor, unit: chromeUnit, isPressed: isPressed, isPulsing: pulsing))
         }
     }
 
@@ -353,13 +355,13 @@ private struct ButtonTile: View {
             if let labelText {
                 Text(labelText)
                     .font(.system(size: (icon == nil ? 28 : 21) * unit * scale, weight: .semibold))
-                    .lineLimit(2)
+                    .lineLimit(size.rows == 1 && icon != nil ? 1 : 2)
                     .minimumScaleFactor(0.4)
                     .multilineTextAlignment(.center)
             }
         }
         .foregroundStyle(WidgetTheme.primary)
-        .padding(12 * unit)
+        .padding(size.rows == 1 ? 5 * unit : 12 * unit)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
     }

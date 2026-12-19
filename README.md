@@ -67,7 +67,7 @@ The grid is always 32 columns by 9 rows, and every layout must say so with `"gri
 | Type | Sizes (columns × rows) | Config |
 |---|---|---|
 | `core.clock` | 4×2 or larger | `hour24`, `showSeconds`, `showDate`, `timeZone` |
-| `core.button` | 2×2, 3×3, 4×4, 4×2, 6×3 | `icon` (an SF Symbol name, or `app`), `iconApp`, `iconFile`, `label`, `color`, `action` (necessary), `holdAction`, `stateTopic` |
+| `core.button` | 1×1, 2×2, 3×3, 4×4, 4×2, 6×3 | `icon` (an SF Symbol name, or `app`), `iconApp`, `iconFile`, `label`, `color`, `action` (necessary), `holdAction`, `stateTopic` |
 | `core.text` | 2×2 or larger | `topic` (necessary), `placeholder` |
 | `core.progress` | 4×2 or larger | `topic` (necessary), `placeholder` |
 | `core.status-list` | 6×4 or larger | `topic` (necessary), `placeholder` |
@@ -79,7 +79,7 @@ The grid is always 32 columns by 9 rows, and every layout must say so with `"gri
 | `core.timer` | 2×2 or larger | `label`, `minutes` |
 | `core.slider` | 2×4 or larger, or 4×2 or larger | `control` (necessary), `label`, `muteTap` |
 
-Every grid cell is a square, 80 px on each side on the Edge. A 2×2, 3×3 or 4×4 button is square, and a 4×2 or 6×3 button uses the wide look: the tile fills all its cells, with the icon and label centered in it. Buttons with 3 or more rows draw a larger symbol, app icon and label. An empty grid cell shows a faint square.
+Every grid cell is a square, 80 px on each side on the Edge. A 1×1, 2×2, 3×3 or 4×4 button is square, and a 4×2 or 6×3 button uses the wide look: the tile fills all its cells, with the icon and label centered in it. Buttons with 3 or more rows draw a larger symbol, app icon and label. A 1×1 shortcut with an icon has room for one short line of text. An empty grid cell shows a faint square.
 
 The icon `app` shows the icon of the app that an `open-app` action opens. For any other action, set `iconApp` to a bundle identifier to show that app's icon. If there's no `icon`, you can set `iconFile` to the path of an image file to show that image instead. The path is absolute or starts with `~/`, and the file can be at most 5 MiB.
 

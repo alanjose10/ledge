@@ -89,12 +89,12 @@ private func isAny(_ rule: SizeRule?) -> Bool {
             #expect(!slider.allows(GridSize(columns: w, rows: h)), "slider \(w)x\(h)")
         }
 
-        // The button has five fixed sizes only.
+        // The button has six fixed sizes only.
         let button = try #require(registry.sizeRule(for: "core.button"))
-        for (w, h) in [(2, 2), (3, 3), (4, 4), (4, 2), (6, 3)] {
+        for (w, h) in [(1, 1), (2, 2), (3, 3), (4, 4), (4, 2), (6, 3)] {
             #expect(button.allows(GridSize(columns: w, rows: h)), "button \(w)x\(h)")
         }
-        for (w, h) in [(1, 1), (2, 1), (5, 5), (3, 2), (2, 4), (6, 4), (8, 4)] {
+        for (w, h) in [(1, 2), (2, 1), (5, 5), (3, 2), (2, 4), (6, 4), (8, 4)] {
             #expect(!button.allows(GridSize(columns: w, rows: h)), "button \(w)x\(h)")
         }
     }
