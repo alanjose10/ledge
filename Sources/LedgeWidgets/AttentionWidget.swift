@@ -111,11 +111,17 @@ private struct AttentionTile: View {
                             let offset = 3 * index
                             TimelineView(.periodic(from: .now, by: 1)) { clock in
                                 VStack(spacing: 0) {
-                                    ForEach(offset..<min(offset + 3, rows.count), id: \.self) { i in
-                                        request(rows[i], now: clock.date)
-                                            .overlay(alignment: .top) {
-                                                if i > offset { WidgetTheme.separator.frame(height: max(1, u)) }
-                                            }
+                                    // Keep the same row height on a partial page.
+                                    ForEach(0..<3, id: \.self) { slot in
+                                        let i = offset + slot
+                                        if i < rows.count {
+                                            request(rows[i], now: clock.date)
+                                                .overlay(alignment: .top) {
+                                                    if slot > 0 { WidgetTheme.separator.frame(height: max(1, u)) }
+                                                }
+                                        } else {
+                                            Color.clear.allowsHitTesting(false)
+                                        }
                                     }
                                 }
                             }

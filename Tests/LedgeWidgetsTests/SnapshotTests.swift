@@ -54,6 +54,7 @@ private let snapshotDirectory = ProcessInfo.processInfo.environment["LEDGE_SNAPS
             var feed = Attention()
             if sample != "quiet" {
                 for (index, kind) in ["approval", "user_input", "review"].enumerated() {
+                    if sample == "single", index > 0 { break }
                     feed.rows.append(.init(provider: index == 0 ? "Claude" : "Codex",
                         project: ["Ledge", "Website", "Server"][index],
                         title: ["Allow the test suite to run?", "Which branch should I use?", "Review the API changes"][index],
