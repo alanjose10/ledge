@@ -80,12 +80,12 @@ private func isAny(_ rule: SizeRule?) -> Bool {
             #expect(!pet.allows(GridSize(columns: w, rows: h)))
         }
 
-        // The slider is tall (2x4 or larger) or wide (4x2 or larger).
+        // The slider accepts a compact column or a full-size pill.
         let slider = try #require(registry.sizeRule(for: "core.slider"))
-        for (w, h) in [(2, 4), (4, 2), (2, 9), (32, 2), (32, 9)] {
+        for (w, h) in [(1, 3), (2, 4), (4, 2), (2, 9), (32, 2), (32, 9)] {
             #expect(slider.allows(GridSize(columns: w, rows: h)), "slider \(w)x\(h)")
         }
-        for (w, h) in [(1, 1), (2, 2), (3, 3), (1, 4), (2, 3), (3, 2), (4, 1)] {
+        for (w, h) in [(1, 1), (1, 2), (2, 2), (3, 3), (1, 4), (2, 3), (3, 2), (4, 1)] {
             #expect(!slider.allows(GridSize(columns: w, rows: h)), "slider \(w)x\(h)")
         }
 

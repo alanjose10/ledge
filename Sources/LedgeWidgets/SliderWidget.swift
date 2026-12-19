@@ -100,7 +100,9 @@ enum SliderGeometry {
 public enum SliderWidget: BuiltInWidget {
     public static let type = "core.slider"
     public static let displayName = "Slider"
-    public static let sizeRule = SizeRule.atLeastOneOf([GridSize(columns: 2, rows: 4), GridSize(columns: 4, rows: 2)])
+    public static let sizeRule = SizeRule.atLeastOneOf(
+        [GridSize(columns: 2, rows: 4), GridSize(columns: 4, rows: 2)],
+        fixed: [GridSize(columns: 1, rows: 3)])
 
     public typealias Config = SliderConfig
 
@@ -173,10 +175,11 @@ public enum SliderWidget: BuiltInWidget {
 
             // Move the percent onto the fill before the handle reaches the text.
             overFill = level > 0.66
-            let offset = overFill ? length / 2 : 56 * unit
+            let offset = overFill ? length / 2 : min(56 * unit, size.width / 2)
             let x = vertical ? size.width / 2 : size.width - offset
             let y = vertical ? offset : size.height / 2
-            readout = CGRect(x: x - 42 * unit, y: y - 18 * unit, width: 84 * unit, height: 36 * unit)
+            let width = max(0, min(84 * unit, size.width - 8 * unit))
+            readout = CGRect(x: x - width / 2, y: y - 18 * unit, width: width, height: 36 * unit)
         }
 
         func hitsSpeaker(_ point: CGPoint, icon: CGRect) -> Bool {
