@@ -77,7 +77,7 @@ The grid is always 32 columns by 9 rows, and every layout must say so with `"gri
 | `core.weather` | 2×2 or larger | `city` (necessary), `country`, `units` |
 | `core.calendar` | 4×4 or larger | `calendars` |
 | `core.timer` | 2×2 or larger | `label`, `minutes` |
-| `core.slider` | 2×4 or larger, or 4×2 or larger | `control` (necessary), `label`, `muteTap` |
+| `core.slider` | 1×3, 2×4 or larger, or 4×2 or larger | `control` (necessary), `label`, `muteTap` |
 
 Every grid cell is a square, 80 px on each side on the Edge. A 1×1, 2×2, 3×3 or 4×4 button is square, and a 4×2 or 6×3 button uses the wide look: the tile fills all its cells, with the icon and label centered in it. Buttons with 3 or more rows draw a larger symbol, app icon and label. A 1×1 shortcut with an icon has room for one short line of text. An empty grid cell shows a faint square.
 
@@ -624,7 +624,7 @@ During a slide, the new page takes taps and swipes right away, and the old page 
 | `label` | Optional. The name for VoiceOver, at most 40 characters. The default is `Volume` or `Edge`. The tile shows no label. |
 | `muteTap` | Optional. `true` or `false`. The default is `true` for `volume`. `true` with `edgeBrightness` makes an error tile. |
 
-- The tile is 2×4 or larger, or 4×2 or larger. A smaller tile, such as 2×2 or 3×3, is an error tile.
+- Use 1×3 for a compact vertical pill. Full-size pills require at least 2×4 or 4×2. Other sizes, such as 2×2 or 3×3, show an error tile.
 - The shape of the tile sets the direction. A tile that is taller than it is wide is vertical: the fill grows from the bottom, and dragging up raises the value. Any other tile is horizontal: the fill grows from the left, and dragging right raises the value.
 - The volume pill has a cyan speaker and a pale blue fill. Edge brightness has an amber sun and a pale gold fill. Both use a charcoal track.
 - The small handle marks the level. It grows during a drag, and the percentage appears at the far end. At high levels the percentage moves to the center to stay clear of the handle.
@@ -1334,6 +1334,7 @@ Slider checks, on the Edge:
 - [ ] The brightness of other monitors doesn't change during any brightness check.
 - [ ] A horizontal drag that starts on a slider doesn't change the page, for both a vertical and a horizontal slider.
 - [ ] A drag that starts beside a slider and then crosses it changes the page and leaves the slider alone.
+- [ ] On each 1×3 pill, check that the percentage stays clear of the handle. Tap the speaker to mute and unmute.
 - [ ] On a vertical pill, a drag up raises the value. On a horizontal pill, a drag right raises it.
 - [ ] A button with a `level` action sets the value. Check both `set` and `toggle-mute`.
 - [ ] With the mouse, a drag on a slider works, and a click on the pill does nothing.

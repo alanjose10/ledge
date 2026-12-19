@@ -58,9 +58,10 @@ import LedgeCore
     // Checks handle travel, drag feedback and space for the percent at both display scales.
     @Test func handleAndReadout() {
         for unit: CGFloat in [1, 0.5] {
-            for axis in [SliderAxis.horizontal, .vertical] {
+            for (width, height) in [(312, 152), (152, 312), (72, 232)] {
+                let size = CGSize(width: CGFloat(width) * unit, height: CGFloat(height) * unit)
+                let axis = SliderMath.axis(for: size)
                 let vertical = axis == .vertical
-                let size = CGSize(width: (vertical ? 152 : 312) * unit, height: (vertical ? 312 : 152) * unit)
                 let bounds = CGRect(origin: .zero, size: size)
                 for level in [0.0, 0.25, 0.5, 0.66, 0.67, 0.68, 0.95, 1.0] {
                     let marks = SliderWidget.Marks(level: level, size: size, axis: axis, unit: unit)
@@ -72,7 +73,7 @@ import LedgeCore
                     #expect(!handle.intersects(marks.readout))
                     #expect(bounds.contains(marks.readout))
                     if level == 0.25 {
-                        #expect((vertical ? handle.midY : handle.midX) == (vertical ? 234 : 78) * unit)
+                        #expect((vertical ? handle.midY : handle.midX) == (vertical ? size.height * 0.75 : size.width * 0.25))
                     }
                 }
             }
