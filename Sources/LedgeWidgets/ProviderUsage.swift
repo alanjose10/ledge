@@ -13,6 +13,24 @@ extension UsageWidget {
         let windows: [Window]
         let models: [ModelUsage]
         let stale: Bool
+
+        var accent: Color { name == "Claude" ? WidgetTheme.claudeUsage : WidgetTheme.codexUsage }
+
+        func barColor(stale: Bool) -> Color {
+            stale ? WidgetTheme.secondary : accent
+        }
+
+        func badge(now: Date, stale: Bool) -> (text: String, color: Color) {
+            if stale { return ("Stale", WidgetTheme.secondary) }
+            let rates = windows.map { UsageWidget.pace($0, now: now) }
+            if rates.contains(.atLimit) { return ("At limit", WidgetTheme.red) }
+            if rates.contains(where: { if case .over = $0 { return true }; return false }) {
+                return ("Slow down", WidgetTheme.orange)
+            }
+            if rates.contains(.onTrack) { return ("On track", accent) }
+            let early = windows.contains { UsageWidget.elapsedFraction($0, now: now) != nil }
+            return (early ? "Too early" : "No pace data", WidgetTheme.secondary)
+        }
     }
 
     static func providers(_ value: JSONValue, now: Date) -> [Provider]? {
@@ -135,23 +153,12 @@ struct ProviderUsageView: View {
 
     private func column(_ provider: UsageWidget.Provider, compact: Bool = false) -> some View {
         let stale = provider.stale || age >= 900
-        let rates = provider.windows.map { UsageWidget.pace($0, now: now) }
-        let over = rates.contains { if case .over = $0 { return true }; return false }
-        let status: String
-        if stale { status = "Stale" }
-        else if rates.contains(.atLimit) { status = "At limit" }
-        else if over { status = "Slow down" }
-        else if rates.contains(.onTrack) { status = "On track" }
-        else if provider.windows.contains(where: { UsageWidget.elapsedFraction($0, now: now) != nil }) {
-            status = "Too early"
-        } else { status = "No pace data" }
-        let accent = provider.name == "Claude" ? WidgetTheme.brightnessAccent : WidgetTheme.highlight
-        let color = stale || rates.allSatisfy({ $0 == .unknown }) ? WidgetTheme.secondary
-            : rates.contains(.atLimit) ? WidgetTheme.red : over ? WidgetTheme.orange : WidgetTheme.highlight
+        let (status, color) = provider.badge(now: now, stale: stale)
+        let fill = provider.barColor(stale: stale)
         return VStack(spacing: compact ? 7 : 12) {
             HStack {
                 Image(systemName: provider.name == "Claude" ? "asterisk" : "chevron.left.forwardslash.chevron.right")
-                    .foregroundStyle(accent)
+                    .foregroundStyle(provider.accent)
                 Text(provider.name).foregroundStyle(WidgetTheme.primary)
                 Spacer()
                 Text(status)
@@ -173,9 +180,9 @@ struct ProviderUsageView: View {
                                 HStack {
                                     Text(UsageWidget.resetText(window, now: now) ?? "Reset unknown")
                                     Spacer()
-                                    if !stale { Text(UsageWidget.forecast(window, now: now)) }
+                                    if !stale { Text(UsageWidget.forecast(window, now: now)).foregroundStyle(fill) }
                                 }
-                                bar(window, color: stale ? WidgetTheme.secondary : limitColor(window))
+                                bar(window, color: fill)
                             }
                             Text(window.used.formatted(.number.precision(.fractionLength(0...1))) + "%")
                                 .font(.system(size: 21, weight: .semibold).monospacedDigit())
@@ -189,7 +196,7 @@ struct ProviderUsageView: View {
                     }
                     .frame(maxHeight: .infinity)
                 } else {
-                    limit(label, window: window, stale: stale)
+                    limit(label, window: window, stale: stale, color: fill)
                 }
             }
         }
@@ -211,18 +218,7 @@ struct ProviderUsageView: View {
         .frame(height: 8)
     }
 
-    private func limitColor(_ window: UsageWidget.Window?) -> Color {
-        let pace = window.map { UsageWidget.pace($0, now: now) } ?? .unknown
-        return switch pace {
-        case .atLimit: WidgetTheme.red
-        case .over: WidgetTheme.orange
-        case .onTrack: WidgetTheme.highlight
-        case .unknown: WidgetTheme.secondary
-        }
-    }
-
-    private func limit(_ label: String, window: UsageWidget.Window?, stale: Bool) -> some View {
-        let color = limitColor(window)
+    private func limit(_ label: String, window: UsageWidget.Window?, stale: Bool, color: Color) -> some View {
         return VStack(spacing: 7) {
             HStack(alignment: .firstTextBaseline) {
                 Text("\(label) limit").font(.system(size: 19, weight: .medium))
@@ -232,7 +228,7 @@ struct ProviderUsageView: View {
                 if window != nil { Text("used") }
             }
             .foregroundStyle(WidgetTheme.primary)
-            bar(window, color: stale ? WidgetTheme.secondary : color)
+            bar(window, color: color)
             HStack {
                 Text(window.flatMap { UsageWidget.resetText($0, now: now) } ?? (window == nil ? "Not reported" : "Reset unknown"))
                 Spacer()
@@ -248,7 +244,7 @@ struct ProviderUsageView: View {
                 HStack(spacing: 12) {
                     if index < provider.models.count {
                         let model = provider.models[index]
-                        Circle().fill(index == 0 ? (provider.name == "Claude" ? WidgetTheme.brightnessAccent : WidgetTheme.highlight) : WidgetTheme.gray)
+                        Circle().fill(index == 0 ? provider.accent : WidgetTheme.gray)
                             .frame(width: 7, height: 7)
                         Text(model.name).foregroundStyle(WidgetTheme.primary)
                         Spacer()

@@ -37,4 +37,22 @@ import LedgeCore
         #expect(report.models.first?.name.count == 24)
         #expect(report.models.first?.cost == nil)
     }
+
+    // Each provider keeps its bar color when the badge warns about pace or an exhausted limit.
+    @Test func providerColors() throws {
+        let data = JSONValue.object(["providers": .emptyObject])
+        let providers = try #require(UsageWidget.providers(data, now: now))
+        for provider in providers {
+            let expected = try #require(WidgetTheme.color(hex: provider.name == "Claude" ? "#FFB258" : "#68D6FA"))
+            for used in [30.0, 80.0, 100.0] {
+                let limit = UsageWidget.Window(label: "Weekly", used: used, resetsAt: now.addingTimeInterval(302400), period: 604800)
+                let sample = UsageWidget.Provider(name: provider.name, windows: [limit], models: [], stale: false)
+                let badgeColor = used == 100 ? WidgetTheme.red : used == 80 ? WidgetTheme.orange : expected
+                #expect(sample.barColor(stale: false) == expected)
+                #expect(sample.barColor(stale: true) == WidgetTheme.secondary)
+                #expect(sample.badge(now: now, stale: false).color == badgeColor)
+                #expect(sample.badge(now: now, stale: true).color == WidgetTheme.secondary)
+            }
+        }
+    }
 }

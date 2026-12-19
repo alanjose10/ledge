@@ -19,6 +19,8 @@ public enum WidgetTheme {
     static let sliderTrack = Color(red: 0.47, green: 0.47, blue: 0.5).opacity(0.5)
 
     static let volumeAccent = Color(red: 0.016, green: 0.68, blue: 0.875)
+    static let claudeUsage = Color(red: 255.0 / 255, green: 178.0 / 255, blue: 88.0 / 255)
+    static let codexUsage = Color(red: 104.0 / 255, green: 214.0 / 255, blue: 250.0 / 255)
     static let brightnessAccent = Color(red: 0.94, green: 0.655, blue: 0.07)
     static let sliderBase = Color(red: 0.988, green: 0.988, blue: 0.98)
     static let volumeFill = Color(red: 0.835, green: 0.957, blue: 1)
