@@ -61,7 +61,7 @@ private func isAny(_ rule: SizeRule?) -> Bool {
             "core.clock": (4, 2), "core.text": (2, 2), "core.progress": (4, 2), "core.status-list": (6, 4),
             "claude.sessions": (8, 4), "core.now-playing": (6, 4), "core.web": (4, 2), "core.weather": (2, 2),
             "core.calendar": (4, 4), "core.timer": (2, 2), "core.system-graph": (4, 2), "claude.pet": (4, 2),
-            "core.usage": (4, 4),
+            "core.usage": (4, 4), "core.attention": (8, 4),
         ]
         for (type, (columns, rows)) in minimums {
             let rule = try #require(registry.sizeRule(for: type), "\(type)")

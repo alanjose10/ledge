@@ -103,6 +103,12 @@ public enum ClaudeSessionsWidget: BuiltInWidget {
         return capacity(height: listHeight, rowHeight: rowStyle(for: size).rowHeight)
     }
 
+    static let expandedHeight: CGFloat = 100
+
+    static func expandsRows(size: GridSize, count: Int, capacity: Int) -> Bool {
+        size.rows >= 5 && CGFloat(count) * expandedHeight <= CGFloat(capacity) * rowStyle(for: size).rowHeight
+    }
+
     static func needsYouCount(_ rows: [Row]) -> Int {
         rows.count { $0.state == .needsYou }
     }
@@ -193,16 +199,20 @@ private struct ClaudeSessionsTile: View {
 
     private func header(needsYou count: Int) -> some View {
         HStack(spacing: 12 * unit) {
+            Image(systemName: "terminal")
+                .font(.system(size: 18 * unit, weight: .semibold))
+                .foregroundStyle(WidgetTheme.secondary)
+                .accessibilityHidden(true)
             TileCaption(text: "Claude Code", unit: unit)
+            Spacer(minLength: 0)
             if count > 0 {
-                Text("\(count)")
+                Text("\(count) to review")
                     .font(.system(size: 19 * unit, weight: .bold, design: .rounded).monospacedDigit())
-                    .foregroundStyle(.black)
+                    .foregroundStyle(WidgetTheme.orange)
                     .padding(.horizontal, 10 * unit)
                     .padding(.vertical, 2 * unit)
-                    .background(ClaudeSessionsWidget.color(.needsYou), in: Capsule())
+                    .background(WidgetTheme.orange.opacity(0.13), in: Capsule())
             }
-            Spacer(minLength: 0)
         }
         .lineLimit(1)
         // A fixed height keeps `rowsThatFit` equal to the real list height.
@@ -211,10 +221,11 @@ private struct ClaudeSessionsTile: View {
 
     private func list(_ rows: [ClaudeSessionsWidget.Row], capacity: Int, now: Date) -> some View {
         let visible = StatusListWidget.visibleRows(itemCount: rows.count, capacity: capacity)
+        let expanded = ClaudeSessionsWidget.expandsRows(size: context.size, count: rows.count, capacity: capacity)
         return VStack(alignment: .leading, spacing: 0) {
             let shown = Array(rows.prefix(visible.shown))
             ForEach(Array(shown.enumerated()), id: \.element.id) { index, row in
-                rowView(row, now: now)
+                rowView(row, expanded: expanded, now: now)
                     .overlay(alignment: .top) {
                         // A tinted row has its own edge, so a line next to it is noise.
                         if index > 0, !ClaudeSessionsWidget.isEmphasized(row.state),
@@ -222,7 +233,7 @@ private struct ClaudeSessionsTile: View {
                         {
                             WidgetTheme.separator
                                 .frame(height: max(1, unit))
-                                .padding(.leading, (style.inset + style.dotSize + style.spacing) * unit)
+                                .padding(.leading, (style.inset + (expanded ? 46 : style.dotSize + 5) + style.spacing) * unit)
                         }
                     }
             }
@@ -238,45 +249,110 @@ private struct ClaudeSessionsTile: View {
         .truncationMode(.tail)
     }
 
-    private func rowView(_ row: ClaudeSessionsWidget.Row, now: Date) -> some View {
+    private func statusSymbol(_ state: ClaudeSessionState) -> String {
+        switch state {
+        case .needsYou: "exclamationmark.circle.fill"
+        case .working: "waveform"
+        case .done: "checkmark.circle"
+        case .idle: "moon"
+        }
+    }
+
+    private func expandedRow(_ row: ClaudeSessionsWidget.Row, now: Date) -> some View {
+        let tint = ClaudeSessionsWidget.color(row.state)
+        let label = switch row.state {
+        case .needsYou: "Needs you"
+        case .working: "Active"
+        case .done: "Done"
+        case .idle: "Idle"
+        }
+        return HStack(spacing: style.spacing * unit) {
+            Image(systemName: statusSymbol(row.state))
+                .font(.system(size: 22 * unit, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(width: 46 * unit, height: 46 * unit)
+                .background(tint.opacity(0.12), in: Circle())
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 5 * unit) {
+                Text(verbatim: ClaudeSessionsWidget.rowName(row))
+                    .font(.system(size: 25 * unit, weight: .semibold))
+                    .foregroundStyle(WidgetTheme.primary)
+                if let detail = ClaudeSessionsWidget.detailText(row) {
+                    Text(verbatim: detail)
+                        .font(.system(size: 18 * unit))
+                        .foregroundStyle(WidgetTheme.secondary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                }
+            }
+            Spacer(minLength: 0)
+            VStack(alignment: .trailing, spacing: 5 * unit) {
+                Text(verbatim: label)
+                    .font(.system(size: 19 * unit, weight: .semibold))
+                    .foregroundStyle(tint)
+                Text(verbatim: ClaudeSessionsWidget.elapsedText(since: row.since, now: now))
+                    .font(.system(size: 18 * unit).monospacedDigit())
+                    .foregroundStyle(WidgetTheme.secondary)
+            }
+            .layoutPriority(1)
+        }
+    }
+
+    private func compactRow(_ row: ClaudeSessionsWidget.Row, now: Date) -> some View {
+        HStack(spacing: style.spacing * unit) {
+            Image(systemName: statusSymbol(row.state))
+                .font(.system(size: (style.dotSize + 3) * unit, weight: .semibold))
+                .foregroundStyle(ClaudeSessionsWidget.color(row.state))
+                .frame(width: (style.dotSize + 5) * unit)
+                .accessibilityLabel(Text(verbatim: row.state.rawValue))
+            Text(verbatim: ClaudeSessionsWidget.rowName(row))
+                .font(.system(size: style.fontSize * 0.87 * unit, weight: .semibold))
+                .frame(width: (context.size.columns >= 10 ? 175 : 144) * unit, alignment: .leading)
+                .foregroundStyle(WidgetTheme.primary)
+            if let detail = ClaudeSessionsWidget.detailText(row) {
+                Text(verbatim: detail)
+                    .font(.system(size: style.fontSize * 0.67 * unit))
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                    .foregroundStyle(WidgetTheme.secondary)
+                    .layoutPriority(-1)
+            }
+            Spacer(minLength: 8 * unit)
+            if let word = ClaudeSessionsWidget.stateWord(row.state, size: context.size) {
+                Text(verbatim: word)
+                    .font(.system(size: style.fontSize * 0.68 * unit, weight: .semibold))
+                    .foregroundStyle(ClaudeSessionsWidget.color(row.state))
+                    .layoutPriority(1)
+            }
+            Text(verbatim: ClaudeSessionsWidget.elapsedText(since: row.since, now: now))
+                .font(.system(size: style.fontSize * 0.7 * unit, weight: .medium).monospacedDigit())
+                .foregroundStyle(WidgetTheme.secondary)
+                .layoutPriority(1)
+        }
+    }
+
+    private func rowView(_ row: ClaudeSessionsWidget.Row, expanded: Bool, now: Date) -> some View {
         Button {
             ClaudeSessionsWidget.tap(row, context: context)
         } label: {
             let emphasized = ClaudeSessionsWidget.isEmphasized(row.state)
-            HStack(spacing: style.spacing * unit) {
-                Circle()
-                    .fill(ClaudeSessionsWidget.color(row.state))
-                    .frame(width: style.dotSize * unit, height: style.dotSize * unit)
-                Text(verbatim: ClaudeSessionsWidget.rowName(row))
-                    .fontWeight(emphasized ? .semibold : .medium)
-                    .foregroundStyle(WidgetTheme.primary)
-                if let detail = ClaudeSessionsWidget.detailText(row) {
-                    Text(verbatim: detail)
-                        .foregroundStyle(WidgetTheme.secondary)
-                        .layoutPriority(-1)
+            Group {
+                if expanded {
+                    expandedRow(row, now: now)
+                } else {
+                    compactRow(row, now: now)
                 }
-                Spacer(minLength: 8 * unit)
-                if let word = ClaudeSessionsWidget.stateWord(row.state, size: context.size) {
-                    Text(verbatim: word)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(ClaudeSessionsWidget.color(row.state))
-                        .layoutPriority(1)
-                }
-                Text(verbatim: ClaudeSessionsWidget.elapsedText(since: row.since, now: now))
-                    .monospacedDigit()
-                    .foregroundStyle(WidgetTheme.secondary)
-                    .layoutPriority(1)
             }
             .padding(.horizontal, style.inset * unit)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background {
                 if emphasized {
                     RoundedRectangle(cornerRadius: style.cornerRadius * unit, style: .continuous)
-                        .fill(ClaudeSessionsWidget.color(row.state).opacity(0.22))
+                        .fill(ClaudeSessionsWidget.color(row.state).opacity(0.12))
                 }
             }
             .padding(.vertical, style.gap * unit)
-            .frame(height: rowHeight)
+            .frame(height: expanded ? ClaudeSessionsWidget.expandedHeight * unit : rowHeight)
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())

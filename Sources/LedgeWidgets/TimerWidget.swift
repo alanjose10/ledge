@@ -159,7 +159,13 @@ private struct TimerTile: View {
                     }
                 }
                 Spacer(minLength: 0)
-                time(display, size: timeSize)
+                HStack(spacing: 12 * unit) {
+                    time(display, size: timeSize)
+                    if size.columns >= 4 {
+                        Spacer(minLength: 0)
+                        actionSymbol(display.phase, side: 48 * unit)
+                    }
+                }
                 bar(display)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -170,17 +176,35 @@ private struct TimerTile: View {
                     .trim(from: 0, to: display.progress)
                     .stroke(color(display.phase), style: StrokeStyle(lineWidth: 8 * unit, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                time(display, size: timeSize)
-                    .padding(.horizontal, 14 * unit)
+                VStack(spacing: 4 * unit) {
+                    time(display, size: timeSize)
+                    actionSymbol(display.phase, side: 26 * unit)
+                }
+                .padding(.horizontal, 11 * unit)
             }
             .aspectRatio(1, contentMode: .fit)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
+    private func actionSymbol(_ phase: TimerWidget.Display.Phase, side: CGFloat) -> some View {
+        let tint = phase == .paused ? WidgetTheme.primary : color(phase)
+        let symbol = switch phase {
+        case .idle, .paused: "play.fill"
+        case .running: "pause.fill"
+        case .finished: "arrow.counterclockwise"
+        }
+        return Image(systemName: symbol)
+            .font(.system(size: side * 0.42, weight: .semibold))
+            .foregroundStyle(tint)
+            .frame(width: side, height: side)
+            .background(tint.opacity(0.14), in: Circle())
+            .accessibilityHidden(true)
+    }
+
     private func time(_ display: TimerWidget.Display, size: CGFloat) -> some View {
         Text(verbatim: TimerWidget.timeText(display.left))
-            .font(.system(size: size * unit, weight: .semibold, design: .rounded).monospacedDigit())
+            .font(.system(size: size * unit, weight: .medium, design: .rounded).monospacedDigit())
             .foregroundStyle(display.phase == .paused ? WidgetTheme.secondary : WidgetTheme.primary)
             .lineLimit(1)
             .minimumScaleFactor(0.4)
@@ -210,7 +234,7 @@ private struct TimerTile: View {
 
     private func color(_ phase: TimerWidget.Display.Phase) -> Color {
         switch phase {
-        case .idle, .running: WidgetTheme.green
+        case .idle, .running: WidgetTheme.highlight
         case .paused: WidgetTheme.gray
         case .finished: WidgetTheme.primary
         }

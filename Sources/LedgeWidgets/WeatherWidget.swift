@@ -152,6 +152,12 @@ private struct WeatherTile: View {
         }
         .padding(WidgetTheme.padding * unit)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            RadialGradient(
+                colors: [WidgetTheme.highlight.opacity(0.13), .clear],
+                center: .topTrailing, startRadius: 0, endRadius: CGFloat(size.columns) * 75 * unit)
+                .clipShape(WidgetTheme.tileShape(unit: unit))
+        }
         .tileBackground(unit: unit)
         .task { await observer.run() }
     }
@@ -166,18 +172,25 @@ private struct WeatherTile: View {
         VStack(alignment: .leading, spacing: 8 * unit) {
             if detail == .full {
                 HStack(spacing: 8 * unit) {
-                    TileCaption(text: report.city, unit: unit)
+                    Text(verbatim: report.city)
+                        .font(.system(size: 23 * unit, weight: .semibold))
+                        .foregroundStyle(WidgetTheme.primary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
                     Spacer(minLength: 0)
                     if let rain = report.rainChance {
                         Label(title: { Text(verbatim: "\(rain)%") }, icon: { Image(systemName: "drop.fill") })
                             .font(.system(size: 19 * unit, weight: .medium).monospacedDigit())
-                            .foregroundStyle(WidgetTheme.secondary)
+                            .foregroundStyle(WidgetTheme.highlight)
                             .lineLimit(1)
                     }
                 }
             }
             main(report, detail: detail)
-            if detail == .full { hours(report, now: now) }
+            if detail == .full {
+                Spacer(minLength: 0)
+                hours(report, now: now)
+            }
             if stale {
                 Text(verbatim: WeatherWidget.updatedText(updatedAt: report.updatedAt))
                     .font(.system(size: 17 * unit, weight: .medium))
@@ -187,6 +200,7 @@ private struct WeatherTile: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: detail == .compact ? .center : .leading)
+
     }
 
     @ViewBuilder private func main(_ report: WeatherWidget.Report, detail: WeatherWidget.Detail) -> some View {
@@ -194,9 +208,9 @@ private struct WeatherTile: View {
             .symbolRenderingMode(.multicolor)
         if detail == .compact {
             VStack(spacing: 4 * unit) {
-                symbol.font(.system(size: 46 * unit))
+                symbol.font(.system(size: 40 * unit))
                 Text(verbatim: temp(report.temperature))
-                    .font(.system(size: 40 * unit, weight: .medium, design: .rounded).monospacedDigit())
+                    .font(.system(size: 48 * unit, weight: .medium, design: .rounded).monospacedDigit())
                     .foregroundStyle(WidgetTheme.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
@@ -204,9 +218,8 @@ private struct WeatherTile: View {
             .frame(maxWidth: .infinity)
         } else {
             HStack(spacing: 14 * unit) {
-                symbol.font(.system(size: 44 * unit))
                 Text(verbatim: temp(report.temperature))
-                    .font(.system(size: 52 * unit, weight: .medium, design: .rounded).monospacedDigit())
+                    .font(.system(size: (detail == .full ? 80 : 56) * unit, weight: .medium, design: .rounded).monospacedDigit())
                     .foregroundStyle(WidgetTheme.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
@@ -223,6 +236,7 @@ private struct WeatherTile: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
                 Spacer(minLength: 0)
+                symbol.font(.system(size: (size.columns >= 5 ? 58 : 38) * unit))
             }
         }
     }
@@ -233,7 +247,7 @@ private struct WeatherTile: View {
                 VStack(spacing: 4 * unit) {
                     Text(verbatim: WeatherWidget.hourLabel(hour.at))
                         .font(.system(size: 17 * unit, weight: .medium).monospacedDigit())
-                        .foregroundStyle(WidgetTheme.tertiary)
+                        .foregroundStyle(WidgetTheme.secondary)
                     Image(systemName: WeatherCode.symbol(code: hour.code, isDay: hour.isDay))
                         .symbolRenderingMode(.multicolor)
                         .font(.system(size: 26 * unit))
@@ -247,7 +261,7 @@ private struct WeatherTile: View {
                 .frame(maxWidth: .infinity)
             }
         }
-        .padding(.top, 8 * unit)
+        .padding(.top, 14 * unit)
         .overlay(alignment: .top) { WidgetTheme.separator.frame(height: max(1, unit)) }
     }
 }

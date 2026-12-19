@@ -48,6 +48,7 @@ private final class LayoutProblemBox: Sendable {
     private var brightnessStarted = false
     private var model: DashboardModel?
     /// Nil in private mode. It starts at the first layout with a calendar tile.
+    private var attention: Task<Void, Never>?
     private var calendar: CalendarService?
     /// Runs in both modes. Private mode gives it a notifier that shows no prompt.
     private var timers: TimerService?
@@ -228,6 +229,15 @@ private final class LayoutProblemBox: Sendable {
                 self?.updateLayoutProblems(layout: snapshot.layout, error: snapshot.error, registry: registry)
                 self?.applyWeather(cities: WeatherCities.list(snapshot.layout))
                 self?.applyTimers(TimerRoster.entries(snapshot.layout))
+                if let self, !self.mode.isPrivate {
+                    let wanted = snapshot.layout?.widgets(ofType: AttentionWidget.type).contains { $0.problem == nil } ?? false
+                    if wanted, self.attention == nil {
+                        self.attention = Task { await AttentionReader.monitor(store: store) }
+                    } else if !wanted {
+                        self.attention?.cancel()
+                        self.attention = nil
+                    }
+                }
                 // The start asks for access only here, so the prompt shows only for a layout with a calendar tile.
                 if CalendarToday.isWanted(by: snapshot.layout) { self?.calendar?.start() }
                 self?.startLevelServices(wanted: LevelServices.wanted(snapshot.layout))
@@ -469,6 +479,7 @@ private final class LayoutProblemBox: Sendable {
         weatherStart = nil
         weatherApply = nil
         timerApply = nil
+        attention?.cancel()
         calendar?.stop()
         calendar = nil
         if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }

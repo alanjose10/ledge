@@ -191,10 +191,16 @@ private struct NowPlayingTile: View {
         let glyph = ZStack {
             Rectangle().fill(
                 LinearGradient(
-                    colors: [Color(white: 0.3), Color(white: 0.17)], startPoint: .top, endPoint: .bottom))
+                    colors: [WidgetTheme.highlight.opacity(0.25), WidgetTheme.blue.opacity(0.10)],
+                    startPoint: .topLeading, endPoint: .bottomTrailing))
+            ForEach(1...3, id: \.self) { ring in
+                Circle()
+                    .stroke(WidgetTheme.highlight.opacity(0.12), lineWidth: unit)
+                    .frame(width: side * (0.55 + CGFloat(ring) * 0.20))
+            }
             Image(systemName: "music.note")
-                .font(.system(size: side * 0.38, weight: .medium))
-                .foregroundStyle(WidgetTheme.tertiary)
+                .font(.system(size: side * 0.37, weight: .semibold))
+                .foregroundStyle(WidgetTheme.highlight)
         }
         Group {
             if case .track(let track) = content, let url = track.artworkURL {
@@ -228,7 +234,7 @@ private struct NowPlayingTile: View {
             let lines = NowPlayingWidget.permissionLines(denied: denied)
             Text(verbatim: lines[0])
                 .font(.system(size: titleSize, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(WidgetTheme.primary)
                 .lineLimit(3)
                 .minimumScaleFactor(0.7)
                 .truncationMode(.tail)
@@ -242,7 +248,7 @@ private struct NowPlayingTile: View {
         case .track(let track):
             Text(verbatim: track.title)
                 .font(.system(size: titleSize, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(WidgetTheme.primary)
                 .lineLimit(NowPlayingWidget.titleLineLimit(track))
                 .truncationMode(.tail)
             if let line = track.secondLine {
@@ -263,10 +269,10 @@ private struct NowPlayingTile: View {
                     ZStack(alignment: .leading) {
                         Capsule().fill(WidgetTheme.fill)
                         GeometryReader { bar in
-                            Capsule().fill(.white).frame(width: bar.size.width * progress.fraction)
+                            Capsule().fill(WidgetTheme.highlight).frame(width: bar.size.width * progress.fraction)
                         }
                     }
-                    .frame(height: 5 * unit)
+                    .frame(height: 6 * unit)
                     Text(verbatim: NowPlayingWidget.timeText(progress.duration))
                 }
                 .font(.system(size: 17 * unit, weight: .medium).monospacedDigit())
@@ -298,12 +304,17 @@ private struct NowPlayingTile: View {
                 }
             }
         } label: {
-            // Plain glyphs, as in the player of iOS: the center one is larger. The whole cell takes the touch.
-            // A control that is off is dim by color, so it does not look like a grey button.
             let isMain = command == .toggle
+            let diameter = (NowPlayingWidget.isLarge(context.size) ? 104 : 80) * unit
             Image(systemName: icon)
-                .font(.system(size: (isMain ? 54 : 36) * unit, weight: .medium))
-                .foregroundStyle(enabled ? WidgetTheme.primary : WidgetTheme.tertiary)
+                .font(.system(size: (isMain ? diameter * 0.39 : 32 * unit), weight: .semibold))
+                .foregroundStyle(enabled ? (isMain ? WidgetTheme.tileColor : WidgetTheme.primary) : WidgetTheme.tertiary)
+                .frame(width: diameter, height: diameter)
+                .background {
+                    if isMain {
+                        Circle().fill(enabled ? WidgetTheme.primary : WidgetTheme.fill)
+                    }
+                }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
         }

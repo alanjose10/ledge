@@ -7,6 +7,10 @@ import SwiftUI
     func activateRunningApp(bundleID: String)
 }
 
+@MainActor public protocol PaneActivating: AppActivating {
+    func activatePane(_ pane: String, terminal: String)
+}
+
 @MainActor public struct WidgetContext {
     public let instanceID: String
     public let config: JSONValue

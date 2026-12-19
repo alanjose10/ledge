@@ -58,19 +58,31 @@ private struct ProgressTile: View {
     }
 
     var body: some View {
-        Group {
+        // The task needs a view before the first topic value arrives.
+        ZStack {
             if let content = ProgressWidget.content(from: observer.entry?.value) {
-                VStack(alignment: .leading, spacing: 14 * unit) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8 * unit) {
+                let symbol = switch content.state {
+                case .running: "arrow.triangle.2.circlepath"
+                case .ok: "checkmark.circle.fill"
+                case .failed: "exclamationmark.triangle.fill"
+                }
+                VStack(alignment: .leading, spacing: 18 * unit) {
+                    HStack(spacing: 10 * unit) {
+                        Image(systemName: symbol)
+                            .font(.system(size: 22 * unit, weight: .semibold))
+                            .foregroundStyle(ProgressWidget.color(content.state))
+                            .accessibilityLabel(Text(verbatim: content.state.rawValue))
                         Text(content.label ?? "")
                             .lineLimit(1)
-                            .foregroundStyle(WidgetTheme.primary)
+                            .foregroundStyle(WidgetTheme.secondary)
                         Spacer(minLength: 0)
                         Text("\(Int((content.fraction * 100).rounded()))%")
-                            .monospacedDigit()
-                            .foregroundStyle(WidgetTheme.secondary)
+                            .font(.system(size: 38 * unit, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(WidgetTheme.primary)
+                            .lineLimit(1)
+                            .layoutPriority(1)
                     }
-                    .font(.system(size: 26 * unit, weight: .medium))
+                    .font(.system(size: 22 * unit, weight: .medium))
                     .minimumScaleFactor(0.5)
                     bar(content)
                 }
@@ -91,10 +103,12 @@ private struct ProgressTile: View {
             .overlay(alignment: .leading) {
                 GeometryReader { proxy in
                     Capsule()
-                        .fill(ProgressWidget.color(content.state))
+                        .fill(LinearGradient(
+                            colors: [ProgressWidget.color(content.state).opacity(0.65), ProgressWidget.color(content.state)],
+                            startPoint: .leading, endPoint: .trailing))
                         .frame(width: proxy.size.width * content.fraction)
                 }
             }
-            .frame(height: 10 * unit)
+            .frame(height: 12 * unit)
     }
 }
