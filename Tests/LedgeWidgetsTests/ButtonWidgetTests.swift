@@ -218,7 +218,7 @@ private func config(_ json: String) throws -> ButtonWidget.Config {
         #expect(clock?.allows(GridSize(columns: 4, rows: 1)) == false)
         #expect(button?.allows(GridSize(columns: 2, rows: 2)) == true)
         #expect(button?.allows(GridSize(columns: 6, rows: 3)) == true)
-        #expect(button?.allows(GridSize(columns: 1, rows: 1)) == false)
+        #expect(button?.allows(GridSize(columns: 1, rows: 1)) == true)
         #expect(button?.allows(GridSize(columns: 5, rows: 5)) == false)
     }
 
@@ -300,4 +300,12 @@ private func config(_ json: String) throws -> ButtonWidget.Config {
         let layout = try LayoutLoader.load(Data(text.utf8), sizeRule: { _ in .any }).get()
         #expect(layout.needsAccessibility)
     }
+}
+
+// A compact icon leaves space for the label and the tile edges.
+@Test func compactButtonSize() {
+    let size = GridSize(columns: 1, rows: 1)
+    #expect(ButtonWidget.appIconSide(size: size, hasLabel: false) <= 64)
+    #expect(ButtonWidget.appIconSide(size: size, hasLabel: true) <= 44)
+    #expect(ButtonWidget.contentScale(size) < 0.6)
 }
