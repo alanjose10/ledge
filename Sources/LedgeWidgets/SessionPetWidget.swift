@@ -5,7 +5,9 @@ import SwiftUI
 public enum SessionPetWidget: BuiltInWidget {
     public static let type = "claude.pet"
     public static let displayName = "Session pet"
-    public static let sizeRule = SizeRule.atLeast(GridSize(columns: 4, rows: 2))
+    public static let sizeRule = SizeRule.atLeastOneOf([
+        GridSize(columns: 4, rows: 2), GridSize(columns: 3, rows: 3),
+    ])
 
     /// No fields. Unknown fields are ignored.
     public struct Config: Decodable, Sendable {
