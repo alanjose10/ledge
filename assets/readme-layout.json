@@ -1,331 +1,60 @@
 {
   "version": 1,
-  "grid": {
-    "columns": 32,
-    "rows": 9
-  },
+  "grid": {"columns": 32, "rows": 9},
   "pages": [
     {
       "name": "Main",
       "widgets": [
-        {
-          "id": "system",
-          "type": "core.system-graph",
-          "frame": [
-            0,
-            0,
-            6,
-            4
-          ],
-          "config": {}
-        },
-        {
-          "id": "pet",
-          "type": "claude.pet",
-          "frame": [
-            0,
-            4,
-            6,
-            5
-          ],
-          "config": {}
-        },
-        {
-          "id": "claude",
-          "type": "claude.sessions",
-          "frame": [
-            6,
-            0,
-            8,
-            9
-          ]
-        },
-        {
-          "id": "usage",
-          "type": "core.usage",
-          "frame": [
-            14,
-            0,
-            6,
-            9
-          ],
-          "config": {
-            "topic": "usage.claude"
-          }
-        },
-        {
-          "id": "calendar",
-          "type": "core.calendar",
-          "frame": [
-            20,
-            4,
-            6,
-            5
-          ]
-        },
-        {
-          "id": "now-playing",
-          "type": "core.now-playing",
-          "frame": [
-            26,
-            0,
-            6,
-            4
-          ]
-        },
-        {
-          "id": "clock",
-          "type": "core.clock",
-          "frame": [
-            26,
-            4,
-            6,
-            5
-          ]
-        },
-        {
-          "id": "safari",
-          "type": "core.button",
-          "frame": [
-            20,
-            0,
-            2,
-            2
-          ],
-          "config": {
-            "icon": "app",
-            "label": "Safari",
-            "action": {
-              "kind": "open-app",
-              "bundleId": "com.apple.Safari"
-            }
-          }
-        },
-        {
-          "id": "terminal",
-          "type": "core.button",
-          "frame": [
-            22,
-            0,
-            2,
-            2
-          ],
-          "config": {
-            "icon": "app",
-            "label": "Terminal",
-            "action": {
-              "kind": "open-app",
-              "bundleId": "com.apple.Terminal"
-            }
-          }
-        },
-        {
-          "id": "music",
-          "type": "core.button",
-          "frame": [
-            24,
-            0,
-            2,
-            2
-          ],
-          "config": {
-            "icon": "app",
-            "label": "Music",
-            "action": {
-              "kind": "open-app",
-              "bundleId": "com.apple.Music"
-            }
-          }
-        },
-        {
-          "id": "notes",
-          "type": "core.button",
-          "frame": [
-            20,
-            2,
-            2,
-            2
-          ],
-          "config": {
-            "icon": "app",
-            "label": "Notes",
-            "action": {
-              "kind": "open-app",
-              "bundleId": "com.apple.Notes"
-            }
-          }
-        },
-        {
-          "id": "calendar-app",
-          "type": "core.button",
-          "frame": [
-            22,
-            2,
-            2,
-            2
-          ],
-          "config": {
-            "icon": "app",
-            "label": "Calendar",
-            "action": {
-              "kind": "open-app",
-              "bundleId": "com.apple.iCal"
-            }
-          }
-        },
-        {
-          "id": "settings",
-          "type": "core.button",
-          "frame": [
-            24,
-            2,
-            2,
-            2
-          ],
-          "config": {
-            "icon": "app",
-            "label": "Settings",
-            "action": {
-              "kind": "open-app",
-              "bundleId": "com.apple.systempreferences"
-            }
-          }
-        }
+        {"id": "inbox", "type": "core.attention", "frame": [0, 0, 8, 5]},
+        {"id": "system", "type": "core.system-graph", "frame": [0, 5, 4, 4]},
+        {"id": "github", "type": "core.github", "frame": [4, 5, 4, 4]},
+        {"id": "usage", "type": "core.usage", "frame": [8, 0, 12, 7], "config": {"topic": "usage.ai"}},
+        {"id": "pet", "type": "claude.pet", "frame": [20, 0, 3, 3]},
+        {"id": "calendar", "type": "core.calendar", "frame": [20, 3, 6, 6]},
+        {"id": "edgeBrightness", "type": "core.slider", "frame": [23, 0, 1, 3], "config": {"control": "edgeBrightness"}},
+        {"id": "volume", "type": "core.slider", "frame": [24, 0, 1, 3], "config": {"control": "volume"}},
+        {"id": "music", "type": "core.web", "frame": [26, 0, 6, 9], "config": {"url": "https://music.youtube.com/", "zoom": 0.8, "sideScroll": true, "keyboard": true, "keepData": true, "autoplay": true}},
+        {"id": "meet", "type": "core.button", "frame": [8, 7, 1, 1], "config": {"icon": "app", "action": {"kind": "open-app", "bundleId": "com.google.Chrome.app.kjgfgldnnfoeklkmfkjfagphfepbbdan"}}},
+        {"id": "claude-app", "type": "core.button", "frame": [9, 7, 1, 1], "config": {"icon": "app", "action": {"kind": "open-app", "bundleId": "com.anthropic.claudefordesktop"}}},
+        {"id": "chatgpt", "type": "core.button", "frame": [10, 7, 1, 1], "config": {"icon": "app", "action": {"kind": "open-app", "bundleId": "com.openai.codex"}}},
+        {"id": "ghostty", "type": "core.button", "frame": [11, 7, 1, 1], "config": {"icon": "app", "action": {"kind": "open-app", "bundleId": "com.mitchellh.ghostty"}}},
+        {"id": "chrome-work", "type": "core.button", "frame": [12, 7, 1, 1], "config": {"icon": "briefcase.fill", "label": "Work", "action": {"kind": "open-app", "bundleId": "com.google.Chrome"}}},
+        {"id": "chrome-personal", "type": "core.button", "frame": [13, 7, 1, 1], "config": {"icon": "person.fill", "label": "Personal", "action": {"kind": "open-app", "bundleId": "com.google.Chrome"}}},
+        {"id": "launch-t3-code", "type": "core.button", "frame": [14, 7, 1, 1], "config": {"icon": "app", "action": {"kind": "open-app", "bundleId": "com.t3tools.t3code"}}},
+        {"id": "launch-orbstack", "type": "core.button", "frame": [15, 7, 1, 1], "config": {"icon": "app", "action": {"kind": "open-app", "bundleId": "dev.kdrag0n.MacVirt"}}},
+        {"id": "launch-surfshark", "type": "core.button", "frame": [16, 7, 1, 1], "config": {"icon": "app", "action": {"kind": "open-app", "bundleId": "com.surfshark.vpnclient.macos.direct"}}},
+        {"id": "launch-tailscale", "type": "core.button", "frame": [17, 7, 1, 1], "config": {"icon": "app", "action": {"kind": "open-app", "bundleId": "io.tailscale.ipn.macsys"}}},
+        {"id": "launch-gmail", "type": "core.button", "frame": [8, 8, 1, 1], "config": {"icon": "app", "action": {"kind": "open-app", "bundleId": "com.google.Chrome.app.fmgjjmmmlfnkbppncabfkddbjimcfncm"}}},
+        {"id": "launch-google-calendar", "type": "core.button", "frame": [9, 8, 1, 1], "config": {"icon": "app", "action": {"kind": "open-app", "bundleId": "com.google.Chrome.app.kjbdgfilnfhdoflbpgamdcdgpehopbep"}}},
+        {"id": "launch-google-chat", "type": "core.button", "frame": [10, 8, 1, 1], "config": {"icon": "app", "action": {"kind": "open-app", "bundleId": "com.google.Chrome.app.pommaclcbfghclhalboakcipcmmndhcj"}}},
+        {"id": "launch-youtube-music", "type": "core.button", "frame": [11, 8, 1, 1], "config": {"icon": "app", "action": {"kind": "open-app", "bundleId": "com.google.Chrome.app.cinhimbnkkaeohfgghhklpknlkffjgod"}}},
+        {"id": "launch-whatsapp", "type": "core.button", "frame": [12, 8, 1, 1], "config": {"icon": "app", "action": {"kind": "open-app", "bundleId": "net.whatsapp.WhatsApp"}}},
+        {"id": "launch-finder", "type": "core.button", "frame": [13, 8, 1, 1], "config": {"icon": "app", "action": {"kind": "open-app", "bundleId": "com.apple.finder"}}},
+        {"id": "launch-activity-monitor", "type": "core.button", "frame": [14, 8, 1, 1], "config": {"icon": "app", "action": {"kind": "open-app", "bundleId": "com.apple.ActivityMonitor"}}},
+        {"id": "launch-screenshot", "type": "core.button", "frame": [25, 0, 1, 1], "config": {"icon": "app", "action": {"kind": "open-app", "bundleId": "com.apple.screenshot.launcher"}}},
+        {"id": "launch-settings", "type": "core.button", "frame": [16, 8, 1, 1], "config": {"icon": "app", "action": {"kind": "open-app", "bundleId": "com.apple.systempreferences"}}},
+        {"id": "lock", "type": "core.button", "frame": [25, 2, 1, 1], "config": {"icon": "lock.fill", "action": {"kind": "keystroke", "keys": "ctrl+cmd+q"}}},
+        {"id": "terminal", "type": "core.button", "frame": [15, 8, 1, 1], "config": {"icon": "app", "action": {"kind": "open-app", "bundleId": "com.apple.Terminal"}}},
+        {"id": "notes", "type": "core.button", "frame": [18, 7, 1, 1], "config": {"icon": "app", "action": {"kind": "open-app", "bundleId": "com.apple.Notes"}}},
+        {"id": "reminders", "type": "core.button", "frame": [19, 7, 1, 1], "config": {"icon": "app", "action": {"kind": "open-app", "bundleId": "com.apple.Reminders"}}},
+        {"id": "calculator", "type": "core.button", "frame": [17, 8, 1, 1], "config": {"icon": "app", "action": {"kind": "open-app", "bundleId": "com.apple.calculator"}}},
+        {"id": "preview", "type": "core.button", "frame": [18, 8, 1, 1], "config": {"icon": "app", "action": {"kind": "open-app", "bundleId": "com.apple.Preview"}}},
+        {"id": "photos", "type": "core.button", "frame": [19, 8, 1, 1], "config": {"icon": "app", "action": {"kind": "open-app", "bundleId": "com.apple.Photos"}}},
+        {"id": "shortcuts", "type": "core.button", "frame": [25, 1, 1, 1], "config": {"icon": "app", "action": {"kind": "open-app", "bundleId": "com.apple.shortcuts"}}}
       ]
     },
     {
       "name": "Weather & focus",
       "widgets": [
-        {
-          "id": "m5-weather-big",
-          "type": "core.weather",
-          "frame": [
-            0,
-            0,
-            6,
-            4
-          ],
-          "config": {
-            "city": "London",
-            "country": "GB"
-          }
-        },
-        {
-          "id": "m5-weather-f",
-          "type": "core.weather",
-          "frame": [
-            6,
-            0,
-            4,
-            2
-          ],
-          "config": {
-            "city": "London",
-            "country": "GB",
-            "units": "fahrenheit"
-          }
-        },
-        {
-          "id": "m5-weather-small",
-          "type": "core.weather",
-          "frame": [
-            6,
-            2,
-            2,
-            2
-          ],
-          "config": {
-            "city": "London",
-            "country": "GB"
-          }
-        },
-        {
-          "id": "focus",
-          "type": "core.timer",
-          "frame": [
-            0,
-            4,
-            4,
-            5
-          ],
-          "config": {
-            "label": "Focus",
-            "minutes": 25
-          }
-        },
-        {
-          "id": "timer-pause-2x1",
-          "type": "core.timer",
-          "frame": [
-            4,
-            4,
-            4,
-            3
-          ],
-          "config": {
-            "label": "Break",
-            "minutes": 10
-          }
-        },
-        {
-          "id": "timer-run-1x1",
-          "type": "core.timer",
-          "frame": [
-            4,
-            7,
-            2,
-            2
-          ],
-          "config": {
-            "label": "One",
-            "minutes": 1
-          }
-        },
-        {
-          "id": "m5-reset-focus",
-          "type": "core.button",
-          "frame": [
-            6,
-            7,
-            2,
-            2
-          ],
-          "config": {
-            "icon": "arrow.counterclockwise",
-            "label": "Reset Focus",
-            "action": {
-              "kind": "timer",
-              "id": "focus",
-              "op": "reset"
-            }
-          }
-        },
-        {
-          "id": "m6-volume",
-          "type": "core.slider",
-          "frame": [
-            10,
-            0,
-            2,
-            4
-          ],
-          "config": {
-            "control": "volume"
-          }
-        },
-        {
-          "id": "m6-edge",
-          "type": "core.slider",
-          "frame": [
-            12,
-            0,
-            2,
-            4
-          ],
-          "config": {
-            "control": "edgeBrightness"
-          }
-        }
+        {"id": "m5-weather-big", "type": "core.weather", "frame": [0, 0, 6, 4], "config": {"city": "London", "country": "GB"}},
+        {"id": "m5-weather-f", "type": "core.weather", "frame": [6, 0, 4, 2], "config": {"city": "London", "country": "GB", "units": "fahrenheit"}},
+        {"id": "m5-weather-small", "type": "core.weather", "frame": [6, 2, 2, 2], "config": {"city": "London", "country": "GB"}},
+        {"id": "focus", "type": "core.timer", "frame": [0, 4, 4, 5], "config": {"label": "Focus", "minutes": 25}},
+        {"id": "timer-pause-2x1", "type": "core.timer", "frame": [4, 4, 4, 3], "config": {"label": "Break", "minutes": 10}},
+        {"id": "timer-run-1x1", "type": "core.timer", "frame": [4, 7, 2, 2], "config": {"label": "One", "minutes": 1}},
+        {"id": "m5-reset-focus", "type": "core.button", "frame": [6, 7, 2, 2], "config": {"icon": "arrow.counterclockwise", "label": "Reset Focus", "action": {"kind": "timer", "id": "focus", "op": "reset"}}},
+        {"id": "m6-volume", "type": "core.slider", "frame": [10, 0, 2, 4], "config": {"control": "volume"}},
+        {"id": "m6-edge", "type": "core.slider", "frame": [12, 0, 2, 4], "config": {"control": "edgeBrightness"}}
       ]
     }
   ]
