@@ -256,7 +256,7 @@ The app keeps a store of topics, each with a JSON value, and widgets show those 
 - The topics `core.volume` and `core.edge-brightness` hold the volume level and the Edge brightness level, and scripts can read them. See [Slider](#slider).
 - The prefixes `core.`, `claude.`, `weather.` and `timer.` are reserved for the app. `ledgectl` can't write or delete a topic under them, and gets the error `reserved_topic` if it tries. Only `ledgectl claude-hook` writes `claude.` topics. The one exception is that `ledgectl state delete` can remove a session row, `claude.session.<id>`.
   `ledgectl state get`, `list` and `watch` can still read `weather.` and `timer.` topics.
-- The topics `core.attention`, `calendar` and every topic under `calendar.` are private. The app keeps the events of your calendars in `calendar.today`. A private topic lives only in memory and never goes into `state.json`.
+- The topics `core.github`, `core.attention`, `calendar` and every topic under `calendar.` are private. The app keeps the events of your calendars in `calendar.today`. A private topic lives only in memory and never goes into `state.json`.
   `ledgectl` can't get, watch, write or delete a private topic, and gets the error `forbidden` if it tries. `state list` and a broad `state watch` pattern skip private topics.
 - The app saves the store, minus private topics, to `state.json` in the config folder. The file has mode `0600`. The app writes it at most 1 s after a change, and when it quits.
 - At start, the app loads `state.json` and drops expired values. If the file isn't valid, the app renames it to `state.json.bad` and starts with an empty store. A file with more than 34 levels (the list, the entry and 32 levels of value) isn't valid.
@@ -657,6 +657,20 @@ The services publish two topics. Scripts can read them with `ledgectl state get`
 
 `level` is a number from 0 to 1, and `raw` and `max` are the numbers that the Edge reports. The app deletes both topics at start, so an old value never shows.
 
+## GitHub pull requests
+
+```json
+{"id":"github","type":"core.github","frame":[4,5,4,4]}
+```
+
+This 4×4 or larger tile uses the active GitHub CLI account on github.com. Install `gh` in `/opt/homebrew/bin`, `/usr/local/bin` or `/usr/bin` and run `gh auth login` if needed. The [sample dashboard](examples/session-dashboard.json) puts it beside the system graph.
+
+- **Review** lists open PRs that request your review, oldest first. The age starts when the author opened the PR.
+- **Approved** lists your open PRs with approval, newest update first. Each row shows the checks on the latest commit. Approval alone does not mean a PR can merge.
+- Both tabs exclude drafts. Counts show all matches. Each tab loads up to 50 PRs, three per page. Swipe vertically or tap the branch icon to advance. Tap a row to open the PR in your browser. No tap submits a review. Set `"config":{"showApproved":true}` to start on Approved.
+
+The tile refreshes every two minutes. If GitHub is unavailable, check `gh auth status` and the account's repository access. The feed uses the private `core.github` topic. See [State](#state).
+
 ## Session inbox
 
 ```json
@@ -958,14 +972,15 @@ Other limits:
   See [What leaves the hook](#what-leaves-the-hook).
 - The app runs one fixed AppleScript, which reads the tab URLs and titles of Google Chrome and changes nothing.
   No socket request, state value or web page can change the script or start an app.
-- The socket can't read or write the private topics, which are `core.attention`, `calendar` and every topic under `calendar.`. They aren't in `state.json`.
+- The socket can't read or write the private topics, which are `core.github`, `core.attention`, `calendar` and every topic under `calendar.`. They aren't in `state.json`.
 - The brightness service only writes VCP code `0x10`, and only to the Edge. It checks the EDID of the monitor before the first write.
   It loads three private `IOAVService` functions of IOKit at run time. If a macOS update removes one of them, the Edge brightness isn't available, but the app still runs.
 - **Touch Other Apps** uses the private function `CGEventSetWindowLocation` and event field 51 (the window number).
   It only posts events to a single app, never to the system event tap. If the function is missing, the app drops the touch.
 - The weather service sends requests to Open-Meteo (`geocoding-api.open-meteo.com` and `api.open-meteo.com`).
   Only the city name (once) and the position of the city leave the Mac, with no account and no key.
-  Private mode sends no request. The app makes no other network calls of its own.
+- With a GitHub tile, the GitHub CLI sends two fixed pull request searches in one authenticated GraphQL request to github.com. A tap opens the selected PR URL.
+- Private mode skips GitHub and weather requests. The app makes no other network calls of its own.
   The sliders, the **Dashboard** switch and **Touch Other Apps** send nothing off the Mac.
 - The web widget only gets keyboard input in two places. See [Type in a web tile](#type-in-a-web-tile) and [Open a web tile in a window](#open-a-web-tile-in-a-window).
   - Typing mode, on a tile with `keyboard: true`. Only a real tap on a text field starts it.
@@ -1123,6 +1138,8 @@ Choose **Start at Login** in the menu bar item, and a check mark shows that it's
 - If macOS refuses the change, the item isn't available until the app starts again, and the cause goes to the log.
 
 ## Manual panel checklist
+
+- [ ] Compare both GitHub tabs with the active account. Swipe through the PRs, then tap a row and check the browser URL.
 
 - [ ] Check a real Codex permission prompt, then confirm the row clears after the tool result.
 - [ ] Tap All and swipe vertically. Check that the dashboard page stays put. Tap a tmux row and verify the selected pane.

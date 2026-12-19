@@ -26,6 +26,23 @@ private let snapshotDirectory = ProcessInfo.processInfo.environment["LEDGE_SNAPS
     private func sampleState() async throws -> StateStore {
         let store = StateStore()
         let now = Date()
+        // Use local examples so a snapshot never sends a GitHub request.
+        if ProcessInfo.processInfo.environment["LEDGE_SNAPSHOT_GITHUB"] == "1" {
+            let stamp = ISO8601DateFormatter().string(from: now.addingTimeInterval(-480))
+            let response = """
+            {"data":{"review":{"issueCount":4,"nodes":[
+              {"number":48,"title":"Fix calendar refresh","repository":{"nameWithOwner":"demo/ledge"},"createdAt":"\(stamp)"},
+              {"number":126,"title":"Add offline mode","repository":{"nameWithOwner":"demo/notes"},"createdAt":"\(stamp)"},
+              {"number":72,"title":"Retry failed uploads","repository":{"nameWithOwner":"demo/sync"},"createdAt":"\(stamp)"},
+              {"number":76,"title":"Update shortcuts","repository":{"nameWithOwner":"demo/notes"},"createdAt":"\(stamp)"}]},
+             "approved":{"issueCount":2,"nodes":[
+              {"number":51,"title":"Refine timer controls","repository":{"nameWithOwner":"demo/ledge"},"createdAt":"\(stamp)",
+               "commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"SUCCESS"}}}]}},
+              {"number":121,"title":"Improve search results","repository":{"nameWithOwner":"demo/notes"},"createdAt":"\(stamp)",
+               "commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"PENDING"}}}]}}]}}}
+            """
+            try await store.publish(GitHubInbox.topic, try value(GitHubInbox.parse(response)))
+        }
         if let path = ProcessInfo.processInfo.environment["LEDGE_SNAPSHOT_USAGE"] {
             let file = try FileHandle(forReadingFrom: URL(fileURLWithPath: path))
             defer { try? file.close() }

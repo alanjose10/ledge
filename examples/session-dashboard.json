@@ -5,7 +5,8 @@
     "name": "Main",
     "widgets": [
       {"id": "inbox", "type": "core.attention", "frame": [0, 0, 8, 5]},
-      {"id": "system", "type": "core.system-graph", "frame": [0, 5, 8, 4]},
+      {"id": "system", "type": "core.system-graph", "frame": [0, 5, 4, 4]},
+      {"id": "github", "type": "core.github", "frame": [4, 5, 4, 4]},
       {"id": "usage", "type": "core.usage", "frame": [8, 0, 12, 7], "config": {"topic": "usage.ai"}},
       {"id": "safari", "type": "core.button", "frame": [8, 7, 2, 2], "config": {"icon": "app", "label": "Safari", "action": {"kind": "open-app", "bundleId": "com.apple.Safari"}}},
       {"id": "terminal", "type": "core.button", "frame": [10, 7, 2, 2], "config": {"icon": "app", "label": "Terminal", "action": {"kind": "open-app", "bundleId": "com.apple.Terminal"}}},
