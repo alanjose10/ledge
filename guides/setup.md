@@ -131,9 +131,13 @@ For the usage tile, set `LEDGE_SNAPSHOT_USAGE` to a JSON file with [sample provi
 
 ## Make a release
 
-A release is an arm64 app in a zip on the GitHub releases of `alanjose10/ledge`, and a Homebrew cask in the tap repo `alanjose10/homebrew-ledge`.
+A release is an arm64 app in a zip on the GitHub releases of `alanjose10/ledge`, and a Homebrew cask in the tap repo `alanjose10/homebrew-ledge`. The workflow `.github/workflows/release.yml` builds, signs and publishes each release. No release comes from a local build.
 
 Use the same signature identity for each release. macOS ties the Input Monitoring and Accessibility permissions to the leaf certificate of the signature. A different certificate makes macOS ask each user again. The release script refuses an ad-hoc signature.
+
+The identity is the self-signed certificate `Ledge Signing`, with the SHA-1 `B8116DD6DEB778486F9730F49E993F4AA48602F5`. Its private key is a high-value secret. A person with the key can sign an app that keeps the Input Monitoring and Accessibility permissions of each user. Keep the key in three places only: your login keychain, your `.p12` backup and the GitHub environment `release`.
+
+### Back up the identity
 
 Back up the identity before the first release:
 
@@ -142,25 +146,72 @@ Back up the identity before the first release:
 3. Select the certificate and its key, and choose **File > Export Items…**.
 4. Save the file as `.p12` with a strong password. Keep the file and the password in a safe place.
 
-To make a release:
+### Set up the environments
 
-1. Set the new version, for example `0.2.0`. The script writes it into the bundle. Also update `Resources/Info.plist`, so that source builds show the same version.
-2. Commit the change, and push it to `main`.
-3. Build and check the release locally:
+The workflow reads its secrets from two GitHub environments. Set them up once in the settings of `alanjose10/ledge`, under **Environments**:
 
-   ```sh
-   CODESIGN_IDENTITY="Ledge Signing" scripts/release.sh 0.2.0
-   ```
+1. Create the environment `release`.
+   - Add yourself as a required reviewer. The build job then waits for your approval before it can read the signing key.
+   - Limit the deployment branches and tags to the tag pattern `v*`.
+   - Add the secret `LEDGE_SIGNING_P12_BASE64`: the `.p12` backup, as base64. Make it with `base64 -i Ledge-Signing.p12`.
+   - Add the secret `LEDGE_SIGNING_P12_PASSWORD`: the password of the `.p12` file.
+2. Create the environment `tap`.
+   - Limit the deployment branches and tags to the tag pattern `v*`. It has no reviewer, because the build job already has your approval.
+   - Add the secret `TAP_DEPLOY_KEY`: the private part of an SSH key. Its public part is a deploy key with write access on `alanjose10/homebrew-ledge` only.
 
-   The script builds `build/Ledge.app` for arm64 only, and verifies the signature. Run it on an Apple silicon Mac. An x86_64 build gives linker warnings, so a release has no Intel build. The script stops if the designated requirement does not name the leaf certificate. Then it writes `build/release/Ledge-0.2.0.zip` and the cask `build/release/ledge.rb` with the SHA-256 of the zip.
-4. Publish the release:
+Also set these protections on `alanjose10/ledge`:
 
-   ```sh
-   CODESIGN_IDENTITY="Ledge Signing" scripts/release.sh 0.2.0 --publish
-   ```
+- The tag ruleset `Release tags` on `refs/tags/v*` blocks updates and deletions, so that a release tag cannot move. Only a repository admin can go around it, for example to delete the tag of a failed release.
+- In **Actions > General**, allow only actions by GitHub, and require that actions are pinned to a full commit SHA.
+- The default permission of the workflow token is read only.
 
-   With `--publish`, the script first checks that the work tree is clean, that `HEAD` is `origin/main`, and that the tag `v0.2.0` does not exist on `origin`. After the build, it runs `gh release create v0.2.0` with the zip. `gh` makes the tag at the `HEAD` commit, so you do not push a tag yourself.
-5. Copy `build/release/ledge.rb` to `Casks/ledge.rb` in `alanjose10/homebrew-ledge`, then commit and push it.
-6. Check the result with `brew update` and `brew upgrade --cask ledge`.
+To make the tap key, run `ssh-keygen -t ed25519 -N "" -C "ledge release" -f tap-deploy-key`. Add `tap-deploy-key.pub` as a deploy key with write access in the settings of `alanjose10/homebrew-ledge`. Put the contents of `tap-deploy-key` into the secret `TAP_DEPLOY_KEY`. Then delete both files.
+
+Delete the temporary `.p12` copy and its base64 text after you add the secrets. Do not put the secrets into repository secrets or organization secrets. Only the jobs of their environment must see them.
+
+### Publish a release
+
+1. Optional: update the version in `Resources/Info.plist`, then commit the change and push it to `main`. The tag sets the version of the release bundle. A source build shows the version in `Resources/Info.plist`.
+2. Optional: do a dry run on your Mac. See [Do a local dry run](#do-a-local-dry-run).
+3. On GitHub, open **Releases > Draft a new release**.
+4. Type a new tag `vMAJOR.MINOR.PATCH`, for example `v0.2.0`, and select `main` as the target.
+5. Write the release notes. Do not select **Set as a pre-release**.
+6. Click **Publish release**.
+7. Approve the job of the environment `release` when GitHub asks.
+8. Check the result with `brew update` and `brew upgrade --cask ledge`.
+
+The workflow has three jobs:
+
+- **Build and sign** runs on a macOS runner with Xcode 27.2. It stops if the tag is not `vMAJOR.MINOR.PATCH`, if the release is a pre-release or a draft, or if the tag commit is not on `main`. It imports the `.p12` into a temporary keychain with a random password, and it deletes the `.p12` file immediately. It stops if the keychain does not hold exactly the identity `B8116DD6DEB778486F9730F49E993F4AA48602F5`. Then it runs `scripts/release.sh` and writes `SHA256SUMS`. At the end, it deletes the temporary keychain, also after a failure.
+- **Upload to the release** has no secrets. It checks `SHA256SUMS` and uploads `Ledge-<version>.zip` and `SHA256SUMS` to the release. If an asset with the same name exists, the upload fails. It then downloads the zip from the release and compares its SHA-256.
+- **Update the Homebrew tap** copies the cask to `Casks/ledge.rb` in `alanjose10/homebrew-ledge`, and pushes the commit `Update Ledge to <version>` to `main`. It uses the deploy key, and it accepts only the GitHub SSH host keys in the workflow. If the cask does not change, the job stops without a commit.
+
+If a job fails after the upload, delete the assets of the release on GitHub. Then run the workflow again from the **Actions** tab, or delete the release and the tag and publish it again.
 
 The cask template is `packaging/Casks/ledge.rb`. `brew uninstall` and `brew upgrade` send **Quit** to each app with the bundle identifier `io.github.alanjose10.Ledge`. This includes a source build that runs from `build/Ledge.app`.
+
+### Do a local dry run
+
+The release script builds and checks a release on your Mac, and it publishes nothing:
+
+```sh
+CODESIGN_IDENTITY=B8116DD6DEB778486F9730F49E993F4AA48602F5 \
+  LEDGE_SIGNING_LEAF_SHA1=B8116DD6DEB778486F9730F49E993F4AA48602F5 \
+  scripts/release.sh 0.2.0
+```
+
+The script builds `build/Ledge.app` for arm64 only, and verifies the signature. Run it on an Apple silicon Mac. An x86_64 build gives linker warnings, so a release has no Intel build. The script stops if the designated requirement does not name the leaf certificate. If `LEDGE_SIGNING_LEAF_SHA1` is set, the script also stops if the leaf certificate has a different SHA-1. The workflow always sets it. Then the script writes `build/release/Ledge-0.2.0.zip` and the cask `build/release/ledge.rb` with the SHA-256 of the zip.
+
+The script replaces `build/Ledge.app`. Run it in a worktree if the app runs from the main checkout.
+
+### Rotate or revoke the keys
+
+If a key leaks, or you stop the releases:
+
+1. Delete the secrets `LEDGE_SIGNING_P12_BASE64` and `LEDGE_SIGNING_P12_PASSWORD` from the environment `release`.
+2. Delete the secret `TAP_DEPLOY_KEY` from the environment `tap`.
+3. Remove the deploy key from the settings of `alanjose10/homebrew-ledge`.
+
+To rotate the tap key, make a new key pair as above, add the new deploy key, and replace the secret. Then remove the old deploy key.
+
+A new signing certificate makes macOS ask each user again for the Input Monitoring and Accessibility permissions. Make a new certificate only if the old private key leaks. Then change the SHA-1 in `LEDGE_SIGNING_SHA1` in the workflow, and tell the users in the release notes.
