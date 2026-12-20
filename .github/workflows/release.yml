@@ -1,0 +1,249 @@
+# Builds, signs and publishes a release of Ledge, then updates the Homebrew tap.
+# The owner publishes a release v<MAJOR>.<MINOR>.<PATCH> on main in the GitHub UI. That starts this workflow.
+# Rules:
+# - The signing key is a secret of the environment "release" only. The tap deploy key is a secret of the environment "tap" only.
+# - Only "release" has a required reviewer, so that each release needs one approval.
+# - Each job gets only the permissions that it needs.
+# - Each run script gets untrusted values through env, never through a template expression.
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  # The SHA-1 of the "Ledge Signing" leaf certificate. The TCC grants of the users depend on this certificate.
+  LEDGE_SIGNING_SHA1: B8116DD6DEB778486F9730F49E993F4AA48602F5
+
+jobs:
+  build:
+    name: Build and sign
+    runs-on: xcode-27
+    environment: release
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.validate.outputs.version }}
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Validate the release
+        id: validate
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+          DRAFT: ${{ github.event.release.draft }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::The tag must be vMAJOR.MINOR.PATCH with digits only."
+            exit 1
+          fi
+          if [[ "$PRERELEASE" != "false" || "$DRAFT" != "false" ]]; then
+            echo "::error::A prerelease or a draft release is not permitted. Publish a full release."
+            exit 1
+          fi
+          tag_commit="$(git rev-parse --verify "refs/tags/$TAG^{commit}")"
+          # The tag can move after the event. Build only the commit that the event names.
+          if [[ "$tag_commit" != "$GITHUB_SHA" || "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]]; then
+            echo "::error::The tag does not point to the commit of the event."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$tag_commit" refs/remotes/origin/main; then
+            echo "::error::The tag commit is not on main."
+            exit 1
+          fi
+          echo "version=${TAG#v}" >>"$GITHUB_OUTPUT"
+
+      - name: Select Xcode
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode_27.2.app
+          xcodebuild -version
+          swift --version
+
+      - name: Import the signing identity into a temporary keychain
+        env:
+          LEDGE_SIGNING_P12_BASE64: ${{ secrets.LEDGE_SIGNING_P12_BASE64 }}
+          LEDGE_SIGNING_P12_PASSWORD: ${{ secrets.LEDGE_SIGNING_P12_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          keychain="$RUNNER_TEMP/ledge-signing.keychain-db"
+          p12="$RUNNER_TEMP/ledge-signing.p12"
+          trap 'rm -f "$p12"' EXIT
+          # Keep the search list, so that the cleanup step can put it back.
+          security list-keychains -d user | sed -e 's/^[[:space:]]*"//' -e 's/"$//' >"$RUNNER_TEMP/keychains-before"
+          password="$(openssl rand -hex 32)"
+          echo "::add-mask::$password"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          printf '%s' "$LEDGE_SIGNING_P12_BASE64" | base64 --decode >"$p12"
+          security import "$p12" -k "$keychain" -P "$LEDGE_SIGNING_P12_PASSWORD" -T /usr/bin/codesign
+          rm -f "$p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
+          existing=()
+          while IFS= read -r line; do
+            [[ -n "$line" ]] && existing+=("$line")
+          done <"$RUNNER_TEMP/keychains-before"
+          security list-keychains -d user -s "$keychain" ${existing[@]+"${existing[@]}"}
+          # The certificate is self-signed, so it is not in the "valid" list. Read the "matching" list.
+          identities="$(security find-identity -p codesigning "$keychain" |
+            awk '/Matching identities/ {m = 1; next} /Valid identities only/ {m = 0} m && $1 ~ /^[0-9]+\)$/ {print $2}')"
+          if [[ "$identities" != "$LEDGE_SIGNING_SHA1" ]]; then
+            echo "::error::The keychain does not hold exactly the expected signing identity."
+            exit 1
+          fi
+
+      - name: Build the release
+        env:
+          VERSION: ${{ steps.validate.outputs.version }}
+        run: |
+          set -euo pipefail
+          CODESIGN_IDENTITY="$LEDGE_SIGNING_SHA1" LEDGE_SIGNING_LEAF_SHA1="$LEDGE_SIGNING_SHA1" \
+            scripts/release.sh "$VERSION"
+          cd build/release
+          shasum -a 256 "Ledge-$VERSION.zip" ledge.rb >SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Remove the temporary keychain
+        if: always()
+        run: |
+          set -uo pipefail
+          keychain="$RUNNER_TEMP/ledge-signing.keychain-db"
+          rm -f "$RUNNER_TEMP/ledge-signing.p12"
+          if [[ -e "$keychain" ]]; then
+            security delete-keychain "$keychain" || echo "::warning::Could not delete the temporary keychain."
+          fi
+          if [[ -s "$RUNNER_TEMP/keychains-before" ]]; then
+            before=()
+            while IFS= read -r line; do
+              [[ -n "$line" ]] && before+=("$line")
+            done <"$RUNNER_TEMP/keychains-before"
+            security list-keychains -d user -s ${before[@]+"${before[@]}"}
+          fi
+          rm -f "$RUNNER_TEMP/keychains-before"
+          exit 0
+
+      - name: Upload the release files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: |
+            build/release/Ledge-${{ steps.validate.outputs.version }}.zip
+            build/release/ledge.rb
+            build/release/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Upload to the release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # gh release upload needs it.
+    steps:
+      - name: Download the release files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: dist
+
+      - name: Upload the zip and the checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum --check --strict SHA256SUMS
+          zip="Ledge-$VERSION.zip"
+          # No --clobber: if the asset exists already, the upload fails.
+          gh release upload "$TAG" "$zip" SHA256SUMS --repo "$GITHUB_REPOSITORY"
+          check="$RUNNER_TEMP/check"
+          mkdir -p "$check"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$zip" --dir "$check"
+          expected="$(sha256sum "$zip" | cut -d ' ' -f 1)"
+          actual="$(sha256sum "$check/$zip" | cut -d ' ' -f 1)"
+          if [[ "$expected" != "$actual" ]]; then
+            echo "::error::The release asset has the SHA-256 $actual, not $expected."
+            exit 1
+          fi
+          echo "Uploaded $zip with SHA-256 $actual."
+
+  tap:
+    name: Update the Homebrew tap
+    needs: [build, publish]
+    runs-on: ubuntu-latest
+    environment: tap
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Download the release files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: dist
+
+      - name: Check the cask
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum --check --strict SHA256SUMS
+          zip_sha="$(sha256sum "Ledge-$VERSION.zip" | cut -d ' ' -f 1)"
+          grep -qxF "  version \"$VERSION\"" ledge.rb
+          grep -qxF "  sha256 \"$zip_sha\"" ledge.rb
+
+      - name: Push the cask to the tap
+        env:
+          TAP_DEPLOY_KEY: ${{ secrets.TAP_DEPLOY_KEY }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$RUNNER_TEMP/tap-deploy-key"
+          known_hosts="$RUNNER_TEMP/tap-known-hosts"
+          printf '%s\n' "$TAP_DEPLOY_KEY" >"$key"
+          # The GitHub SSH host keys, from the "ssh_keys" field of https://api.github.com/meta (2026-12-20).
+          # Update these lines if GitHub rotates its host keys.
+          cat >"$known_hosts" <<'KNOWN_HOSTS'
+          github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
+          github.com ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBEmKSENjQEezOmxkZMy7opKgwFB9nkt5YRrYMjNuG5N87uRgg6CLrbo5wAdT/y6v0mKV0U2w0WZ2YB/++Tpockg=
+          github.com ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQCj7ndNxQowgcQnjshcLrqPEiiphnt+VTTvDP6mHBL9j1aNUkY4Ue1gvwnGLVlOhGeYrnZaMgRK6+PKCUXaDbC7qtbW8gIkhL7aGCsOr/C56SJMy/BCZfxd1nWzAOxSDPgVsmerOBYfNqltV9/hWCqBywINIR+5dIg6JTJ72pcEpEjcYgXkE2YEFXV1JHnsKgbLWNlhScqb2UmyRkQyytRLtL+38TGxkxCflmO+5Z8CSSNY7GidjMIZ7Q4zMjA2n1nGrlTDkzwDCsw+wqFPGQA179cnfGWOWRVruj16z6XyvxvjJwbz0wQZ75XK5tKSb7FNyeIEs4TT4jk+S4dhPeAUC5y+bDYirYgM4GC7uEnztnZyaVWQ7B381AK4Qdrwt51ZqExKbQpTUNn+EjqoTwvqNj4kqx5QUCI0ThS/YkOxJCXmPUWZbhjpCg56i+2aB6CmK2JGhn57K5mj0MNdBXA4/WnwH6XoPWJzK5Nyu2zB3nAZp+S5hpQs+p1vN1/wsjk=
+          KNOWN_HOSTS
+          export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$known_hosts"
+          tap="$RUNNER_TEMP/homebrew-ledge"
+          git clone --depth 1 --branch main git@github.com:alanjose10/homebrew-ledge.git "$tap"
+          cp dist/ledge.rb "$tap/Casks/ledge.rb"
+          cd "$tap"
+          git add Casks/ledge.rb
+          if git diff --cached --quiet; then
+            echo "The cask in the tap is already at $VERSION."
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            -c commit.gpgsign=false \
+            commit -m "Update Ledge to $VERSION"
+          git push origin HEAD:main
+
+      - name: Remove the deploy key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/tap-deploy-key" "$RUNNER_TEMP/tap-known-hosts"

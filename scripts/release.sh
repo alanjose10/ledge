@@ -1,23 +1,18 @@
 #!/usr/bin/env bash
 # Builds a release of Ledge: an arm64 app, a zip and the Homebrew cask.
 # Run it on an Apple silicon Mac. The x86_64 slice gives linker warnings, so the release has no Intel build.
-# Usage: CODESIGN_IDENTITY="Ledge Signing" scripts/release.sh <version> [--publish]
-# --publish also makes the GitHub release v<version> with the zip on alanjose10/ledge.
+# The release workflow (.github/workflows/release.yml) runs this script and publishes the result.
+# Run it locally for a dry run. It does not publish.
+# Usage: CODESIGN_IDENTITY=<identity> [LEDGE_SIGNING_LEAF_SHA1=<sha1>] scripts/release.sh <version>
+# CODESIGN_IDENTITY is a name or the SHA-1 of the identity. codesign finds it in the keychain search list.
+# LEDGE_SIGNING_LEAF_SHA1 is optional. If set, the leaf certificate of the signature must have this SHA-1.
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-repo="alanjose10/ledge"
-usage="usage: CODESIGN_IDENTITY=<identity> scripts/release.sh <version> [--publish]"
-
-version="${1:-}"
-publish=0
-case "${2:-}" in
-    "") ;;
-    --publish) publish=1 ;;
-    *) echo "$usage" >&2; exit 2 ;;
-esac
-[[ $# -le 2 ]] || { echo "$usage" >&2; exit 2; }
+usage="usage: CODESIGN_IDENTITY=<identity> [LEDGE_SIGNING_LEAF_SHA1=<sha1>] scripts/release.sh <version>"
+[[ $# -eq 1 ]] || { echo "$usage" >&2; exit 2; }
+version="$1"
 
 if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
     echo "release: the version must be MAJOR.MINOR.PATCH with digits only, for example 0.2.0" >&2
@@ -28,23 +23,12 @@ if [[ -z "${CODESIGN_IDENTITY:-}" || "$CODESIGN_IDENTITY" == "-" ]]; then
     echo "release: set CODESIGN_IDENTITY to the stable signature identity. An ad-hoc signature is not permitted." >&2
     exit 2
 fi
-
-tag="v$version"
-if [[ "$publish" == 1 ]]; then
-    # Do these checks before the build, so that the zip comes from the commit that the tag names.
-    if [[ -n "$(git status --porcelain)" ]]; then
-        echo "release: the work tree is not clean. Commit or remove the changes first." >&2
-        exit 1
-    fi
-    git fetch --quiet origin main
-    commit="$(git rev-parse HEAD)"
-    if [[ "$commit" != "$(git rev-parse origin/main)" ]]; then
-        echo "release: HEAD is not origin/main. Release only the pushed main commit." >&2
-        exit 1
-    fi
-    if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
-        echo "release: the tag $tag exists on origin already." >&2
-        exit 1
+expected_leaf=""
+if [[ -n "${LEDGE_SIGNING_LEAF_SHA1:-}" ]]; then
+    expected_leaf="$(tr '[:upper:]' '[:lower:]' <<<"$LEDGE_SIGNING_LEAF_SHA1")"
+    if [[ ! "$expected_leaf" =~ ^[0-9a-f]{40}$ ]]; then
+        echo "release: LEDGE_SIGNING_LEAF_SHA1 must be 40 hexadecimal digits" >&2
+        exit 2
     fi
 fi
 
@@ -60,6 +44,15 @@ if ! grep -q "certificate leaf" <<<"$requirement"; then
     exit 1
 fi
 echo "$requirement" | grep "designated"
+if [[ -n "$expected_leaf" ]]; then
+    # A different leaf certificate makes macOS ask each user for the permissions again.
+    actual_leaf="$(sed -nE 's/.*certificate leaf = H"([0-9A-Fa-f]{40})".*/\1/p' <<<"$requirement" | head -n 1 | tr '[:upper:]' '[:lower:]')"
+    if [[ "$actual_leaf" != "$expected_leaf" ]]; then
+        echo "release: the leaf certificate is '${actual_leaf:-none}', not '$expected_leaf'" >&2
+        exit 1
+    fi
+    echo "leaf: $actual_leaf"
+fi
 for binary in "$app/Contents/MacOS/Ledge" "$app/Contents/MacOS/ledgectl"; do
     archs="$(lipo -archs "$binary")"
     echo "$binary: $archs"
@@ -81,11 +74,3 @@ sed -e '/^# Template:/d' -e "s/@VERSION@/$version/" -e "s/@SHA256@/$sha/" packag
 echo "zip: $zip"
 echo "sha256: $sha"
 echo "cask: $out/ledge.rb"
-
-if [[ "$publish" == 1 ]]; then
-    # --target makes the tag on GitHub at the pushed commit, so no local tag must be pushed.
-    GH_TOKEN="$(gh auth token --user alanjose10)" gh release create "$tag" "$zip" \
-        --repo "$repo" --target "$commit" --title "Ledge $version" \
-        --notes "Install with \`brew install --cask alanjose10/ledge/ledge\`."
-    echo "release: published $tag. Copy $out/ledge.rb to Casks/ledge.rb in alanjose10/homebrew-ledge."
-fi

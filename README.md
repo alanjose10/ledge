@@ -77,6 +77,7 @@ Ledge uses a local Unix socket. Weather and GitHub tiles contact their providers
 <summary>Socket access, trusted actions, network requests and keyboard input</summary>
 
 - The Homebrew cask removes the `com.apple.quarantine` flag from `Ledge.app` at install time, because the app is self-signed and not notarized. Gatekeeper then never checks the app. The release zip and the cask's SHA-256 come from this repository's GitHub releases.
+- Release builds are built and signed on GitHub Actions, in a protected `release` environment that needs the owner's approval. The signing key is stored as a secret of that environment, never in the repository. See [Make a release](guides/setup.md#make-a-release).
 - `LEDGE_HOME` comes from the environment of the process that starts the app. That process is trusted, as the layout file is, and no socket request can change it.
 - The app has no network port. `ledgectl` talks to the app through a Unix socket, `ledge.sock`, in the config folder.
 - The socket has mode `0600` and the config folder has mode `0700`, so only your user can connect.
