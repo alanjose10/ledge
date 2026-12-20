@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$HOME/.local/bin/ledgectl\" claude-hook 2>/dev/null || true",
+            "command": "PATH=\"$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\" ledgectl claude-hook 2>/dev/null || true",
             "async": true,
             "timeout": 5
           }
@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$HOME/.local/bin/ledgectl\" claude-hook 2>/dev/null || true",
+            "command": "PATH=\"$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\" ledgectl claude-hook 2>/dev/null || true",
             "async": true,
             "timeout": 5
           }
@@ -29,7 +29,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$HOME/.local/bin/ledgectl\" claude-hook 2>/dev/null || true",
+            "command": "PATH=\"$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\" ledgectl claude-hook 2>/dev/null || true",
             "async": true,
             "timeout": 5
           }
@@ -41,7 +41,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$HOME/.local/bin/ledgectl\" claude-hook 2>/dev/null || true",
+            "command": "PATH=\"$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\" ledgectl claude-hook 2>/dev/null || true",
             "async": true,
             "timeout": 5
           }
@@ -53,7 +53,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$HOME/.local/bin/ledgectl\" claude-hook 2>/dev/null || true",
+            "command": "PATH=\"$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\" ledgectl claude-hook 2>/dev/null || true",
             "async": true,
             "timeout": 5
           }
@@ -65,7 +65,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$HOME/.local/bin/ledgectl\" claude-hook 2>/dev/null || true",
+            "command": "PATH=\"$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\" ledgectl claude-hook 2>/dev/null || true",
             "async": true,
             "timeout": 5
           }
@@ -77,7 +77,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$HOME/.local/bin/ledgectl\" claude-hook 2>/dev/null || true",
+            "command": "PATH=\"$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\" ledgectl claude-hook 2>/dev/null || true",
             "async": true,
             "timeout": 5
           }
@@ -89,7 +89,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$HOME/.local/bin/ledgectl\" claude-hook 2>/dev/null || true",
+            "command": "PATH=\"$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\" ledgectl claude-hook 2>/dev/null || true",
             "async": true,
             "timeout": 5
           }
@@ -101,7 +101,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$HOME/.local/bin/ledgectl\" claude-hook 2>/dev/null || true",
+            "command": "PATH=\"$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\" ledgectl claude-hook 2>/dev/null || true",
             "async": true,
             "timeout": 5
           }
@@ -113,7 +113,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$HOME/.local/bin/ledgectl\" claude-hook 2>/dev/null || true",
+            "command": "PATH=\"$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\" ledgectl claude-hook 2>/dev/null || true",
             "async": true,
             "timeout": 5
           }
@@ -125,7 +125,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$HOME/.local/bin/ledgectl\" claude-hook 2>/dev/null || true",
+            "command": "PATH=\"$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\" ledgectl claude-hook 2>/dev/null || true",
             "async": true,
             "timeout": 5
           }
@@ -137,7 +137,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$HOME/.local/bin/ledgectl\" claude-hook 2>/dev/null || true",
+            "command": "PATH=\"$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\" ledgectl claude-hook 2>/dev/null || true",
             "async": true,
             "timeout": 5
           }
@@ -149,7 +149,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$HOME/.local/bin/ledgectl\" claude-hook 2>/dev/null || true",
+            "command": "PATH=\"$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\" ledgectl claude-hook 2>/dev/null || true",
             "async": true,
             "timeout": 5
           }

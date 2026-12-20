@@ -53,10 +53,17 @@ Tap a row to bring the terminal app of that session to the front. The app only b
 
 ### Add the hooks
 
-The hooks ship as a Claude Code plugin, `ledge`, in `claude-plugin/`. The repository root is a local plugin marketplace with the same name. Neither the app nor `ledgectl` writes your Claude Code settings.
+The hooks ship as a Claude Code plugin, `ledge`, in `claude-plugin/`. The repository root is a plugin marketplace with the same name. Neither the app nor `ledgectl` writes your Claude Code settings.
 
-1. Run `make app` and `make install`. The plugin runs `$HOME/.local/bin/ledgectl`, so keep the default `BINDIR`.
-2. Add the marketplace and install the plugin:
+1. Install `ledgectl`. With Homebrew, `brew install --cask alanjose10/ledge/ledge` links it into the Homebrew `bin` folder. With a source build, run `make app` and `make install`, and keep the default `BINDIR` (`~/.local/bin`).
+2. Add the marketplace and install the plugin. On a Mac with no copy of the repository, add the marketplace from GitHub:
+
+   ```sh
+   claude plugin marketplace add alanjose10/ledge
+   claude plugin install ledge@ledge
+   ```
+
+   With a local clone, add the marketplace from its path instead:
 
    ```sh
    claude plugin marketplace add /path/to/this/repository
@@ -80,9 +87,9 @@ The hooks ship as a Claude Code plugin, `ledge`, in `claude-plugin/`. The reposi
    Claude Code doesn't merge a plugin hook with the same hook in your settings, so each event would run twice.
 4. Start a new Claude Code session. `/plugin` shows `ledge` with 13 hooks.
 
-Claude Code reads the plugin straight from the repository and doesn't copy it, so a change to `claude-plugin/` takes effect at the next session start.
+With a local path, Claude Code reads the plugin straight from the repository and doesn't copy it, so a change to `claude-plugin/` takes effect at the next session start. With the GitHub marketplace, run `claude plugin marketplace update ledge` to get a newer version of the plugin.
 
-Each hook entry runs `"$HOME/.local/bin/ledgectl" claude-hook 2>/dev/null || true` and has `"async": true`, so Claude Code doesn't wait for it. While the binary is missing, for example during `make app`, the hook prints nothing and exits with `0`. `ledgectl claude-hook` never prints, always exits with `0`, and stops after 400 ms. When the app isn't running, the hook does nothing.
+Each hook entry runs `PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH" ledgectl claude-hook 2>/dev/null || true` and has `"async": true`, so Claude Code doesn't wait for it. The hook looks for `ledgectl` in `~/.local/bin` first, so a source build with `make install` wins over a Homebrew install. Then it looks in `/opt/homebrew/bin` and `/usr/local/bin`, because a hook can get a short `PATH`, and last in the inherited `PATH`. While the binary is missing, for example during `make app`, the hook prints nothing and exits with `0`. `ledgectl claude-hook` never prints, always exits with `0`, and stops after 400 ms. When the app isn't running, the hook does nothing.
 
 ### What leaves the hook
 
