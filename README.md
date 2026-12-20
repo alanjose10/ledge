@@ -17,6 +17,8 @@ brew install --cask alanjose10/ledge/ledge
 open -a Ledge
 ```
 
+Homebrew asks once whether to trust the tap. Answer `y`.
+
 This puts `Ledge.app` in `/Applications` and links `ledgectl` into `/opt/homebrew/bin`, so it's on your `PATH`. The cask needs an Apple silicon Mac. On an Intel Mac, build from source.
 
 Ledge is self-signed and isn't notarized by Apple, so Gatekeeper would block a downloaded copy. Before the cask moves the app into place, it runs `xattr -dr com.apple.quarantine` on `Ledge.app`. That removes the quarantine flag from the app, so macOS opens it without the "can't be checked for malicious software" prompt and doesn't scan it with Gatekeeper. Only install it if you trust this repository. Every release has the same signing certificate, so Input Monitoring and Accessibility stay granted after `brew upgrade`.
