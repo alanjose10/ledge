@@ -481,6 +481,52 @@ private final class Fixture {
         #expect(absent.stderr.isEmpty)
     }
 
+    // Checks the plugin command through sh: with no ledgectl in the home, a folder on the inherited PATH supplies it.
+    // A Homebrew link in /opt/homebrew/bin or /usr/local/bin comes first, and it also honours LEDGE_SOCKET.
+    @Test func pluginCommandFindsLedgectlOnPath() async throws {
+        let fixture = try Fixture()
+        defer { fixture.stop() }
+        let home = fixture.folder + "/home"
+        let bin = fixture.folder + "/bin"
+        try FileManager.default.createDirectory(atPath: home, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(atPath: bin, withIntermediateDirectories: true)
+        let binary = Bundle(for: Token.self).bundleURL.deletingLastPathComponent().appendingPathComponent("ledgectl")
+        try FileManager.default.createSymbolicLink(atPath: bin + "/ledgectl", withDestinationPath: binary.path(percentEncoded: false))
+
+        // The command exits with 0, prints nothing and makes the session row.
+        let payload = #"{"session_id":"Path-1","hook_event_name":"UserPromptSubmit"}"#
+        let environment = ["HOME": home, "PATH": bin + ":/usr/bin:/bin", "LEDGE_SOCKET": fixture.socket]
+        let result = try shell(ClaudeHookCLI.pluginCommand, stdin: payload, environment: environment, folder: fixture.folder)
+        #expect(result.status == 0)
+        #expect(result.stdout.isEmpty)
+        #expect(result.stderr.isEmpty)
+        #expect(await fixture.store.get(Topic("claude.session.path-1")!) != nil)
+    }
+
+    // Checks the order: the ledgectl in ~/.local/bin runs, not a ledgectl in a folder of the inherited PATH.
+    @Test func pluginCommandPrefersHomeLink() async throws {
+        let fixture = try Fixture()
+        defer { fixture.stop() }
+        let home = fixture.folder + "/home"
+        let bin = fixture.folder + "/bin"
+        try FileManager.default.createDirectory(atPath: home + "/.local/bin", withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(atPath: bin, withIntermediateDirectories: true)
+        let binary = Bundle(for: Token.self).bundleURL.deletingLastPathComponent().appendingPathComponent("ledgectl")
+        try FileManager.default.createSymbolicLink(atPath: home + "/.local/bin/ledgectl", withDestinationPath: binary.path(percentEncoded: false))
+        let marker = fixture.folder + "/wrong-ledgectl-ran"
+        let decoy = "#!/bin/sh\ntouch '\(marker)'\n"
+        FileManager.default.createFile(atPath: bin + "/ledgectl", contents: Data(decoy.utf8), attributes: [.posixPermissions: 0o755])
+
+        // The home link reaches the server, and the decoy on the PATH never runs.
+        let payload = #"{"session_id":"Order-1","hook_event_name":"UserPromptSubmit"}"#
+        let environment = ["HOME": home, "PATH": bin + ":/usr/bin:/bin", "LEDGE_SOCKET": fixture.socket]
+        let result = try shell(ClaudeHookCLI.pluginCommand, stdin: payload, environment: environment, folder: fixture.folder)
+        #expect(result.status == 0)
+        #expect(result.stderr.isEmpty)
+        #expect(await fixture.store.get(Topic("claude.session.order-1")!) != nil)
+        #expect(!FileManager.default.fileExists(atPath: marker))
+    }
+
     // Checks that ledgectl finds the socket of a private home with no LEDGE_SOCKET.
     @Test func privateHomeFindsSocket() throws {
         let fixture = try Fixture(homeName: "home")

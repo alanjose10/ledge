@@ -4,7 +4,10 @@
 
 ## ledgectl
 
-`ledgectl` is the command line client for the app. It lives at `build/Ledge.app/Contents/MacOS/ledgectl`. Run `make app` and then `make install` to put a link to it in `~/.local/bin`, and make sure `~/.local/bin` is on your `PATH`.
+`ledgectl` is the command line client for the app. It lives in `Ledge.app/Contents/MacOS/ledgectl`.
+
+- After `brew install --cask alanjose10/ledge/ledge`, Homebrew links `ledgectl` into its `bin` folder (`/opt/homebrew/bin` or `/usr/local/bin`), so it's already on your `PATH`.
+- With a source build, it lives at `build/Ledge.app/Contents/MacOS/ledgectl`. Run `make app` and then `make install` to put a link to it in `~/.local/bin`, and make sure `~/.local/bin` is on your `PATH`.
 
 ```sh
 ledgectl ping                                         # prints ok when the app runs

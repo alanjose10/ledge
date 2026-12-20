@@ -196,8 +196,10 @@ private func entry(_ name: String, _ value: JSONValue) -> StateEntry {
         }
         #expect(Array(root.keys) == ["hooks"])
         #expect(Set(hooks.keys) == Set(ClaudeHookCLI.events))
+        // The command finds the dev link first, then a Homebrew link, then the inherited PATH.
         // A hook whose binary is absent (during `make app`) must still exit with 0 and print nothing.
-        #expect(ClaudeHookCLI.pluginCommand == #""$HOME/.local/bin/ledgectl" claude-hook 2>/dev/null || true"#)
+        #expect(ClaudeHookCLI.pluginCommand
+            == #"PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH" ledgectl claude-hook 2>/dev/null || true"#)
         let group: JSONValue = .array([.object(["hooks": .array([.object([
             "type": .string("command"), "command": .string(ClaudeHookCLI.pluginCommand),
             "async": .bool(true), "timeout": .number(5),

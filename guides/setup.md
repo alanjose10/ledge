@@ -1,6 +1,6 @@
 # Installation and development
 
-[← Ledge](../README.md) · [Build and run](#build-and-run) · [Signature and permissions](#signature-and-permissions) · [Run an isolated instance](#run-an-isolated-instance) · [Draw the pages to PNG files](#draw-the-pages-to-png-files)
+[← Ledge](../README.md) · [Build and run](#build-and-run) · [Signature and permissions](#signature-and-permissions) · [Run an isolated instance](#run-an-isolated-instance) · [Draw the pages to PNG files](#draw-the-pages-to-png-files) · [Make a release](#make-a-release)
 
 ## Build and run
 
@@ -128,3 +128,39 @@ open "$out"
 ```
 
 For the usage tile, set `LEDGE_SNAPSHOT_USAGE` to a JSON file with [sample provider data](usage.md#claude-and-codex-side-by-side). The test uses local app icons and a placeholder for web content. The README image includes a separate signed-out capture of YouTube Music and custom Chrome icons. The sample uses SF Symbols for both Chrome buttons. Both buttons open Chrome with its default profile behavior.
+
+## Make a release
+
+A release is an arm64 app in a zip on the GitHub releases of `alanjose10/ledge`, and a Homebrew cask in the tap repo `alanjose10/homebrew-ledge`.
+
+Use the same signature identity for each release. macOS ties the Input Monitoring and Accessibility permissions to the leaf certificate of the signature. A different certificate makes macOS ask each user again. The release script refuses an ad-hoc signature.
+
+Back up the identity before the first release:
+
+1. Open Keychain Access and find the certificate `Ledge Signing` in the login keychain.
+2. Expand it, and make sure that it has its private key.
+3. Select the certificate and its key, and choose **File > Export Items…**.
+4. Save the file as `.p12` with a strong password. Keep the file and the password in a safe place.
+
+To make a release:
+
+1. Set the new version, for example `0.2.0`. The script writes it into the bundle. Also update `Resources/Info.plist`, so that source builds show the same version.
+2. Commit the change, and push it to `main`.
+3. Build and check the release locally:
+
+   ```sh
+   CODESIGN_IDENTITY="Ledge Signing" scripts/release.sh 0.2.0
+   ```
+
+   The script builds `build/Ledge.app` for arm64 only, and verifies the signature. Run it on an Apple silicon Mac. An x86_64 build gives linker warnings, so a release has no Intel build. The script stops if the designated requirement does not name the leaf certificate. Then it writes `build/release/Ledge-0.2.0.zip` and the cask `build/release/ledge.rb` with the SHA-256 of the zip.
+4. Publish the release:
+
+   ```sh
+   CODESIGN_IDENTITY="Ledge Signing" scripts/release.sh 0.2.0 --publish
+   ```
+
+   With `--publish`, the script first checks that the work tree is clean, that `HEAD` is `origin/main`, and that the tag `v0.2.0` does not exist on `origin`. After the build, it runs `gh release create v0.2.0` with the zip. `gh` makes the tag at the `HEAD` commit, so you do not push a tag yourself.
+5. Copy `build/release/ledge.rb` to `Casks/ledge.rb` in `alanjose10/homebrew-ledge`, then commit and push it.
+6. Check the result with `brew update` and `brew upgrade --cask ledge`.
+
+The cask template is `packaging/Casks/ledge.rb`. `brew uninstall` and `brew upgrade` send **Quit** to each app with the bundle identifier `io.github.alanjose10.Ledge`. This includes a source build that runs from `build/Ledge.app`.

@@ -301,9 +301,12 @@ public enum ClaudeHookCLI {
     /// The process ends at this time, whatever it waits for.
     public static let deadline: DispatchTimeInterval = .milliseconds(400)
 
-    /// The command of each hook in the plugin. It runs the `ledgectl` that `make install` links with the default
-    /// `BINDIR`. With no binary (during `make app`) the shell would print an error and exit with 127.
-    public static let pluginCommand = #""$HOME/.local/bin/ledgectl" claude-hook 2>/dev/null || true"#
+    /// The command of each hook in the plugin. The search order for `ledgectl` is the `make install` link in
+    /// `~/.local/bin`, then the Homebrew links in `/opt/homebrew/bin` and `/usr/local/bin`, then the inherited PATH.
+    /// The fixed folders come first, because a hook can get a short PATH. With no binary (during `make app`)
+    /// the shell would print an error and exit with 127, so the redirect and `|| true` stop both.
+    public static let pluginCommand =
+        #"PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH" ledgectl claude-hook 2>/dev/null || true"#
 
     /// The request for one hook payload, or nil to send nothing.
     /// No `JSONValue` of the payload is made, so a large or deep `tool_input` never reaches a recursive decode.

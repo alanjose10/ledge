@@ -8,18 +8,37 @@ Ledge turns the Corsair Xeneon Edge into a touch dashboard for macOS. See your n
 
 ## Quick start
 
-Use macOS 15 or later and Swift 6. Run these commands from the repository root.
+Ledge needs macOS 15 or later.
+
+### Install with Homebrew
+
+```sh
+brew install --cask alanjose10/ledge/ledge
+open -a Ledge
+```
+
+This puts `Ledge.app` in `/Applications` and links `ledgectl` into `/opt/homebrew/bin`, so it's on your `PATH`. The cask needs an Apple silicon Mac. On an Intel Mac, build from source.
+
+Ledge is self-signed and isn't notarized by Apple, so Gatekeeper would block a downloaded copy. Before the cask moves the app into place, it runs `xattr -dr com.apple.quarantine` on `Ledge.app`. That removes the quarantine flag from the app, so macOS opens it without the "can't be checked for malicious software" prompt and doesn't scan it with Gatekeeper. Only install it if you trust this repository. Every release has the same signing certificate, so Input Monitoring and Accessibility stay granted after `brew upgrade`.
+
+`brew uninstall --cask ledge` quits the app and removes it. `brew uninstall --zap --cask ledge` also deletes `~/.config/ledge` (your layout and state), the app's cache, web data and preferences.
+
+### Build from source
+
+Use Swift 6 and run these commands from the repository root.
 
 ```sh
 make app
 open build/Ledge.app
 ```
 
+### First run
+
 1. Choose **Display** from the grid menu to select a secondary display. With one display, Ledge opens a half-size simulator.
 2. Grant **Input Monitoring** for touch on the Edge. Reopen the menu after you grant access.
 3. Tap a tile to use it. Swipe left or right to change pages. Use **Unlock Edge** to keep the dashboard on just one Space.
 
-For regular builds, [set up a stable signing identity](guides/setup.md#signature-and-permissions). The default ad-hoc signature changes on each build, so macOS drops Input Monitoring and Accessibility access.
+If you build from source regularly, [set up a stable signing identity](guides/setup.md#signature-and-permissions). The default ad-hoc signature changes on each build, so macOS drops Input Monitoring and Accessibility access.
 
 ## Make it yours
 
@@ -27,15 +46,14 @@ Choose **Open Layout File** in the menu bar. Ledge creates `~/.config/ledge/layo
 
 Each page has **32 columns × 9 rows**. A frame gives `[x, y, width, height]` in cells from the top left. See [widget sizes and actions](guides/layout.md#widget-sizes) before you add a tile.
 
-To update the default note, run these commands in a terminal while Ledge is open.
+To update the default note, run these commands in a terminal while Ledge is open. With a source build, run `make install` first and use `~/.local/bin/ledgectl` if `~/.local/bin` isn't on your `PATH`.
 
 ```sh
-make install
-~/.local/bin/ledgectl ping
-~/.local/bin/ledgectl publish note '"Hello from Ledge"'
+ledgectl ping
+ledgectl publish note '"Hello from Ledge"'
 ```
 
-If a change fails, check the menu bar warning or run `~/.local/bin/ledgectl layout problems`. Ledge keeps the last valid layout if it cannot load the file.
+If a change fails, check the menu bar warning or run `ledgectl layout problems`. Ledge keeps the last valid layout if it cannot load the file.
 
 ## Guides
 
@@ -56,6 +74,7 @@ Ledge uses a local Unix socket. Weather and GitHub tiles contact their providers
 <details>
 <summary>Socket access, trusted actions, network requests and keyboard input</summary>
 
+- The Homebrew cask removes the `com.apple.quarantine` flag from `Ledge.app` at install time, because the app is self-signed and not notarized. Gatekeeper then never checks the app. The release zip and the cask's SHA-256 come from this repository's GitHub releases.
 - `LEDGE_HOME` comes from the environment of the process that starts the app. That process is trusted, as the layout file is, and no socket request can change it.
 - The app has no network port. `ledgectl` talks to the app through a Unix socket, `ledge.sock`, in the config folder.
 - The socket has mode `0600` and the config folder has mode `0700`, so only your user can connect.
