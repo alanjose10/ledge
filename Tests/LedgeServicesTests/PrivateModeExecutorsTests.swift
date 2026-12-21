@@ -10,7 +10,7 @@ import LedgeCore
     private func runner(pages: RecordingPages? = nil) -> ActionRunner {
         ActionRunner(
             workspace: PrivateModeWorkspace(), keys: PrivateModeKeystrokes(), commands: PrivateModeCommands(),
-            media: PrivateModeMedia(), pages: { pages })
+            pages: { pages }, layoutFileURL: URL(fileURLWithPath: "/tmp/Ledge/layout.json"))
     }
 
     private func failure(_ result: Result<Void, ActionError>) -> ActionError? {
@@ -24,17 +24,10 @@ import LedgeCore
         #expect(failure(result) == off)
     }
 
-    // Checks that a media action from the socket fails with a fixed cause in private mode.
-    @Test func mediaFails() async {
-        let result = await runner().run(.media(.toggle), origin: .socket)
-        #expect(failure(result) == off)
-        // The permission request does nothing and returns.
-        await PrivateModeMedia().requestPermission()
-    }
-
-    // Checks that a tap on shell, shortcut, open-app or open-url fails with the same fixed cause.
+    // All actions that affect the Mac session fail with the same fixed cause.
     @Test func sessionActionsFail() async {
         let actions: [Action] = [
+            .openLayout,
             .shell(command: "true", cwd: nil), .shortcut(name: "x"),
             .openApp(bundleID: "com.apple.Safari", path: nil), .openURL(URL(string: "https://example.com")!),
         ]

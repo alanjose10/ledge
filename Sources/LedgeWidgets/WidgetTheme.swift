@@ -37,6 +37,7 @@ public enum WidgetTheme {
     static let gray = Color(red: 0.56, green: 0.56, blue: 0.58)
     /// The pulse of a finished timer. A fixed color, because the timer config has no color field.
     static let timerFinished = orange
+    static let timerMenuShade = Color.black.opacity(0.46)
 
     static func tileShape(unit: CGFloat) -> RoundedRectangle {
         RoundedRectangle(cornerRadius: cornerRadius * unit, style: .continuous)

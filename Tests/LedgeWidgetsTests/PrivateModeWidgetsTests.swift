@@ -45,7 +45,7 @@ private func web(_ config: JSONValue) -> PlacedWidget {
         registerBuiltIns(off, loadsWebPages: false)
         #expect(real.keepsLoaded(type: WebWidget.type))
         #expect(!off.keepsLoaded(type: WebWidget.type))
-        #expect(!real.keepsLoaded(type: ClockWidget.type))
+        #expect(!real.keepsLoaded(type: TimerWidget.type))
         #expect(!real.keepsLoaded(type: "core.none"))
     }
 

@@ -65,7 +65,7 @@ private func entries(_ layout: ValidatedLayout?) -> [OpenWebTileEntry] {
     // A widget of another type is ignored, also when its config has a url and keepData true.
     @Test func nonWebWidgetIsIgnored() {
         let config: JSONValue = .object(["url": .string("https://a.example"), "keepData": .bool(true)])
-        #expect(entries(layout([("Main", [other("t", type: "core.text", config: config)])])).isEmpty)
+        #expect(entries(layout([("Main", [other("t", type: "core.timer", config: config)])])).isEmpty)
     }
 
     // A web tile with a layout problem or a config that does not decode gives no entry, because no tile shows.

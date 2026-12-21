@@ -9,6 +9,48 @@ private func json(_ text: String) -> JSONValue {
 }
 
 @Suite struct TimerStateTests {
+    // A time choice waits for a tap and keeps the original default until reset.
+    @Test func presetWaitsForTap() throws {
+        let saved = json(#"{"state":"ready","duration":120,"defaultMinutes":25}"#)
+        let ready = try #require(TimerState(value: saved))
+        #expect(ready.value == saved)
+        #expect(ready.advanced(now: t.addingTimeInterval(3600)) == ready)
+        #expect(ready.adjusted(toMinutes: 25) == ready)
+        #expect(ready.adjusted(toMinutes: 2) == .idle)
+        let started = ready.toggled(now: t, duration: 1500)
+        #expect(started.value?["endsAt"] == .number(t.timeIntervalSince1970 + 120))
+        let paused = started.toggled(now: t.addingTimeInterval(30), duration: 1500)
+        #expect(paused.value?["left"] == .number(90))
+        let resumed = paused.toggled(now: t.addingTimeInterval(60), duration: 1500)
+        let end = t.addingTimeInterval(150)
+        let finished = resumed.advanced(now: end)
+        #expect(finished.value?["state"] == .string("finished"))
+        #expect(finished.toggled(now: end, duration: 1500) == .idle)
+        for state in [ready, started, paused, resumed, finished] {
+            let value = try #require(state.value)
+            #expect(TimerState(value: value) == state)
+            #expect(value["duration"] == .number(120))
+            #expect(value["defaultMinutes"] == .number(25))
+            #expect(state.adjusted(toMinutes: 25) == state)
+            #expect(state.adjusted(toMinutes: nil) == state)
+            #expect(state.adjusted(toMinutes: 30) == .idle)
+            #expect(state.reset().value == nil)
+        }
+    }
+
+    // A saved choice must have a valid default and a duration from the menu.
+    @Test func invalidPresetData() {
+        for invalid in ["0", "1441", "1.25", "1e40", "null", "true", #""25""#] {
+            let value = json(#"{"state":"running","duration":120,"endsAt":1797000120,"defaultMinutes":\#(invalid)}"#)
+            #expect(TimerState(value: value) == nil)
+        }
+        #expect(TimerState(value: json(#"{"state":"ready","duration":120}"#)) == nil)
+        for seconds in [60.5, 180, 86_400] {
+            let value = json(#"{"state":"ready","duration":\#(seconds),"defaultMinutes":25}"#)
+            #expect(TimerState(value: value) == nil)
+        }
+    }
+
     // Checks the 12 cells of the state table: toggle, reset and end time for each of the four states.
     @Test func tableRows() {
         let idle = TimerState.idle

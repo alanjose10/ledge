@@ -54,6 +54,15 @@ public struct Attention: Codable, Sendable {
             self.thread = thread
         }
 
+        public func elapsedText(now: Date) -> String {
+            // A date from a local feed can exceed the range of Int.
+            let interval = now.timeIntervalSince(since)
+            let seconds = interval > 0 ? Int(min(interval, 100 * 365 * 86_400)) : 0
+            if seconds < 60 { return "\(seconds)s" }
+            if seconds < 3600 { return "\(seconds / 60)m" }
+            return "\(seconds / 3600)h \(seconds % 3600 / 60)m"
+        }
+
         public var link: URL? {
             guard let environment, !thread.isEmpty, thread != ".", thread != "..", thread.utf8.count <= 512,
                 let segment = thread.addingPercentEncoding(withAllowedCharacters:

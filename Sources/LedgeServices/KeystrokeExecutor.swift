@@ -55,18 +55,6 @@ public enum AccessibilityPermission {
     public static let settingsURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
 }
 
-public protocol AccessibilityChecking: Sendable {
-    /// Never shows the Accessibility prompt.
-    func isGranted() -> Bool
-}
-
-/// Reads the permission with `AXIsProcessTrusted()`, which shows no prompt.
-public struct SystemAccessibility: AccessibilityChecking {
-    public init() {}
-
-    public func isGranted() -> Bool { AccessibilityPermission.isGranted }
-}
-
 /// The virtual key codes of the US ANSI layout (kVK_ANSI_* and kVK_* in Carbon's Events.h).
 public enum KeyCodeMap {
     public static func keyCode(for key: KeyChord.Key) -> CGKeyCode? {

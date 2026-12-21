@@ -1,7 +1,7 @@
 import LedgeCore
 import SwiftUI
 
-/// A countdown that follows `timer.<widget id>` (spec 5.6). A tap sends `toggle`; a hold sends `reset`.
+/// A countdown that follows `timer.<widget id>`.
 public enum TimerWidget: BuiltInWidget {
     public static let type = "core.timer"
     public static let displayName = "Timer"
@@ -25,17 +25,28 @@ public enum TimerWidget: BuiltInWidget {
         var left: TimeInterval
         /// The elapsed part of the duration, from 0 to 1.
         var progress: Double
+
+        var tapLabel: String {
+            switch phase {
+            case .idle: "Start"
+            case .running: "Pause"
+            case .paused: "Resume"
+            case .finished: "Reset"
+            }
+        }
     }
 
     static func display(state: TimerState?, minutes: Int, now: Date) -> Display {
         switch state ?? .idle {
         case .idle:
             return Display(phase: .idle, left: TimeInterval(minutes) * 60, progress: 0)
-        case .running(let duration, let endsAt):
+        case .ready(let duration, _):
+            return Display(phase: .idle, left: duration, progress: 0)
+        case .running(let duration, let endsAt, _):
             // A wall clock that stepped back gives more time than the duration; the tile shows the duration.
             let left = min(max(endsAt.timeIntervalSince(now), 0), duration)
             return Display(phase: .running, left: left, progress: progress(duration: duration, left: left))
-        case .paused(let duration, let left):
+        case .paused(let duration, let left, _):
             return Display(phase: .paused, left: left, progress: progress(duration: duration, left: left))
         case .finished:
             return Display(phase: .finished, left: 0, progress: 1)
@@ -67,8 +78,14 @@ public enum TimerWidget: BuiltInWidget {
     }
 
     /// The font size of the time in grid units. A narrow tile has room for `H:MM:SS` only at a small size.
-    static func timeSize(for size: GridSize) -> CGFloat {
-        if size.columns <= 2 { return size.rows <= 2 ? 32 : 44 }
+    static func timeSize(for size: GridSize, seconds: TimeInterval = 0) -> CGFloat {
+        if !showsDetail(size) {
+            // Match the countdown at the instant that a partial second rounds up to a full hour.
+            let hours = seconds.rounded(.up) / 3600
+            if hours >= 10 { return 21 }
+            return hours >= 1 ? 25 : 36
+        }
+        if size.columns <= 2 { return 44 }
         return size.rows >= 3 ? 90 : 64
     }
 
@@ -90,6 +107,7 @@ private struct TimerTile: View {
     @State private var busy = false
     @State private var failed = false
     @State private var pulsing = false
+    @Environment(\.timerMenu) private var timerMenu
 
     init(
         config: TimerConfig, id: String, size: GridSize, unit: CGFloat, actions: any ActionDispatching,
@@ -107,13 +125,13 @@ private struct TimerTile: View {
         observer?.entry.flatMap { TimerState(value: $0.value) }
     }
 
-    private var timeSize: CGFloat { TimerWidget.timeSize(for: size) }
+    private var compact: Bool { !TimerWidget.showsDetail(size) }
 
     var body: some View {
         let state = timerState
         PressTracker(onTap: { run(.toggle) }, onHold: hold, onCancel: { pulsing = false }) { isPressed in
             Group {
-                if case .running(let duration, let endsAt) = state {
+                if case .running(let duration, let endsAt, _) = state {
                     TimelineView(.periodic(from: TimerWidget.tickStart(duration: duration, endsAt: endsAt), by: 1)) { timeline in
                         face(TimerWidget.display(state: state, minutes: config.minutes, now: timeline.date))
                     }
@@ -122,14 +140,14 @@ private struct TimerTile: View {
                     face(TimerWidget.display(state: state, minutes: config.minutes, now: .now))
                 }
             }
-            .padding(WidgetTheme.padding * unit)
+            .padding((compact ? 14 : WidgetTheme.padding) * unit)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())
             .background {
                 if case .finished = state {
                     WidgetTheme.tileShape(unit: unit)
                         .fill(WidgetTheme.timerFinished)
-                        .phaseAnimator([0.3, 0.9]) { layer, opacity in
+                        .phaseAnimator(compact ? [0.06, 0.25] : [0.3, 0.9]) { layer, opacity in
                             layer.opacity(opacity)
                         } animation: { _ in
                             .easeInOut(duration: 0.8)
@@ -144,7 +162,7 @@ private struct TimerTile: View {
     }
 
     @ViewBuilder private func face(_ display: TimerWidget.Display) -> some View {
-        if TimerWidget.showsDetail(size) {
+        if !compact {
             VStack(alignment: .leading, spacing: 8 * unit) {
                 HStack(spacing: 8 * unit) {
                     TileCaption(
@@ -160,7 +178,7 @@ private struct TimerTile: View {
                 }
                 Spacer(minLength: 0)
                 HStack(spacing: 12 * unit) {
-                    time(display, size: timeSize)
+                    time(display)
                     if size.columns >= 4 {
                         Spacer(minLength: 0)
                         actionSymbol(display.phase, side: 48 * unit)
@@ -177,18 +195,25 @@ private struct TimerTile: View {
                     .stroke(color(display.phase), style: StrokeStyle(lineWidth: 8 * unit, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 VStack(spacing: 4 * unit) {
-                    time(display, size: timeSize)
-                    actionSymbol(display.phase, side: 26 * unit)
+                    time(display)
+                    actionSymbol(display.phase, side: 30 * unit)
                 }
                 .padding(.horizontal, 11 * unit)
             }
             .aspectRatio(1, contentMode: .fit)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: "\(display.tapLabel) \(config.label)"))
+            .accessibilityValue(Text(verbatim: TimerWidget.timeText(display.left)))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { run(.toggle) }
+            .accessibilityAction(named: "Choose duration or reset") { openMenu() }
+            .help("Hold to choose a duration or reset the timer.")
         }
     }
 
     private func actionSymbol(_ phase: TimerWidget.Display.Phase, side: CGFloat) -> some View {
-        let tint = phase == .paused ? WidgetTheme.primary : color(phase)
+        let tint = phase == .paused && !compact ? WidgetTheme.primary : color(phase)
         let symbol = switch phase {
         case .idle, .paused: "play.fill"
         case .running: "pause.fill"
@@ -202,10 +227,11 @@ private struct TimerTile: View {
             .accessibilityHidden(true)
     }
 
-    private func time(_ display: TimerWidget.Display, size: CGFloat) -> some View {
-        Text(verbatim: TimerWidget.timeText(display.left))
-            .font(.system(size: size * unit, weight: .medium, design: .rounded).monospacedDigit())
-            .foregroundStyle(display.phase == .paused ? WidgetTheme.secondary : WidgetTheme.primary)
+    private func time(_ display: TimerWidget.Display) -> some View {
+        let fontSize = TimerWidget.timeSize(for: size, seconds: display.left)
+        return Text(verbatim: TimerWidget.timeText(display.left))
+            .font(.system(size: fontSize * unit, weight: .medium, design: .rounded).monospacedDigit())
+            .foregroundStyle(display.phase == .paused && !compact ? WidgetTheme.secondary : WidgetTheme.primary)
             .lineLimit(1)
             .minimumScaleFactor(0.4)
     }
@@ -235,8 +261,8 @@ private struct TimerTile: View {
     private func color(_ phase: TimerWidget.Display.Phase) -> Color {
         switch phase {
         case .idle, .running: WidgetTheme.highlight
-        case .paused: WidgetTheme.gray
-        case .finished: WidgetTheme.primary
+        case .paused: compact ? WidgetTheme.orange : WidgetTheme.gray
+        case .finished: compact ? WidgetTheme.timerFinished : WidgetTheme.primary
         }
     }
 
@@ -254,7 +280,16 @@ private struct TimerTile: View {
         }
     }
 
+    private func openMenu() {
+        let duration = timerState?.duration ?? TimeInterval(config.minutes) * 60
+        timerMenu.wrappedValue = TimerMenuRequest(id: id, config: config, duration: duration, run: run)
+    }
+
     private func hold() async {
+        if compact {
+            openMenu()
+            return
+        }
         run(.reset)
         pulsing = true
         try? await Task.sleep(for: .milliseconds(100))

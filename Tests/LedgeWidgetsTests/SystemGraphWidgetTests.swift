@@ -15,15 +15,16 @@ import LedgeCore
             {"version": 1, "grid": {"columns": 32, "rows": 9}, "pages": [
               {"name": "A", "widgets": [
                 {"id": "graph", "type": "core.system-graph", "frame": [0, 0, 6, 4]},
-                {"id": "clock", "type": "core.clock", "frame": [6, 0, 4, 2]}]},
+                {"id": "timer", "type": "core.timer", "frame": [6, 0, 4, 2]}]},
               {"name": "B", "widgets": [
-                {"id": "note", "type": "core.text", "frame": [0, 0, 4, 2], "config": {"topic": "note"}}]}]}
+                {"id": "volume", "type": "core.slider", "frame": [0, 0, 4, 2], "config": {"control": "volume"}}]}]}
             """
         let layout = try LayoutLoader.load(Data(json.utf8), sizeRule: registry.sizeRule(for:)).get()
+        #expect(layout.pages.flatMap(\.widgets).allSatisfy { registry.problem(for: $0) == nil })
         let rendered = layout.renderedWidgets(pageIndex: 1, keepsLoaded: registry.keepsLoaded(type:))
         let graph = try #require(rendered.first { $0.widget.spec.id == "graph" })
         #expect(!graph.shown)
-        #expect(!rendered.contains { $0.widget.spec.id == "clock" })
+        #expect(!rendered.contains { $0.widget.spec.id == "timer" })
     }
 
     // Checks the busy part between two readings, and the readings that give no value.

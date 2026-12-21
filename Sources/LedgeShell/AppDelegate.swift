@@ -29,10 +29,6 @@ private final class LayoutProblemBox: Sendable {
     private var layoutStore: LayoutStore?
     private var stateService: StateService?
     private var socketServer: SocketServer?
-    /// Nil when the poll did not start: in a second instance and with no usable config folder.
-    private var nowPlaying: NowPlayingService?
-    /// The task that starts the poll. The quit path waits for it, so that `stop` cannot run before `start`.
-    private var nowPlayingStart: Task<Void, Never>?
     /// Nil in private mode, which makes no network request, and when the app did not start the service.
     private var weather: WeatherService?
     private var weatherStart: Task<Void, Never>?
@@ -120,19 +116,6 @@ private final class LayoutProblemBox: Sendable {
 
         let stateService = folderReady ? StateService(directory: directory) : nil
         let store = stateService?.store ?? StateStore()
-        // Private mode makes no Chrome backend, so no AppleScript runs and no prompt can show.
-        let nowPlaying: NowPlayingService?
-        let media: any MediaControlling
-        if mode.pollsNowPlaying {
-            let accessibility = SystemAccessibility()
-            let service = NowPlayingService(
-                store: store, backends: [ChromeBackend(accessibility: accessibility)], accessibility: accessibility)
-            nowPlaying = service
-            media = service
-        } else {
-            nowPlaying = nil
-            media = PrivateModeMedia()
-        }
         let systemKeys: any KeystrokePosting = mode.mayAskForPermission ? SystemKeystrokes() : PrivateModeKeystrokes()
         let keys: any KeystrokePosting
         if mode.makesPanel {
@@ -171,8 +154,8 @@ private final class LayoutProblemBox: Sendable {
             levels[.edgeBrightness] = brightness
         }
         let runner = ActionRunner(
-            workspace: workspace, keys: keys, commands: commands, media: media, pages: { model }, timers: timers,
-            levels: levels)
+            workspace: workspace, keys: keys, commands: commands, pages: { model }, timers: timers,
+            levels: levels, layoutFileURL: layoutStore.fileURL)
         let claude = ClaudeSessionService(store: store)
         let problemBox = layoutProblems
         let handler = LedgeRequestHandler(
@@ -200,12 +183,6 @@ private final class LayoutProblemBox: Sendable {
         }
         self.stateService = stateService
         self.layoutStore = layoutStore
-
-        // After the socket. A second instance returned above; the mode with no config folder starts no poll.
-        if folderReady, let nowPlaying {
-            self.nowPlaying = nowPlaying
-            nowPlayingStart = Task { await nowPlaying.start() }
-        }
 
         if folderReady, mode.fetchesWeather {
             let weather = WeatherService(store: store)
@@ -458,9 +435,7 @@ private final class LayoutProblemBox: Sendable {
         }
     }
 
-    /// Stops the socket server, the now-playing poll, the weather and the calendar service, saves the state, then releases
-    /// the instance lock.
-    /// A second instance quits at once.
+    /// Keep the instance lock until all services stop and the state file is complete.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard !isSecondInstance, let stateService else {
             releaseInstanceLock()
@@ -473,10 +448,6 @@ private final class LayoutProblemBox: Sendable {
         // `stop` blocks until the connections close, so it runs here and not in a task.
         socketServer?.stop()
         socketServer = nil
-        let nowPlaying = self.nowPlaying
-        let startTask = nowPlayingStart
-        self.nowPlaying = nil
-        nowPlayingStart = nil
         let volume = self.volume
         let levelStartTask = levelStart
         self.volume = nil
@@ -499,10 +470,6 @@ private final class LayoutProblemBox: Sendable {
         screenObserver = nil
         brightness = nil
         Task {
-            // A stop before the start would find no poll task, and the start would then begin a poll after the quit.
-            await startTask?.value
-            // Before the state service stops, so that the save includes the deleted now-playing topic.
-            await nowPlaying?.stop()
             await levelStartTask?.value
             await volume?.stop()
             await weatherStartTask?.value

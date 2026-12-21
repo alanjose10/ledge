@@ -1,33 +1,18 @@
 # Layouts and actions
 
-[← Ledge](../README.md) · [Widget sizes](#widget-sizes) · [Buttons](#buttons-and-icons) · [Example](#two-page-example) · [Upgrade a 16×4 layout](#upgrade-an-older-layout) · [Actions](#actions)
+[← Ledge](../README.md) · [Widget sizes](#widget-sizes) · [Buttons](#buttons-and-icons) · [Example](#two-page-example) · [Upgrade an older layout](#upgrade-an-older-layout) · [Actions](#actions)
 
 ## The layout file
 
 Edit `~/.config/ledge/layout.json` to change the dashboard. `XDG_CONFIG_HOME` doesn't change that folder. The same folder holds `state.json` and `ledge.sock`, so keep those two files out of any dotfiles repo.
 
-On the first start, the app creates the folder and writes a default layout. It never replaces a `layout.json` that already exists, so to get the default layout back, delete the file and start the app. The app reloads the file every time you save it.
+On first launch, Ledge creates the folder and a single page named `Main`. The only tile is a 6×3 **Open Layout File** button at the center of the grid. Tap it to open the file in the default macOS app for JSON.
 
-The default layout has one page, `Main`, on the grid of 32 columns and 9 rows:
+Add your own tiles to `widgets` or start with the [two-page example](#two-page-example). You can move, replace or delete the button. For an empty page, set `"widgets": []`. **Open Layout File** stays in the menu bar.
 
-```
-0       4       8              20                 30 32
-+---------------+--------------+---------------------+
-|     clock     |              |     now playing     |
-|               |  Claude Code |                     |
-+-------+-------+  sessions    +------------------+--+
-|  b1   |  b2   |              |   text (note)    |b3|
-|       |       |              |                  |b4|
-+-------+-------+--------------+------------------+--+
-```
+Ledge reloads the file on each save and keeps it on upgrade. To restore the default page, quit Ledge, move `layout.json` to a backup folder and start Ledge again.
 
-- The top band is 5 rows high and the bottom band is 4 rows high. The Claude Code sessions use all 9 rows.
-- A clock, the [Claude Code sessions](sessions.md#claude-code-sessions) and [Now playing](widgets.md#now-playing).
-- Buttons that open macOS apps: Safari (b1), Terminal (b2), Music (b3) and System Settings (b4). b1 and b2 are 4×4, and b3 and b4 are 2×2.
-- A `core.text` tile on the topic `note`. Its placeholder is the command that sets the text:
-  `ledgectl publish note '"Hello"'`.
-
-The default layout has no web widget and no `shell`, `keystroke` or `open-url` action. A first start therefore runs no command, and the app makes no network request of its own.
+The default layout has no web tile, shell command, key event or external URL. Ledge makes no network request of its own on first launch.
 
 The grid is always 32 columns by 9 rows, and every layout must say so with `"grid": { "columns": 32, "rows": 9 }`. Any other grid is an error: "The grid must be 32 columns and 9 rows." Each widget has a frame `[x, y, w, h]` in grid cells, with the origin at the top left cell. Each widget type supports specific sizes.
 
@@ -35,13 +20,8 @@ The grid is always 32 columns by 9 rows, and every layout must say so with `"gri
 
 | Type | Sizes (columns × rows) | Config |
 |---|---|---|
-| `core.clock` | 4×2 or larger | `hour24`, `showSeconds`, `showDate`, `timeZone` |
 | [`core.button`](#buttons-and-icons) | 1×1, 2×2, 3×3, 4×4, 4×2, 6×3 | `icon` (an SF Symbol name, or `app`), `iconApp`, `iconFile`, `label`, `color`, `action` (necessary), `holdAction`, `stateTopic` |
-| [`core.text`](automation.md#topic-widgets) | 2×2 or larger | `topic` (necessary), `placeholder` |
-| [`core.progress`](automation.md#topic-widgets) | 4×2 or larger | `topic` (necessary), `placeholder` |
 | [`core.status-list`](automation.md#topic-widgets) | 6×4 or larger | `topic` (necessary), `placeholder` |
-| [`claude.sessions`](sessions.md#claude-code-sessions) | 8×4 or larger | none |
-| [`core.now-playing`](widgets.md#now-playing) | 6×4 or larger | none |
 | [`core.web`](web.md#web-widget) | 4×2 or larger | `url` (necessary), `refreshSeconds`, `zoom`, `autoplay`, `keepData`, `keyboard`, `sideScroll` |
 | [`core.weather`](widgets.md#weather) | 2×2 or larger | `city` (necessary), `country`, `units` |
 | [`core.calendar`](widgets.md#calendar) | 4×4 or larger | `calendars` |
@@ -82,7 +62,7 @@ For a complete dashboard, see the [README layout](../assets/readme-layout.json).
     {
       "name": "Work",
       "widgets": [
-        { "id": "clock", "type": "core.clock", "frame": [0, 0, 6, 4] },
+        { "id": "system", "type": "core.system-graph", "frame": [0, 0, 6, 4] },
         { "id": "safari", "type": "core.button", "frame": [6, 0, 2, 2],
           "config": { "icon": "safari", "label": "Safari",
                       "action": { "kind": "open-app", "bundleId": "com.apple.Safari" } } },
@@ -96,7 +76,9 @@ For a complete dashboard, see the [README layout](../assets/readme-layout.json).
     {
       "name": "Home",
       "widgets": [
-        { "id": "home-clock", "type": "core.clock", "frame": [0, 0, 8, 4] },
+        { "id": "volume", "type": "core.slider", "frame": [0, 0, 8, 2],
+          "config": { "control": "volume" } },
+        { "id": "timer", "type": "core.timer", "frame": [8, 0, 2, 2] },
         { "id": "back", "type": "core.button", "frame": [30, 7, 2, 2],
           "config": { "icon": "arrow.left", "action": { "kind": "page", "name": "Work" } } }
       ]
@@ -130,6 +112,15 @@ A mistake in the file never stops the app.
 
 ### Upgrade an older layout
 
+Ledge keeps your layout file on upgrade. Run `ledgectl layout problems` to find old tiles.
+
+- Remove `core.clock`, `core.text` and `core.progress` tiles. Each reports `unknown-type`. Other tiles still work. Ledge keeps the values of custom topics.
+- To display custom data, use [Status List](automation.md#topic-widgets) with a frame of at least 6×4. Publish an `items` array with a label and optional detail for each row. A change to the widget type alone will not convert the data.
+- Remove `core.now-playing` tiles and `media` actions. Check `action`, `holdAction` and each step in `multi`. Ledge marks the affected button as invalid and skips all its steps. The `ledgectl media` command is no longer available.
+- Replace `claude.sessions` with [`core.attention`](sessions.md#session-inbox) to keep session details. Keep the same frame and Claude hooks.
+
+To replace just one page, copy the `widgets` array from the [default layout](../Sources/LedgeCore/DefaultLayout.swift) into that page. Check for duplicate widget IDs across pages.
+
 Older versions used a grid of 16 columns and 4 rows. The app doesn't convert those layouts for you. A 16×4 layout now doesn't load, and the menu bar item shows the error "The grid must be 32 columns and 9 rows." To convert one by hand:
 
 - Set `grid` to `{ "columns": 32, "rows": 9 }`.
@@ -144,12 +135,12 @@ A button runs its `action` when you tap it. An action is an object with a `kind`
 | Kind | Example | What it does |
 |---|---|---|
 | `open-app` | `{"kind": "open-app", "bundleId": "com.apple.Safari"}` or `{"kind": "open-app", "path": "/Applications/Safari.app"}` | Opens an app. |
+| `open-layout` | `{"kind": "open-layout"}` | Opens the active `layout.json` in the default app for JSON. It takes no path or URL. |
 | `open-url` | `{"kind": "open-url", "url": "https://example.com"}` | Opens a URL. A `file://` URL opens a file. |
 | `page` | `{"kind": "page", "name": "Work"}`, `{"kind": "page", "index": 0}` or `{"kind": "page", "to": "next"}` | Shows a page. `to` is `next` or `previous`. |
 | `keystroke` | `{"kind": "keystroke", "keys": "cmd+shift+p"}` | Sends a key chord to the app in front. It needs the Accessibility permission. |
 | `shortcut` | `{"kind": "shortcut", "name": "Toggle Mic"}` | Runs a shortcut of the Shortcuts app. |
 | `shell` | `{"kind": "shell", "command": "make deploy", "cwd": "~/code/app"}` | Runs the command with `/bin/zsh -lc`. `cwd` is optional. The app stops the command after 30 s. A non-zero exit code is a failure. |
-| `media` | `{"kind": "media", "command": "toggle"}` | Sends a media command to the music source. `command` is `toggle`, `next` or `previous`. It needs the Accessibility permission. See [Now playing](widgets.md#now-playing). |
 | `timer` | `{"kind": "timer", "id": "focus", "op": "toggle"}` | Controls a `core.timer` by its widget id. `op` is `toggle` or `reset`. It works only from the layout: the socket gets `forbidden`. An unknown `id` fails with `no timer`. See [Timer](widgets.md#timer). |
 | `level` | `{"kind": "level", "control": "volume", "op": "set", "value": 0.4}` or `{"kind": "level", "control": "volume", "op": "toggle-mute"}` | Sets or mutes the system volume, or sets the brightness of the Edge. `control` is `volume` or `edgeBrightness`. `op` is `set` or `toggle-mute`. `set` needs `value`, a number from 0 to 1. `final` is optional and `true` by default. `toggle-mute` works only with `volume`. A bad `level` action is a layout error. It works only from the layout: the socket gets `forbidden`. See [Slider](widgets.md#slider). |
 | `multi` | `{"kind": "multi", "actions": [{"kind": "open-app", "bundleId": "com.apple.Terminal"}, {"kind": "keystroke", "keys": "cmd+t"}], "delayMs": 300}` | Runs the actions in sequence, with `delayMs` (0 to 10000) between them. It stops at the first failure. |

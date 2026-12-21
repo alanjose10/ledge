@@ -38,24 +38,33 @@ open build/Ledge.app
 
 1. Choose **Display** from the grid menu to select a secondary display. With one display, Ledge opens a half-size simulator.
 2. Grant **Input Monitoring** for touch on the Edge. Reopen the menu after you grant access.
-3. Tap a tile to use it. Swipe left or right to change pages. Use **Unlock Edge** to keep the dashboard on just one Space.
+3. Tap **Open Layout File** to [add your first tile](#make-it-yours). Save the file to see your changes.
+4. Tap a tile to use it. Swipe left or right to change pages. Use **Unlock Edge** to keep the dashboard on just one Space.
 
 If you build from source regularly, [set up a stable signing identity](guides/setup.md#signature-and-permissions). The default ad-hoc signature changes on each build, so macOS drops Input Monitoring and Accessibility access.
 
 ## Make it yours
 
-Choose **Open Layout File** in the menu bar. Ledge creates `~/.config/ledge/layout.json` on first launch and reloads it on save. The screenshot uses a custom layout with sample data and a signed-out YouTube Music page. The default page includes a clock, Claude Code sessions, media controls, four app shortcuts and a note.
+Ledge creates `~/.config/ledge/layout.json` on first launch. You start with one button in the center of an empty page. **Open Layout File** opens that file in your default app for JSON. You can move or remove the button. The same command stays in the menu bar.
+
+Add a tile to the `widgets` array or copy the [two-page example](guides/layout.md#two-page-example). Ledge reloads the layout on save and keeps your file on upgrade. The [layout in the screenshot](assets/readme-layout.json) uses sample data and a signed-out YouTube Music page.
+
+If your layout still uses `claude.sessions`, change its type to [`core.attention`](guides/sessions.md#session-inbox) for the session inbox. Keep its frame and your Claude hooks. The [session pet](guides/sessions.md#session-pet) still uses the same hooks.
+
+If you use an [older layout](guides/layout.md#upgrade-an-older-layout), remove Clock, Text, Progress, Now Playing and any media actions. App shortcuts for Music and audio in web tiles still work. Scripts can show custom data in a [Status List](guides/automation.md#topic-widgets).
 
 Each page has **32 columns × 9 rows**. A frame gives `[x, y, width, height]` in cells from the top left. See [widget sizes and actions](guides/layout.md#widget-sizes) before you add a tile.
 
-To update the default note, run these commands in a terminal while Ledge is open. With a source build, run `make install` first and use `~/.local/bin/ledgectl` if `~/.local/bin` isn't on your `PATH`.
+Hold a [2×2 timer](guides/widgets.md#timer) for half a second to choose a duration or reset it. Tap the tile to start the countdown. Ledge asks for notification permission the first time you start a timer. Timer data stays on your Mac.
+
+To check the connection and the layout, run these commands in a terminal while Ledge is open. With a source build, run `make install` first and use `~/.local/bin/ledgectl` if `~/.local/bin` isn't on your `PATH`.
 
 ```sh
 ledgectl ping
-ledgectl publish note '"Hello from Ledge"'
+ledgectl layout problems
 ```
 
-If a change fails, check the menu bar warning or run `ledgectl layout problems`. Ledge keeps the last valid layout if it cannot load the file.
+The first command prints `ok`. The second prints nothing for a valid layout. If a change fails, check the menu bar warning. Ledge keeps the last valid layout if it cannot load the file.
 
 ## Guides
 
@@ -63,7 +72,7 @@ If a change fails, check the menu bar warning or run `ledgectl layout problems`.
 | --- | --- |
 | Set up the Edge | [Permissions](guides/setup.md#signature-and-permissions) · [Touch and gestures](guides/dashboard.md#touch) · [Spaces](guides/dashboard.md#unlock-the-edge) · [Start at login](guides/dashboard.md#start-at-login) |
 | Build a page | [Layout example](guides/layout.md#two-page-example) · [Buttons](guides/layout.md#buttons-and-icons) · [Actions](guides/layout.md#actions) |
-| Choose widgets | [System graph](guides/widgets.md#system-graph) · [Weather](guides/widgets.md#weather) · [Calendar](guides/widgets.md#calendar) · [Timers](guides/widgets.md#timer) · [Sliders](guides/widgets.md#slider) · [Music](guides/widgets.md#now-playing) |
+| Choose widgets | [System graph](guides/widgets.md#system-graph) · [Weather](guides/widgets.md#weather) · [Calendar](guides/widgets.md#calendar) · [Timers](guides/widgets.md#timer) · [Sliders](guides/widgets.md#slider) |
 | Track development work | [GitHub reviews](guides/widgets.md#github-pull-requests) · [Session inbox](guides/sessions.md#session-inbox) · [Claude and Codex usage](guides/usage.md#claude-and-codex-side-by-side) |
 | Connect a data source | [Web tiles](guides/web.md) · [Claude hooks](guides/sessions.md#add-the-hooks) · [Codex approvals](guides/sessions.md#standalone-codex-approvals) · [CLI and custom topics](guides/automation.md) |
 
@@ -83,14 +92,13 @@ Ledge uses a local Unix socket. Weather and GitHub tiles contact their providers
 - The socket has mode `0600` and the config folder has mode `0700`, so only your user can connect.
 - If the config folder is a symlink or isn't a folder, the app doesn't use it. The app then runs with no socket and no `state.json`, and the menu bar item shows the error.
 - The socket accepts at most 64 connections at the same time. The app closes any new connection above that number at once.
-- The socket can only run the `page` and `media` actions. It refuses every other kind, including `timer` and `level`, with the error `forbidden`.
+- The socket can only run the `page` action. It refuses every other kind, including `open-layout`, `timer` and `level`, with the error `forbidden`.
   A `level` action from a script could wear out the memory of the Edge.
 - `shell` and `keystroke` actions only come from `layout.json`. A process that can write `layout.json` can already run code as your user.
 - The `core.`, `claude.`, `weather.` and `timer.` prefixes are reserved for the app, and the socket can't publish to them or delete from them. Only the `claude-hook` operation writes `claude.` topics. The one exception is that the socket can delete a session row, `claude.session.<id>`.
 - The app never edits the Claude Code settings. Only eight fields of a hook payload, the terminal and the tmux session name go to the app.
   See [What leaves the hook](guides/sessions.md#what-leaves-the-hook).
-- The app runs one fixed AppleScript, which reads the tab URLs and titles of Google Chrome and changes nothing.
-  No socket request, state value or web page can change the script or start an app.
+- Ledge no longer checks Chrome tabs, requests Automation access to Chrome or sends media keys. No socket request, state value or web page can start an app.
 - The socket can't read or write the private topics, which are `core.github`, `core.attention`, `calendar` and every topic under `calendar.`. They aren't in `state.json`.
 - The brightness service only writes VCP code `0x10`, and only to the Edge. It checks the EDID of the monitor before the first write.
   It loads three private `IOAVService` functions of IOKit at run time. If a macOS update removes one of them, the Edge brightness isn't available, but the app still runs.
@@ -130,7 +138,7 @@ The app keeps a store of topics, each with a JSON value, and widgets show those 
 - The topics `core.github`, `core.attention`, `calendar` and every topic under `calendar.` are private. The app keeps the events of your calendars in `calendar.today`. A private topic lives only in memory and never goes into `state.json`.
   `ledgectl` can't get, watch, write or delete a private topic, and gets the error `forbidden` if it tries. `state list` and a broad `state watch` pattern skip private topics.
 - The app saves the store, minus private topics, to `state.json` in the config folder. The file has mode `0600`. The app writes it at most 1 s after a change, and when it quits.
-- At start, the app loads `state.json` and drops expired values. If the file isn't valid, the app renames it to `state.json.bad` and starts with an empty store. A file with more than 34 levels (the list, the entry and 32 levels of value) isn't valid.
+- At start, the app loads `state.json` and drops expired values and any old `core.now-playing` title. If the file isn't valid, the app renames it to `state.json.bad` and starts with an empty store. A file with more than 34 levels (the list, the entry and 32 levels of value) isn't valid.
 
 </details>
 

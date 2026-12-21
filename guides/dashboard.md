@@ -13,10 +13,10 @@ The menu bar item shows a grid symbol. It shows a warning symbol instead when th
   and never in private mode. See [Touch](#touch).
 - **Grant Calendar Access…** asks for the Calendar permission if you haven't decided yet. If you denied it, the item opens the Calendars settings.
   It only shows when the app doesn't have full access and the layout has a `core.calendar` widget.
-- **Grant Accessibility Permission…** opens the Accessibility settings. It only shows when the app doesn't have the permission, and either the layout has a `keystroke` action, a `media` action or a `core.now-playing` widget, or **Touch Other Apps** is on.
+- **Grant Accessibility Permission…** opens the Accessibility settings. The item stays hidden if Ledge has permission. Otherwise it appears for a `keystroke` action or when **Touch Other Apps** is on.
 - **Dashboard** shows or hides the dashboard. A switch on the right of the row shows that it's on. See [Dashboard On/Off](#dashboard-onoff). The item sits above **Reload Layout**, with a separator below it.
 - **Reload Layout** loads the layout file again.
-- **Open Layout File** opens `layout.json` in its default app.
+- **Open Layout File** opens `layout.json` in its default app. This command stays available after you remove the button from the dashboard.
 - **Reveal Config Folder** shows the file in the Finder.
 - **Page** chooses the page.
 - **Open Web Tile** moves the page of a `core.web` tile with `keepData` into a window. It only shows when the layout has such a tile. See [Open a web tile in a window](web.md#open-a-web-tile-in-a-window).
@@ -57,6 +57,7 @@ The Edge sends touch input to the app, and the app handles it on the panel. Five
 - A hold means keeping your finger still for 0.5 s.
   - A button with a `holdAction` runs that action at 0.5 s and pulses. The release then does nothing.
   - A button without a `holdAction` does nothing after 0.5 s, and nothing at the release either.
+  - A [2×2 timer](widgets.md#timer) opens its duration menu. A larger timer resets. The release has no effect.
   - Any other widget acts at the release, as it does for a tap.
 - A swipe is a horizontal drag anywhere on the page, and it changes the page. This also works on a web widget,
   except on a web widget with `sideScroll` set to `true`, where a horizontal drag scrolls the page sideways.

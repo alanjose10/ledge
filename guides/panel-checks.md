@@ -10,10 +10,15 @@ Choose a second display in the **Display** menu. Run these checks on the Edge. A
 - [ ] Check a real Codex permission prompt, then confirm the row clears after the tool result.
 - [ ] Tap All and swipe vertically. Check that the dashboard page stays put. Tap a tmux row and verify the selected pane.
 - [ ] Tap an inbox request on the Edge. Check that the correct T3 thread opens and the row disappears after an answer.
+- [ ] With Claude hooks active, trigger a permission request in a local Claude Code session. Check the inbox and pet. Tap the pet to activate the terminal.
 - [ ] Compare the 12×7 usage tile with the Claude and Codex limits. Check that the tick and reset times advance.
 
 ## Panel and pages
 
+- [ ] On a new profile, check for one **Open Layout File** button at the center of the grid. Ledge must not request Chrome access.
+- [ ] Tap the button. Check that the default app for JSON opens the same file as the menu command.
+- [ ] Set `"widgets": []` and save. Check that the page stays empty after a restart. Open the file from the menu bar.
+- [ ] On a custom page, check the system graph, the volume slider and the 2×2 timer. Tap a Music shortcut and check the volume control.
 - [ ] The panel shows on all Spaces.
 - [ ] The panel doesn't show in Mission Control.
 - [ ] The app doesn't show in Cmd-Tab.
@@ -47,7 +52,10 @@ Choose a second display in the **Display** menu. Run these checks on the Edge. A
 - [ ] With `calendars` set to one calendar, the events of other calendars go away.
 - [ ] Remove the Calendar access. The tile shows `No calendar access`, and the menu item shows.
 - [ ] `ledgectl state get calendar.today` fails, and `state.json` has no calendar data.
-- [ ] Tap a timer to start, pause and resume it, and hold it to reset it.
+- [ ] Hold a 2×2 timer for half a second. The menu stays on the panel and the front app keeps keyboard focus.
+- [ ] Select 2 minutes. The tile shows 2:00 until you tap it. Tap to start, pause and resume.
+- [ ] Open the menu again. Tap outside it on another tile. The menu closes, the timer continues and the other tile does nothing.
+- [ ] Select Reset to restore the duration in the layout. On a larger timer, a hold resets it directly.
 - [ ] After a page change or an app restart, the timer shows the right time.
 - [ ] When the timer ends, the tile pulses and one notification with a sound shows. Without the permission, only the tile pulses.
 - [ ] Start a 2-minute timer, put another app in front, and don't touch the dashboard. The notification comes 2 s or less after the end.

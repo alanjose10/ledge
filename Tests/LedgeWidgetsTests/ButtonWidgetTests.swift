@@ -206,16 +206,11 @@ private func config(_ json: String) throws -> ButtonWidget.Config {
         #expect(ButtonWidget.labelText(label: "Mail", hasIcon: false, action: action) == "Mail")
     }
 
-    // registerBuiltIns adds both widgets with their size rules.
+    // The registry accepts only the supported button sizes.
     @Test func builtInsAreRegistered() {
         let registry = WidgetRegistry()
         registerBuiltIns(registry)
-        let clock = registry.sizeRule(for: "core.clock")
         let button = registry.sizeRule(for: "core.button")
-        #expect(clock?.allows(GridSize(columns: 4, rows: 2)) == true)
-        #expect(clock?.allows(GridSize(columns: 8, rows: 5)) == true)
-        #expect(clock?.allows(GridSize(columns: 3, rows: 2)) == false)
-        #expect(clock?.allows(GridSize(columns: 4, rows: 1)) == false)
         #expect(button?.allows(GridSize(columns: 2, rows: 2)) == true)
         #expect(button?.allows(GridSize(columns: 6, rows: 3)) == true)
         #expect(button?.allows(GridSize(columns: 1, rows: 1)) == true)

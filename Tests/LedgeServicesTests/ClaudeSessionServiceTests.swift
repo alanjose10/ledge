@@ -41,6 +41,35 @@ private func json(_ session: ClaudeSession) throws -> JSONValue {
 }
 
 @Suite struct ClaudeSessionServiceTests {
+    // A single hook feeds the pet and the local inbox without a separate sessions tile.
+    @Test func hookFeedsPetAndInbox() async throws {
+        let (clock, store, service) = makeService()
+        let request = ClaudeHookEvent(sessionID: "s5", eventName: "Notification",
+                                      notificationType: "permission_prompt", message: "Allow?")
+        await service.handle(request, at: t(95), terminal: "com.apple.Terminal", tmux: nil)
+
+        // The pet can alert the user and activate the terminal.
+        let entries = await store.list(prefix: "claude.session.")
+        let pet = SessionPetState(entries: entries)
+        #expect(pet.states == [.needsYou])
+        #expect(pet.terminal == "com.apple.Terminal")
+
+        // The inbox matches the same hook to a local session and shows the request age.
+        let record = LocalSessions.Record(pid: 5, sessionId: "s5", cwd: "/demo", name: "Test",
+                                          status: "idle", statusUpdatedAt: nil, entrypoint: "cli")
+        let hooks = try entries.map { try $0.value.decode(ClaudeSession.self) }
+        var inbox = Attention()
+        inbox.addLocal(LocalSessions.rows(processes: "5 1 ttys001 00:59 claude", panes: "", clients: "",
+                                          records: [record], hooks: hooks, now: clock.now))
+        let row = try #require(inbox.rows.first)
+        #expect(row.title == "Allow?")
+        #expect(row.elapsedText(now: clock.now) == "5s")
+
+        // SessionEnd removes the hook from the store.
+        await service.handle(event("SessionEnd", id: "s5"), at: t(99), terminal: nil, tmux: nil)
+        #expect(await store.list(prefix: "claude.session.").isEmpty)
+    }
+
     // Checks that the events of one session become one topic with the session TTL.
     @Test func eventsBecomeOneTopic() async {
         let (_, store, service) = makeService()

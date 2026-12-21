@@ -17,7 +17,7 @@ These examples show useful defaults. Change the layout, type size and space to s
 
 | Tile | What to emphasize | Example |
 | --- | --- | --- |
-| One value | Give the value the most space. Put its label close to it. | [Clock](Sources/LedgeWidgets/ClockWidget.swift) |
+| One value | Give the value the most space. Put its label close to it. | [Timer](Sources/LedgeWidgets/TimerWidget.swift) |
 | List | Align related values. Show a group label only once. | [Calendar](Sources/LedgeWidgets/CalendarWidget.swift) |
 | Control | Make the touch area easy to identify. Keep the value visible during a drag. | [Slider](Sources/LedgeWidgets/SliderWidget.swift) |
 | Chart | Keep the current value clear. Use less contrast for grid lines. | [System graph](Sources/LedgeWidgets/SystemGraphWidget.swift) |

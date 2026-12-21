@@ -26,6 +26,9 @@ public enum WidgetProblem: Error, Sendable, Hashable {
 
     public var message: String {
         switch self {
+        case .unknownType("claude.sessions"): return "Replace \"claude.sessions\" with \"core.attention\" for the session inbox."
+        case .unknownType(let type) where ["core.clock", "core.text", "core.progress", "core.now-playing"].contains(type):
+            return "Remove the \"\(type)\" tile from the layout."
         case .unknownType(let type): return "The widget type \"\(type)\" is unknown."
         case .outOfBounds: return "The widget does not fit in the grid."
         case .unsupportedSize: return "The widget does not support this size."
@@ -71,15 +74,22 @@ extension ValidatedLayout {
         pages.contains { page in page.widgets.contains { $0.spec.config.containsObject(ofKind: kind) } }
     }
 
-    /// True when a control of the layout needs the Accessibility permission: a `keystroke` or `media` action at any
-    /// depth, or a `core.now-playing` widget. Media keys need the permission: without it, macOS drops them.
     public var needsAccessibility: Bool {
-        usesActionKind("keystroke") || usesActionKind("media")
-            || pages.contains { page in page.widgets.contains { $0.spec.type == "core.now-playing" } }
+        usesActionKind("keystroke")
     }
 }
 
 private extension JSONValue {
+    var containsRetiredMediaAction: Bool {
+        switch self["kind"] {
+        case .string("media"): return true
+        case .string("multi"):
+            guard case .array(let steps) = self["actions"] else { return false }
+            return steps.contains(where: \.containsRetiredMediaAction)
+        default: return false
+        }
+    }
+
     func containsObject(ofKind kind: String) -> Bool {
         switch self {
         case .object(let fields):
@@ -144,6 +154,12 @@ public enum LayoutLoader {
             }
             if let other = inBounds.first(where: { intersects($0.frame, spec.frame) }) {
                 return PlacedWidget(spec: spec, problem: .overlaps(other.id))
+            }
+            // Reject the whole button before an old multi action can run only some of its steps.
+            if spec.type == "core.button",
+               spec.config["action"]?.containsRetiredMediaAction == true
+                || spec.config["holdAction"]?.containsRetiredMediaAction == true {
+                return PlacedWidget(spec: spec, problem: .badConfig("Remove the \"media\" action."))
             }
             return PlacedWidget(spec: spec, problem: nil)
         }

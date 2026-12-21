@@ -471,12 +471,4 @@ private func keys(of event: ClaudeHookEvent) throws -> Set<String> {
         #expect(ClaudeSession.tmuxName(fromOutput: "") == nil)
         #expect(ClaudeSession.tmuxName(fromOutput: String(repeating: "x", count: 65) + "\n") == String(repeating: "x", count: 64))
     }
-
-    // Checks the row text: the tmux name goes first in square brackets.
-    @Test func displayName() {
-        #expect(ClaudeSession.displayName(project: "repo", tmux: "work") == "[work] repo")
-        #expect(ClaudeSession.displayName(project: "repo", tmux: nil) == "repo")
-        #expect(ClaudeSession.displayName(project: "repo", tmux: "bad\nname") == "repo")
-        #expect(ClaudeSession.displayName(project: "repo", tmux: "") == "repo")
-    }
 }

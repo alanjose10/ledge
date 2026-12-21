@@ -11,7 +11,7 @@ private func makeHandler(
     timers: FakeTimers = FakeTimers()
 ) -> LedgeRequestHandler {
     let runner = ActionRunner(
-        workspace: workspace, keys: FakeKeys(), commands: FakeCommands(), media: FakeMedia(), pages: { pages }, timers: timers)
+        workspace: workspace, keys: FakeKeys(), commands: FakeCommands(), pages: { pages }, timers: timers)
     return LedgeRequestHandler(store: store, runner: runner, reload: reload, claude: ClaudeSessionService(store: store))
 }
 
@@ -28,7 +28,7 @@ private func action(_ text: String) throws -> JSONValue {
     // Checks that layout-problems gives the list of the closure, and not-loaded with no closure.
     @Test func layoutProblemsGivesList() async {
         let store = StateStore()
-        let runner = ActionRunner(workspace: RecordingWorkspace(), keys: FakeKeys(), commands: FakeCommands(), media: FakeMedia(), pages: { nil })
+        let runner = ActionRunner(workspace: RecordingWorkspace(), keys: FakeKeys(), commands: FakeCommands(), pages: { nil })
         let problems = [LayoutProblem(code: .unsupportedSize, widgetID: "w", page: 0)]
         let handler = LedgeRequestHandler(
             store: store, runner: runner, reload: {}, claude: ClaudeSessionService(store: store), layoutProblems: { problems })
@@ -138,6 +138,17 @@ private func action(_ text: String) throws -> JSONValue {
         #expect(await handler.handle(.delete(topic: "a.b")) == .ok)
     }
 
+    // The socket refuses each old media command, even if the request has invalid fields.
+    @Test func retiredMediaForbidden() async throws {
+        let handler = makeHandler()
+        for command in ["toggle", "next", "previous"] {
+            let request = try action(#"{"kind":"media","command":"\#(command)"}"#)
+            #expect(failureCode(await handler.handle(.action(request))) == .forbidden)
+        }
+        let invalid = try action(#"{"kind":"media","command":42}"#)
+        #expect(failureCode(await handler.handle(.action(invalid))) == .forbidden)
+    }
+
     // Checks that the socket origin runs a page action only.
     @Test func actionFromSocketIsLimited() async throws {
         let workspace = RecordingWorkspace()
@@ -150,6 +161,8 @@ private func action(_ text: String) throws -> JSONValue {
 
         let openURL = await handler.handle(.action(try action(#"{"kind":"open-url","url":"https://example.com"}"#)))
         #expect(failureCode(openURL) == .forbidden)
+        let openLayout = await handler.handle(.action(try action(#"{"kind":"open-layout","path":"/tmp/other.json"}"#)))
+        #expect(failureCode(openLayout) == .forbidden)
         #expect(workspace.callCount == 0)
 
         let bad = await handler.handle(.action(try action(#"{"kind":5}"#)))
@@ -277,7 +290,7 @@ private func action(_ text: String) throws -> JSONValue {
     @Test func levelActionForbidden() async throws {
         let levels = FakeLevels()
         let runner = ActionRunner(
-            workspace: RecordingWorkspace(), keys: FakeKeys(), commands: FakeCommands(), media: FakeMedia(), pages: { nil },
+            workspace: RecordingWorkspace(), keys: FakeKeys(), commands: FakeCommands(), pages: { nil },
             levels: [.volume: levels, .edgeBrightness: levels])
         let store = StateStore()
         let handler = LedgeRequestHandler(store: store, runner: runner, reload: {}, claude: ClaudeSessionService(store: store))

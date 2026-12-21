@@ -60,7 +60,7 @@ import Testing
         """#)
         #expect(LevelServices.wanted(layout([[holdMulti]])) == [.volume])
         let plain = try placed("core.button", #"{"action":{"kind":"page","to":"next"}}"#)
-        #expect(LevelServices.wanted(layout([[plain, try placed("core.clock", "{}")]])).isEmpty)
+        #expect(LevelServices.wanted(layout([[plain, try placed("core.timer", "{}")]])).isEmpty)
         #expect(LevelServices.wanted(nil).isEmpty)
         let bad = try placed("core.slider", #"{"control":"volume"}"#, problem: .outOfBounds)
         #expect(LevelServices.wanted(layout([[bad]])).isEmpty)

@@ -24,11 +24,8 @@ public struct LaunchMode: Sendable, Equatable {
     public var managesLoginItem: Bool { makesStatusItem }
     /// Private mode never reads or writes the `UserDefaults` standard domain.
     public var usesSavedSettings: Bool { !isPrivate }
-    /// Private mode never shows the Accessibility or the Automation prompt.
+    /// Private mode never shows the Accessibility prompt.
     public var mayAskForPermission: Bool { !isPrivate }
-    /// The poll runs AppleScript against Chrome. Its check before the script cannot rule out a prompt in all
-    /// cases, and a bare binary gets the permissions of the process that started it, so private mode skips it.
-    public var pollsNowPlaying: Bool { !isPrivate }
     /// Private mode makes no network request, so the weather service does not run.
     public var fetchesWeather: Bool { !isPrivate }
     /// Calendar data is personal, and EventKit shows a prompt, so private mode does not start the calendar service.

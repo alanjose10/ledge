@@ -1,6 +1,6 @@
 # Session feeds
 
-[← Ledge](../README.md) · [Session inbox](#session-inbox) · [Claude Code sessions](#claude-code-sessions) · [Session pet](#session-pet)
+[← Ledge](../README.md) · [Session inbox](#session-inbox) · [Claude Code hooks](#claude-code-hooks) · [Session pet](#session-pet)
 
 ## Session inbox
 
@@ -26,30 +26,25 @@ The hook observes permission requests in local Codex terminals. It never grants 
 
 Codex has no separate hook for the decision. The row clears on a matching tool result, turn end, interrupt, session end or next prompt. A long command can keep the row visible after approval. Concurrent requests in one process share one marker. Ledge ignores markers after one hour or when the process exits.
 
-## Claude Code sessions
+## Claude Code hooks
 
-The `claude.sessions` widget shows one row per Claude Code session. A row shows the project, the title of the session, the state, and the time since the state changed. The project is the last part of the first session folder that the app sees, and it stays the same if the session moves to another folder. In tmux, the row starts with the tmux session name: `[work] project`.
+The [session inbox](#session-inbox) uses hooks to match Claude Code requests to local sessions. The [session pet](#session-pet) uses the same hooks for its status and tap target. The hooks need no separate tile.
 
-| State | Color | Meaning |
-|---|---|---|
-| `needs-you` | orange | Claude Code waits for you: a permission dialog, a question, or an input request. |
-| `working` | accent color | Claude Code works on a prompt. |
-| `done` | green | Claude Code stopped and waits for the next prompt. |
-| `idle` | gray | The session started and has no prompt yet. |
-
-Tiles at least five rows tall show the title below the project and the elapsed time below the state when all sessions fit. Longer lists switch to compact rows.
-
-Rows are sorted by state: `needs-you`, `working`, `done`, `idle`. Within a state, the row with the most recent change comes first, and rows with the same state and the same time are sorted by session id.
-
-A `needs-you` row has an orange tint across the whole row and a bold project name. It also shows the message from Claude Code, if there is one. At 10 or more columns, it shows the text `needs you` before the time too.
-
-Tiles with 5 or more rows use larger rows than 4-row tiles, so you can read them from further away. On the Edge, an 8×4 or 8×5 tile shows 5 rows, and an 8×9 or 12×9 tile shows 10 rows. If there are more sessions than that, the last row shows `+N more`.
-
-Tap a row to bring the terminal app of that session to the front. The app only brings forward a terminal app that is already open. It never opens an app, and it never brings the dashboard itself to the front. macOS can refuse the activation.
+If your layout has `claude.sessions`, replace that type with `core.attention`. Keep the same ID and frame. Set `showAll` to `true` to see open sessions first. Ledge does not change your layout file.
 
 ```json
-{ "id": "sessions", "type": "claude.sessions", "frame": [0, 0, 8, 9] }
+{ "id": "sessions", "type": "core.attention", "frame": [0, 0, 8, 9],
+  "config": { "showAll": true } }
 ```
+
+The hook records the project name from the first session folder. A change of folder keeps the name.
+
+| Hook state | Meaning |
+|---|---|
+| `needs-you` | Claude Code needs permission, an answer or other input. |
+| `working` | Claude Code works on a prompt. |
+| `done` | Claude Code waits for the next prompt. |
+| `idle` | The session has no prompt yet. |
 
 ### Add the hooks
 
@@ -117,4 +112,4 @@ Each session has the topic `claude.session.<id>`. The `claude.` namespace is res
 | None works, one or more are done | sits and blinks | `All done` |
 | All idle, or no session | sleeps | `Asleep` |
 
-A tap goes to the terminal of the first session that needs you, the same as a tap on its row. In the other states a tap does nothing. The line below the animal only has counts, never text from a session.
+Tap the pet to activate the terminal of the most recent session that needs you. Ledge can only activate an open terminal. It never launches an app or activates the dashboard itself. macOS can refuse the request. A tap has no effect in other states or without a valid terminal. The pet shows counts only. It never shows text from a session.

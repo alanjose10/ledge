@@ -10,9 +10,9 @@ private let specExample = """
     {
       "name": "Work",
       "widgets": [
-        { "id": "clock",  "type": "core.clock",       "frame": [0, 0, 6, 4] },
-        { "id": "music",  "type": "core.now-playing", "frame": [6, 0, 10, 4] },
-        { "id": "claude", "type": "claude.sessions",  "frame": [16, 0, 8, 9] },
+        { "id": "system", "type": "core.system-graph", "frame": [0, 0, 6, 4] },
+        { "id": "timer",  "type": "core.timer",       "frame": [6, 0, 2, 2] },
+        { "id": "inbox",  "type": "core.attention",   "frame": [16, 0, 8, 9] },
         { "id": "build",  "type": "core.button",      "frame": [24, 0, 2, 2],
           "config": { "icon": "hammer", "label": "Build",
                       "action": { "kind": "keystroke", "keys": "cmd+b" } } }

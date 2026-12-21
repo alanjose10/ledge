@@ -184,7 +184,7 @@ private struct AttentionTile: View {
                 Spacer(minLength: 0)
                 VStack(alignment: .trailing, spacing: 3 * u) {
                     if session { Text(verbatim: row.kind).foregroundStyle(color) }
-                    Text(verbatim: ClaudeSessionsWidget.elapsedText(since: row.since, now: now))
+                    Text(verbatim: row.elapsedText(now: now))
                         .monospacedDigit()
                         .foregroundStyle(WidgetTheme.secondary)
                 }

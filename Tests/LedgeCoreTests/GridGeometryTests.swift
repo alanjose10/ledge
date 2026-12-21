@@ -5,6 +5,25 @@ import Testing
 @Suite struct GridGeometryTests {
     let grid = GridSize.required
 
+    // At each edge, the menu stays inside the canvas and leaves the timer visible.
+    @Test func timerMenuAtEdges() {
+        for size in [CGSize(width: 2560, height: 720), CGSize(width: 1280, height: 360), CGSize(width: 1920, height: 1080)] {
+            let metrics = GridMetrics(container: size, grid: grid)
+            for x in 0...30 {
+                for y in 0...7 {
+                    let frame = GridFrame(x: x, y: y, w: 2, h: 2)
+                    let tile = metrics.rect(for: frame)
+                    let menu = metrics.timerMenuRect(beside: frame)
+                    #expect(metrics.canvas.contains(menu))
+                    #expect(!tile.intersects(menu))
+                    #expect(menu.minY <= tile.midY && menu.maxY >= tile.midY)
+                    #expect(menu.width >= 280 * metrics.unit)
+                    #expect(menu.height >= 360 * metrics.unit)
+                }
+            }
+        }
+    }
+
     // Checks that the native 2560x720 container gives unit 1, square 80 px cells and the inset widget rect.
     @Test func nativeCanvas() {
         let m = GridMetrics(container: CGSize(width: 2560, height: 720), grid: grid)

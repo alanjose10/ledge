@@ -115,7 +115,6 @@ private func path(_ url: URL) -> String {
         #expect(mode.managesLoginItem)
         #expect(mode.usesSavedSettings)
         #expect(mode.mayAskForPermission)
-        #expect(mode.pollsNowPlaying)
         #expect(mode.fetchesWeather)
         #expect(mode.readsCalendar)
         #expect(mode.sendsNotifications)
@@ -127,7 +126,7 @@ private func path(_ url: URL) -> String {
         #expect(!mode.quitsWhenHomeUnusable)
     }
 
-    // Checks that private mode turns off the panel, the menu bar item, the login item, the settings, prompts and the poll.
+    // Private mode omits the panel, the menu bar item, the login item and permission prompts.
     @Test func privateMode() throws {
         let mode = try LaunchMode.resolve(environment: ["LEDGE_HOME": "/tmp/h"], defaultHome: defaultHome).get()
         #expect(mode.isPrivate)
@@ -138,7 +137,6 @@ private func path(_ url: URL) -> String {
         #expect(!mode.managesLoginItem)
         #expect(!mode.usesSavedSettings)
         #expect(!mode.mayAskForPermission)
-        #expect(!mode.pollsNowPlaying)
         // Private mode makes no network request.
         #expect(!mode.fetchesWeather)
         // Private mode does not start the calendar service, so it shows no Calendar prompt.

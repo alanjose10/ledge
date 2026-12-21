@@ -1,7 +1,4 @@
 import Foundation
-import Testing
-import LedgeCore
-@testable import LedgeServices
 
 /// The default limit of a wait in a test.
 let waitLimit: Duration = .seconds(2)
@@ -34,13 +31,4 @@ func waitUntilBlocking(
         Thread.sleep(forTimeInterval: pause)
     }
     return try condition()
-}
-
-/// Starts the poll and waits until the first refresh published the topic. Fails the test after `waitLimit`.
-func startAndWaitForTopic(
-    _ service: NowPlayingService, _ store: StateStore, sourceLocation: SourceLocation = #_sourceLocation
-) async throws {
-    await service.start()
-    let published = await waitUntil(poll: .milliseconds(5)) { await store.get(NowPlayingService.topic) != nil }
-    try #require(published, "The first refresh did not publish the topic in 2 s.", sourceLocation: sourceLocation)
 }

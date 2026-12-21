@@ -9,12 +9,12 @@ public enum PageTarget: Sendable, Hashable {
 
 public enum Action: Sendable, Hashable, Decodable {
     case openApp(bundleID: String?, path: String?)
+    case openLayout
     case openURL(URL)
     case page(PageTarget)
     case keystroke(KeyChord)
     case shortcut(name: String)
     case shell(command: String, cwd: String?)
-    case media(MediaCommand)
     indirect case multi(actions: [Action], delayMs: Int)
     /// Layout only: the socket must not run it.
     case timer(id: String, op: TimerOp)
@@ -26,12 +26,12 @@ public enum Action: Sendable, Hashable, Decodable {
     public var kind: String {
         switch self {
         case .openApp: "open-app"
+        case .openLayout: "open-layout"
         case .openURL: "open-url"
         case .page: "page"
         case .keystroke: "keystroke"
         case .shortcut: "shortcut"
         case .shell: "shell"
-        case .media: "media"
         case .multi: "multi"
         case .timer: "timer"
         case .level: "level"
@@ -55,6 +55,8 @@ public enum Action: Sendable, Hashable, Decodable {
                     forKey: .bundleId, in: c, debugDescription: "open-app needs bundleId or path")
             }
             self = .openApp(bundleID: bundleID, path: path)
+        case "open-layout":
+            self = .openLayout
         case "open-url":
             let text = try c.decode(String.self, forKey: .url)
             // URL(string:) accepts text with no scheme, so check the scheme itself.
@@ -100,13 +102,6 @@ public enum Action: Sendable, Hashable, Decodable {
                 throw DecodingError.dataCorruptedError(forKey: .command, in: c, debugDescription: "shell needs a command")
             }
             self = .shell(command: command, cwd: try c.decodeIfPresent(String.self, forKey: .cwd))
-        case "media":
-            let text = try c.decode(String.self, forKey: .command)
-            guard let command = MediaCommand(rawValue: text) else {
-                throw DecodingError.dataCorruptedError(
-                    forKey: .command, in: c, debugDescription: "media command must be toggle, next or previous")
-            }
-            self = .media(command)
         case "multi":
             let actions = try c.decode([Action].self, forKey: .actions)
             guard !actions.isEmpty else {
@@ -123,7 +118,12 @@ public enum Action: Sendable, Hashable, Decodable {
             guard !id.isEmpty else {
                 throw DecodingError.dataCorruptedError(forKey: .id, in: c, debugDescription: "timer needs an id")
             }
-            guard let op = TimerOp(rawValue: try c.decode(String.self, forKey: .op)) else {
+            // Only the timer menu can select a duration.
+            let op: TimerOp
+            switch try c.decode(String.self, forKey: .op) {
+            case "toggle": op = .toggle
+            case "reset": op = .reset
+            default:
                 throw DecodingError.dataCorruptedError(
                     forKey: .op, in: c, debugDescription: "timer op must be toggle or reset")
             }

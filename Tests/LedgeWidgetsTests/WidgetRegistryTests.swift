@@ -52,17 +52,100 @@ private func isAny(_ rule: SizeRule?) -> Bool {
         static func body(config: Config, context: WidgetContext) -> Text { Text(config.text) }
     }
 
+    // Old tiles must show a local error. The timer and status list must still load.
+    @Test(arguments: [true, false]) func retiredDisplayTiles(loadsWebPages: Bool) throws {
+        let registry = WidgetRegistry()
+        registerBuiltIns(registry, loadsWebPages: loadsWebPages)
+        let json = """
+        {"version":1,"grid":{"columns":32,"rows":9},"pages":[
+          {"name":"Main","widgets":[
+            {"id":"clock","type":"core.clock","frame":[0,0,8,5]},
+            {"id":"note","type":"core.text","frame":[20,3,10,6],"config":{"topic":"note"}},
+            {"id":"timer","type":"core.timer","frame":[30,3,2,2]}]},
+          {"name":"Status","widgets":[
+            {"id":"disk","type":"core.progress","frame":[0,0,8,2],"config":{"topic":"mac.disk"}},
+            {"id":"list","type":"core.status-list","frame":[0,2,8,4],"config":{"topic":"dev.services"}}]}
+        ]}
+        """
+        let layout = try LayoutLoader.load(Data(json.utf8), sizeRule: registry.sizeRule(for:)).get()
+        let widgets = layout.pages.flatMap(\.widgets)
+        let problems = widgets.map(registry.problem(for:))
+        #expect(problems == [.unknownType("core.clock"), .unknownType("core.text"), nil, .unknownType("core.progress"), nil])
+        for problem in problems.compactMap({ $0 }) {
+            #expect(problem.message.contains("Remove"))
+        }
+        #expect(TimerRoster.entries(layout)?["timer"]?.minutes == 25)
+    }
+
+    // The old player leaves the web tile and the Music shortcut available.
+    @Test(arguments: [true, false]) func retiredPlayer(loadsWebPages: Bool) throws {
+        let registry = WidgetRegistry()
+        registerBuiltIns(registry, loadsWebPages: loadsWebPages)
+        let json = """
+        {"version":1,"grid":{"columns":32,"rows":9},"pages":[{"name":"Main","widgets":[
+           {"id":"music","type":"core.now-playing","frame":[20,0,12,5]},
+           {"id":"web","type":"core.web","frame":[0,0,10,5],"config":{"url":"https://example.com"}},
+           {"id":"app","type":"core.button","frame":[30,5,2,2],
+            "config":{"action":{"kind":"open-app","bundleId":"com.apple.Music"}}}
+        ]}]}
+        """
+        let layout = try LayoutLoader.load(Data(json.utf8), sizeRule: registry.sizeRule(for:)).get()
+        let widgets = try #require(layout.pages.first).widgets
+        #expect(widgets.map(registry.problem(for:)) == [.unknownType("core.now-playing"), nil, nil])
+        #expect(widgets.first?.problem?.message.contains("Remove") == true)
+        #expect(!layout.needsAccessibility)
+    }
+
+    // Flag old tap and hold actions before a multi action can run its first step.
+    @Test func retiredMediaButtons() throws {
+        let registry = WidgetRegistry()
+        registerBuiltIns(registry, loadsWebPages: false)
+        let json = """
+        {"version":1,"grid":{"columns":32,"rows":9},"pages":[{"name":"Main","widgets":[
+           {"id":"tap","type":"core.button","frame":[0,0,1,1],"config":{"action":{"kind":"media","command":"toggle"}}},
+           {"id":"hold","type":"core.button","frame":[1,0,1,1],"config":{"action":{"kind":"page","to":"previous"},
+             "holdAction":{"kind":"multi","actions":[{"kind":"page","to":"next"},{"kind":"media","command":"next"}]}}},
+           {"id":"good","type":"core.button","frame":[2,0,1,1],
+            "config":{"action":{"kind":"page","name":"media","metadata":{"kind":"media"}}}}
+        ]}]}
+        """
+        let layout = try LayoutLoader.load(Data(json.utf8), sizeRule: registry.sizeRule(for:)).get()
+        let widgets = try #require(layout.pages.first).widgets
+        for widget in widgets.prefix(2) {
+            #expect(registry.problem(for: widget)?.message.contains("media") == true)
+        }
+        #expect(registry.problem(for: widgets[2]) == nil)
+    }
+
+    // An old layout reports the retired tile. The inbox and pet must still load.
+    @Test(arguments: [true, false]) func retiredSessionsTile(loadsWebPages: Bool) throws {
+        let registry = WidgetRegistry()
+        registerBuiltIns(registry, loadsWebPages: loadsWebPages)
+        let json = """
+        {"version":1,"grid":{"columns":32,"rows":9},"pages":[{"name":"Main","widgets":[
+           {"id":"claude","type":"claude.sessions","frame":[8,0,12,9]},
+           {"id":"inbox","type":"core.attention","frame":[0,0,8,4]},
+           {"id":"pet","type":"claude.pet","frame":[0,4,4,2]}
+        ]}]}
+        """
+        let layout = try LayoutLoader.load(Data(json.utf8), sizeRule: registry.sizeRule(for:)).get()
+        let widgets = try #require(layout.pages.first).widgets
+        #expect(widgets.map(registry.problem(for:)) == [.unknownType("claude.sessions"), nil, nil])
+        #expect(widgets.first?.problem?.message.contains("core.attention") == true)
+    }
+
     // Checks the size rule of each built-in type on the 32x9 grid: the minimum loads, one cell less in either
     // direction is refused, and the full grid loads. The values come from the size table of the square-grid spec.
     @Test(arguments: [true, false]) func builtInSizeRulesOnTheSquareGrid(loadsWebPages: Bool) throws {
         let registry = WidgetRegistry()
         registerBuiltIns(registry, loadsWebPages: loadsWebPages)
         let minimums: [String: (Int, Int)] = [
-            "core.clock": (4, 2), "core.text": (2, 2), "core.progress": (4, 2), "core.status-list": (6, 4),
-            "claude.sessions": (8, 4), "core.now-playing": (6, 4), "core.web": (4, 2), "core.weather": (2, 2),
+            "core.status-list": (6, 4), "core.web": (4, 2), "core.weather": (2, 2),
             "core.calendar": (4, 4), "core.timer": (2, 2), "core.system-graph": (4, 2),
             "core.usage": (4, 4), "core.attention": (8, 4), "core.github": (4, 4),
         ]
+        let types = Set(minimums.keys).union(["claude.pet", "core.slider", "core.button"])
+        #expect(Set(registry.sizeRules.keys) == types)
         for (type, (columns, rows)) in minimums {
             let rule = try #require(registry.sizeRule(for: type), "\(type)")
             #expect(rule.allows(GridSize(columns: columns, rows: rows)), "\(type) minimum")

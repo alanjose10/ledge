@@ -1,6 +1,9 @@
 import Foundation
 
-public enum TimerOp: String, Sendable, Hashable { case toggle, reset }
+public enum TimerOp: Sendable, Hashable {
+    case toggle, reset
+    case select(minutes: Int)
+}
 
 public struct TimerEntry: Sendable, Equatable {
     public var minutes: Int?
@@ -30,9 +33,39 @@ public enum TimerRoster {
 /// The state of one timer. It holds no clock: every transition takes `now`.
 public enum TimerState: Sendable, Equatable {
     case idle
-    case running(duration: TimeInterval, endsAt: Date)
-    case paused(duration: TimeInterval, left: TimeInterval)
-    case finished(duration: TimeInterval, endedAt: Date)
+    case ready(duration: TimeInterval, defaultMinutes: Int)
+    case running(duration: TimeInterval, endsAt: Date, defaultMinutes: Int? = nil)
+    case paused(duration: TimeInterval, left: TimeInterval, defaultMinutes: Int? = nil)
+    case finished(duration: TimeInterval, endedAt: Date, defaultMinutes: Int? = nil)
+
+    public static func selected(minutes: Int, defaultMinutes: Int) -> TimerState? {
+        guard TimerConfig.presetMinutes.contains(minutes), TimerConfig.minutesRange.contains(defaultMinutes) else { return nil }
+        return minutes == defaultMinutes ? .idle : .ready(duration: TimeInterval(minutes) * 60, defaultMinutes: defaultMinutes)
+    }
+
+    public var duration: TimeInterval? {
+        switch self {
+        case .idle: nil
+        case .ready(let seconds, _), .running(let seconds, _, _), .paused(let seconds, _, _), .finished(let seconds, _, _):
+            seconds
+        }
+    }
+
+    // A preset survives a reload only if the layout still has the same default.
+    private var defaultMinutes: Int? {
+        switch self {
+        case .idle: nil
+        case .ready(_, let minutes): minutes
+        case .running(_, _, let minutes), .paused(_, _, let minutes), .finished(_, _, let minutes): minutes
+        }
+    }
+
+    public var canStart: Bool {
+        switch self {
+        case .idle, .ready: true
+        case .running, .paused, .finished: false
+        }
+    }
 
     /// A timer that ended more than this long ago gives no notification.
     public static let lateLimit: TimeInterval = 10
@@ -42,8 +75,8 @@ public enum TimerState: Sendable, Equatable {
     }
 
     public func advanced(now: Date) -> TimerState {
-        if case .running(let duration, let endsAt) = self, endsAt <= now {
-            return .finished(duration: duration, endedAt: endsAt)
+        if case .running(let duration, let endsAt, let minutes) = self, endsAt <= now {
+            return .finished(duration: duration, endedAt: endsAt, defaultMinutes: minutes)
         }
         return self
     }
@@ -52,10 +85,13 @@ public enum TimerState: Sendable, Equatable {
         switch advanced(now: now) {
         case .idle:
             Self.durationRange.contains(duration) ? .running(duration: duration, endsAt: now.addingTimeInterval(duration)) : .idle
-        case .running(let own, let endsAt):
+        case .ready(let own, let minutes):
+            .running(duration: own, endsAt: now.addingTimeInterval(own), defaultMinutes: minutes)
+        case .running(let own, let endsAt, let minutes):
             // A wall clock that stepped back makes endsAt - now exceed the duration; the parser rejects that.
-            .paused(duration: own, left: min(endsAt.timeIntervalSince(now), own))
-        case .paused(let own, let left): .running(duration: own, endsAt: now.addingTimeInterval(left))
+            .paused(duration: own, left: min(endsAt.timeIntervalSince(now), own), defaultMinutes: minutes)
+        case .paused(let own, let left, let minutes):
+            .running(duration: own, endsAt: now.addingTimeInterval(left), defaultMinutes: minutes)
         case .finished: .idle
         }
     }
@@ -65,12 +101,8 @@ public enum TimerState: Sendable, Equatable {
     /// A changed `minutes` resets the timer. A nil `minutes` keeps it.
     public func adjusted(toMinutes minutes: Int?) -> TimerState {
         guard let minutes else { return self }
-        switch self {
-        case .idle: return .idle
-        case .running(let duration, _), .paused(let duration, _), .finished(let duration, _):
-            let (seconds, overflow) = minutes.multipliedReportingOverflow(by: 60)
-            return !overflow && duration == TimeInterval(seconds) ? self : .idle
-        }
+        if let defaultMinutes { return minutes == defaultMinutes ? self : .idle }
+        return duration == TimeInterval(minutes) * 60 ? self : .idle
     }
 
     private static let durationRange: ClosedRange<TimeInterval> = 60...86_400
@@ -90,16 +122,27 @@ public enum TimerState: Sendable, Equatable {
             guard let n = number(key), Self.dateRange.contains(n) else { return nil }
             return Date(timeIntervalSince1970: n)
         }
+        var original: Int?
+        if value["defaultMinutes"] != nil {
+            guard let n = number("defaultMinutes"), let minutes = Int(exactly: n),
+                  TimerConfig.minutesRange.contains(minutes),
+                  TimerConfig.presetMinutes.contains(where: { TimeInterval($0) * 60 == duration })
+            else { return nil }
+            original = minutes
+        }
         switch name {
+        case "ready":
+            guard let original else { return nil }
+            self = .ready(duration: duration, defaultMinutes: original)
         case "running":
             guard let endsAt = date("endsAt") else { return nil }
-            self = .running(duration: duration, endsAt: endsAt)
+            self = .running(duration: duration, endsAt: endsAt, defaultMinutes: original)
         case "paused":
             guard let left = number("left"), left > 0, left <= duration else { return nil }
-            self = .paused(duration: duration, left: left)
+            self = .paused(duration: duration, left: left, defaultMinutes: original)
         case "finished":
             guard let endedAt = date("endedAt") else { return nil }
-            self = .finished(duration: duration, endedAt: endedAt)
+            self = .finished(duration: duration, endedAt: endedAt, defaultMinutes: original)
         default:
             return nil
         }
@@ -107,14 +150,23 @@ public enum TimerState: Sendable, Equatable {
 
     /// The topic value. Idle has none.
     public var value: JSONValue? {
+        guard let duration else { return nil }
+        var fields: [String: JSONValue] = ["duration": .number(duration)]
+        if let defaultMinutes { fields["defaultMinutes"] = .number(Double(defaultMinutes)) }
         switch self {
-        case .idle: nil
-        case .running(let duration, let endsAt):
-            .object(["state": .string("running"), "duration": .number(duration), "endsAt": .number(endsAt.timeIntervalSince1970)])
-        case .paused(let duration, let left):
-            .object(["state": .string("paused"), "duration": .number(duration), "left": .number(left)])
-        case .finished(let duration, let endedAt):
-            .object(["state": .string("finished"), "duration": .number(duration), "endedAt": .number(endedAt.timeIntervalSince1970)])
+        case .idle: return nil
+        case .ready:
+            fields["state"] = .string("ready")
+        case .running(_, let endsAt, _):
+            fields["state"] = .string("running")
+            fields["endsAt"] = .number(endsAt.timeIntervalSince1970)
+        case .paused(_, let left, _):
+            fields["state"] = .string("paused")
+            fields["left"] = .number(left)
+        case .finished(_, let endedAt, _):
+            fields["state"] = .string("finished")
+            fields["endedAt"] = .number(endedAt.timeIntervalSince1970)
         }
+        return .object(fields)
     }
 }
