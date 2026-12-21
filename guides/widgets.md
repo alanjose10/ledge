@@ -1,6 +1,6 @@
 # Dashboard widgets
 
-[← Ledge](../README.md) · [System graph](#system-graph) · [Weather](#weather) · [Calendar](#calendar) · [Timer](#timer) · [Slider](#slider) · [GitHub pull requests](#github-pull-requests) · [Now playing](#now-playing)
+[← Ledge](../README.md) · [System graph](#system-graph) · [Weather](#weather) · [Calendar](#calendar) · [Timer](#timer) · [Slider](#slider) · [GitHub pull requests](#github-pull-requests)
 
 ## System graph
 
@@ -67,10 +67,10 @@ The app needs the Calendar permission (full access to events):
 
 ## Timer
 
-`core.timer` is a countdown for a fixed time, such as a focus block.
+`core.timer` counts down from a duration in minutes.
 
 ```json
-{ "id": "focus", "type": "core.timer", "frame": [4, 5, 4, 2],
+{ "id": "focus", "type": "core.timer", "frame": [4, 5, 2, 2],
   "config": { "label": "Focus", "minutes": 25 } }
 ```
 
@@ -81,12 +81,15 @@ The app needs the Calendar permission (full access to events):
 
 - The tile is 2×2 or larger. A 2×2 tile shows a ring with the time left, and a larger tile also shows the label and a bar.
 - The `id` of the widget names the timer. It can contain only `a-z`, `0-9`, `_` and `-`, or the tile becomes an error tile. Use one tile per timer.
-- A tap starts the timer, pauses it, and resumes it. A tap on a finished timer resets it.
-- A hold of 0.5 s resets the timer at any time, and the release after the hold does nothing.
+- Tap the tile to start, pause or resume the countdown. Tap a finished timer to reset it to the duration in the layout.
+- Hold a **2×2 timer** for 0.5 s to open its menu. Choose **1, 2, 5, 10, 15, 25, 30 or 60 minutes**. This replaces the countdown. Tap the tile again to start it.
+- The countdown continues while the menu is open. Tap **×** or outside the menu to close it without a change. **Reset** restores the duration in the layout.
+- On a larger tile, a hold of 0.5 s resets the timer at once. For both sizes, the release after a hold does nothing.
 - The timer follows the wall clock, so page changes, sleep and app restarts don't stop it. A timer that ends while the app isn't running or the Mac is asleep shows as finished and sends no notification. The app also sends no notification for an end that it notices more than 10 s late.
-- When the timer ends, the tile pulses until you tap or hold it, and the app shows one notification with a sound. The app asks for the notification permission the first time a timer starts. Without it, only the tile pulses.
-- Changing `minutes` resets the timer. A timer keeps its state as long as its widget is in the layout.
-- The app saves the state in the topic `timer.<widget id>`, which scripts can read but not write.
+- When the timer ends, the tile pulses until you reset it or choose a duration. The app shows one notification with a sound. The app asks for notification permission the first time a timer starts. Without it, only the tile pulses.
+- A change to `minutes` resets the timer. A timer keeps its state, including a preset, across reloads and restarts as long as its widget stays in the layout.
+- The app saves the state in the topic `timer.<widget id>`, which scripts can read but not write. A preset that differs from the layout starts in state `ready`. The topic stores `duration` in seconds and `defaultMinutes` from the layout.
+- Only the menu can set a preset. The [timer action](layout.md#actions) supports `toggle` and `reset` from the layout. The timer sends no data off the Mac.
 
 ## Slider
 
@@ -149,29 +152,3 @@ This 4×4 or larger tile uses the active GitHub CLI account on github.com. Insta
 - Both tabs exclude drafts. Counts show all matches. Each tab loads up to 50 PRs, three per page. Swipe vertically or tap the branch icon to advance. Tap a row to open the PR in your browser. No tap submits a review. Set `"config":{"showApproved":true}` to start on Approved.
 
 The tile refreshes every two minutes. If GitHub is unavailable, check `gh auth status` and the account's repository access. The feed uses the private `core.github` topic. See [State](../README.md#state).
-
-## Now playing
-
-The `core.now-playing` widget shows what's playing in Google Chrome. The only music sources are a YouTube Music tab (`music.youtube.com`) and a YouTube video tab (`www.youtube.com/watch`), and a YouTube Music tab comes before a YouTube tab. The app reads the tab title every 5 s and skips incognito windows.
-
-```json
-{ "id": "music", "type": "core.now-playing", "frame": [8, 0, 8, 4] }
-```
-
-The widget shows a line of text and three controls: previous, play/pause and next. The size is at least 6×4, and a wider tile gives the text and the controls more room. A tile that's 12 or more columns wide and 7 or more rows high uses the large look, with bigger artwork and a bigger title. A title that's too long ends in "…". It gets one line when there's a second line under it, and two lines otherwise.
-
-For a YouTube video, the text is the video title. For YouTube Music, it's the song name, but in some states that site leaves the song name out of its tab title, and the text is then `YouTube Music`. Chrome doesn't say whether the tab is playing, so the widget has no play state, no artwork and no progress bar.
-
-The app reads the tab title through Apple Events, so it needs the Automation permission for Google Chrome:
-
-- The app never asks for the permission when it reads the title. Until you answer the prompt, the widget shows "Tap play/pause to allow Ledge to control Google Chrome".
-- Tap play/pause once, and macOS asks for the permission. Click **Allow**.
-- If you denied it, the widget shows "Allow Ledge to control Google Chrome" and the settings path. Open **System Settings > Privacy & Security > Automation**, and under **Ledge**, turn on **Google Chrome**.
-
-The controls send the system media keys, which need the Accessibility permission. Without that permission, macOS drops the keys silently, so the app sends no key and the command fails. `ledgectl media` then prints `action_failed`, and the widget shows "Allow Accessibility to use the controls" under the title. The controls stay enabled, so a tap tries again.
-
-To grant the permission, choose **Grant Accessibility Permission…** in the menu bar item, then turn on **Ledge** in the Accessibility settings. An ad-hoc build can lose the permission on every build. See [Signature and permissions](setup.md#signature-and-permissions).
-
-A media key only goes out when the app has seen a YouTube tab with a title in the last 15 s. Without that tab, the command fails, and `ledgectl media` prints `action_failed`. The reason is that macOS starts the Music app when it gets a media key and no media app is running. The app never opens Chrome or a music app.
-
-To control the music from a script or a button, use `ledgectl media toggle|next|previous` or a button with the `media` action. The app publishes the track to the topic `core.now-playing`.

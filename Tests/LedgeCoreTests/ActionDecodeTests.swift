@@ -7,6 +7,14 @@ private func decode(_ json: String) throws -> Action {
 }
 
 @Suite struct ActionDecodeTests {
+    // The layout action accepts no target from the button config.
+    @Test func openLayoutHasNoTarget() throws {
+        let action = try decode(#"{"kind":"open-layout"}"#)
+        #expect(action == .openLayout)
+        #expect(action.kind == "open-layout")
+        #expect(try decode(#"{"kind":"open-layout","path":"/tmp/other","url":"https://example.com"}"#) == action)
+    }
+
     // Checks that each supported kind, and each unsupported kind, decodes to the right case.
     @Test func decodesKinds() throws {
         #expect(try decode(#"{"kind":"open-app","bundleId":"com.apple.Safari"}"#) == .openApp(bundleID: "com.apple.Safari", path: nil))
@@ -32,7 +40,6 @@ private func decode(_ json: String) throws -> Action {
         #expect(Action.shortcut(name: "x").kind == "shortcut")
         #expect(Action.shell(command: "x", cwd: nil).kind == "shell")
         #expect(Action.multi(actions: [], delayMs: 0).kind == "multi")
-        #expect(Action.media(.toggle).kind == "media")
     }
 
     // Checks that the four new kinds decode to the right cases.
@@ -65,13 +72,11 @@ private func decode(_ json: String) throws -> Action {
         }
     }
 
-    // Checks that media decodes for each command, and that an absent or unknown command is a decode error.
-    @Test func decodesMedia() throws {
-        #expect(try decode(#"{"kind":"media","command":"toggle"}"#) == .media(.toggle))
-        #expect(try decode(#"{"kind":"media","command":"next"}"#) == .media(.next))
-        #expect(try decode(#"{"kind":"media","command":"previous"}"#) == .media(.previous))
-        for json in [#"{"kind":"media"}"#, #"{"kind":"media","command":"stop"}"#, #"{"kind":"media","command":1}"#] {
-            #expect(throws: DecodingError.self) { try decode(json) }
+    // Old commands follow the same path as any unsupported action.
+    @Test func retiredMediaActions() throws {
+        for command in ["toggle", "next", "previous"] {
+            let value = #"{"kind":"media","command":"\#(command)"}"#
+            #expect(try decode(value) == .unsupported(kind: "media"))
         }
     }
 
@@ -98,6 +103,7 @@ private func decode(_ json: String) throws -> Action {
         #expect(throws: (any Error).self) { try decode(#"{"kind":"timer","op":"toggle"}"#) }
         #expect(throws: (any Error).self) { try decode(#"{"kind":"timer","id":"","op":"toggle"}"#) }
         #expect(throws: (any Error).self) { try decode(#"{"kind":"timer","id":"focus","op":"stop"}"#) }
+        #expect(throws: (any Error).self) { try decode(#"{"kind":"timer","id":"focus","op":"select","minutes":5}"#) }
         #expect(throws: (any Error).self) { try decode(#"{"kind":"timer","id":"focus"}"#) }
     }
 

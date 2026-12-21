@@ -38,4 +38,16 @@ public struct GridMetrics: Sendable, Equatable {
             width: CGFloat(frame.w) * cell.width - 2 * inset,
             height: CGFloat(frame.h) * cell.height - 2 * inset)
     }
+
+    // Keep the menu clear of the finger, even at the four corners of the Edge.
+    public func timerMenuRect(beside frame: GridFrame) -> CGRect {
+        let tile = rect(for: frame)
+        let gap = 12 * unit
+        let width = 312 * unit
+        let height = 404 * unit
+        let right = tile.maxX + gap
+        let x = right + width <= canvas.maxX - gap ? right : tile.minX - gap - width
+        let y = min(max(tile.midY - height / 2, canvas.minY + gap), canvas.maxY - gap - height)
+        return CGRect(x: x, y: y, width: width, height: height)
+    }
 }

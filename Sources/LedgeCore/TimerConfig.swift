@@ -4,6 +4,7 @@ public struct TimerConfig: Decodable, Sendable, Equatable {
     public static let defaultLabel = "Timer"
     public static let maxLabelLength = 40
     public static let minutesRange = 1...1440
+    public static let presetMinutes = [1, 2, 5, 10, 15, 25, 30, 60]
 
     public var label: String
     public var minutes: Int

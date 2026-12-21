@@ -13,7 +13,7 @@
 ledgectl ping                                         # prints ok when the app runs
 ledgectl publish build.status '{"text":"green"}'      # sets the value of a topic
 ledgectl publish build.status '{"text":"busy"}' --ttl 60  # the value expires after 60 s
-echo '"from stdin"' | ledgectl publish note.text -    # reads the value from stdin
+echo '"from stdin"' | ledgectl publish build.message - # reads the value from stdin
 ledgectl state get build.status                       # prints the value as JSON
 ledgectl state list build                             # prints each topic that starts with "build"
 ledgectl state delete build.status                    # removes the topic
@@ -21,12 +21,11 @@ ledgectl state watch 'build.*'                        # prints each change until
 ledgectl page Work                                    # shows the page "Work"
 ledgectl page next                                    # shows the next page (or "previous")
 ledgectl reload                                       # loads layout.json again
-ledgectl media toggle                                 # play or pause (also next or previous)
 ledgectl layout problems                              # prints each problem of the layout
 ledgectl help                                         # prints the usage
 ```
 
-`ledgectl claude-hook` with no other argument is the hook command for Claude Code, so don't run it yourself. See [Claude Code sessions](sessions.md#claude-code-sessions).
+`ledgectl claude-hook` with no other argument is the hook command for Claude Code, so don't run it yourself. See [Claude Code hooks](sessions.md#claude-code-hooks).
 
 Values are JSON. A bare word isn't JSON, so wrap a string in double quotes: `'"hello"'`.
 
@@ -50,30 +49,7 @@ Set `LEDGE_SOCKET` to use a different socket path.
 
 ## Topic widgets
 
-Each topic widget shows the value of its `topic`. When the topic has no value, the widget shows its `placeholder` text, dimmed.
-
-`core.text` shows a string, or an object with `text` and optional `title` and `color`:
-
-```json
-{ "id": "build", "type": "core.text", "frame": [0, 5, 6, 4],
-  "config": { "topic": "build.status", "placeholder": "No build" } }
-```
-
-```sh
-ledgectl publish build.status '{"title":"Build","text":"green","color":"#34C759"}'
-ledgectl publish build.status '"green"'
-```
-
-`core.progress` shows a bar. `value` goes from 0 to 1, and `state` is `running`, `ok` or `failed`:
-
-```json
-{ "id": "tests", "type": "core.progress", "frame": [6, 5, 8, 2],
-  "config": { "topic": "tests.progress", "placeholder": "No test run" } }
-```
-
-```sh
-ledgectl publish tests.progress '{"label":"api tests","value":0.4,"state":"running"}'
-```
+Status List and [Usage](usage.md#usage-widget) read a topic from the state store. Set `topic` to its name. The optional `placeholder` appears in dim text if the topic has no usable value.
 
 `core.status-list` shows one row per item, where `state` is `ok`, `warn`, `error`, `running` or `idle`:
 
@@ -101,17 +77,27 @@ ledgectl publish mic.state '{"badge":3}'
 
 ### Status page example
 
-`examples/status-feed.sh` publishes local data for a `Status` page:
+The [status script](../examples/status-feed.sh) publishes a summary and a separate list of local services. Add this object to the `pages` array in your layout.
 
-| Topic | Widget | Data |
-|---|---|---|
-| `mac.power` | `core.text` | The battery charge and the power source. |
-| `mac.disk` | `core.progress` | The used part of the data volume. |
-| `dev.services` | `core.status-list` | One row for each local port in `LEDGE_PORTS`. |
-| `github.reviews` | `core.text` | The pull requests that wait for your review. Only with `LEDGE_GITHUB=1`. |
+```json
+{
+  "name": "Status",
+  "widgets": [
+    { "id": "mac-status", "type": "core.status-list", "frame": [0, 0, 12, 4],
+      "config": { "topic": "mac.status", "placeholder": "No Mac data" } },
+    { "id": "local-services", "type": "core.status-list", "frame": [12, 0, 12, 4],
+      "config": { "topic": "dev.services", "placeholder": "No services" } }
+  ]
+}
+```
+
+- `mac.status` shows the power source, battery charge if available, and disk use. With `LEDGE_GITHUB=1`, it also shows how many pull requests need your review.
+- `dev.services` shows one row per local port in `LEDGE_PORTS`.
+
+The script still publishes the individual `mac.power`, `mac.disk` and optional `github.reviews` topics for other clients.
 
 ```sh
 LEDGE_PORTS="db:5432 api:8080" examples/status-feed.sh --loop 60
 ```
 
-Each value has a time limit of 300 seconds, so a stopped script doesn't leave old data behind. The script only uses the network with `LEDGE_GITHUB=1`, and then through `gh`. Set `LEDGE_DRY_RUN=1` to print each command and publish nothing.
+Each value has a time limit of 300 seconds, so a stopped script doesn't leave old data behind. The port checks use `127.0.0.1`. Only `LEDGE_GITHUB=1` sends a request off the Mac, through `gh`. Set `LEDGE_DRY_RUN=1` to print each command and publish nothing.

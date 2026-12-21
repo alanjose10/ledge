@@ -78,6 +78,76 @@ private func store(with state: TimerState, topic: Topic = focus) async throws ->
 }
 
 @Suite struct TimerServiceTests {
+    // The menu replaces the countdown. Only the next tap starts the new duration.
+    @Test func selectDuration() async throws {
+        let fixture = Fixture()
+        await fixture.service.apply(timers: focusMap)
+        try await fixture.service.perform(.toggle, id: "focus")
+        fixture.clock.advance(10)
+        try await fixture.service.perform(.select(minutes: 5), id: "focus")
+        #expect(fixture.alarm.date == nil)
+        #expect(!fixture.napGuard.isHeld)
+        fixture.clock.advance(1600)
+        await fixture.service.check()
+        #expect(fixture.notifier.labels.isEmpty)
+        #expect(fixture.notifier.prepares == 1)
+        let choice = try #require(await fixture.store.get(focus)?.value)
+        #expect(choice["state"] == .string("ready"))
+        #expect(choice["duration"] == .number(300))
+        try await fixture.service.perform(.toggle, id: "focus")
+        #expect(fixture.alarm.date == fixture.clock.now.addingTimeInterval(300))
+        #expect(fixture.notifier.prepares == 2)
+        try await fixture.service.perform(.toggle, id: "focus")
+        try await fixture.service.perform(.select(minutes: 25), id: "focus")
+        #expect(await fixture.store.get(focus) == nil)
+        #expect(fixture.alarm.date == nil)
+    }
+
+    // Invalid choices cannot change the alarm or create a new timer.
+    @Test func rejectInvalidChoices() async throws {
+        let fixture = Fixture()
+        await fixture.service.apply(timers: focusMap)
+        try await fixture.service.perform(.toggle, id: "focus")
+        let original = fixture.alarm.date
+        for (id, minutes) in [("missing", 1), ("focus", -1), ("focus", 0), ("focus", 3), ("focus", Int.max)] {
+            await #expect(throws: (any Error).self) {
+                try await fixture.service.perform(.select(minutes: minutes), id: id)
+            }
+        }
+        #expect(fixture.alarm.date == original)
+        #expect(fixture.napGuard.isHeld)
+    }
+
+    // A saved choice has no alarm until the user starts the timer.
+    @Test func presetSurvivesRestart() async throws {
+        let store = StateStore()
+        try await store.publish(focus, .object([
+            "state": .string("ready"), "duration": .number(120), "defaultMinutes": .number(25),
+        ]))
+        let fixture = Fixture(store: store)
+        await fixture.service.apply(timers: focusMap)
+        fixture.clock.advance(180)
+        await fixture.service.check()
+        #expect(await fixture.store.get(focus)?.value["state"] == .string("ready"))
+        #expect(fixture.alarm.date == nil)
+        #expect(!fixture.napGuard.isHeld)
+        #expect(fixture.notifier.prepares == 0)
+        #expect(fixture.notifier.labels.isEmpty)
+        try await fixture.service.perform(.toggle, id: "focus")
+        let end = fixture.clock.now.addingTimeInterval(120)
+        #expect(fixture.alarm.date == end)
+        #expect(fixture.napGuard.isHeld)
+        #expect(fixture.notifier.prepares == 1)
+        await fixture.service.apply(timers: focusMap)
+        #expect(fixture.alarm.date == end)
+        fixture.clock.set(end)
+        await fixture.service.check()
+        #expect(fixture.notifier.labels == ["Focus"])
+        try await fixture.service.perform(.reset, id: "focus")
+        try await fixture.service.perform(.toggle, id: "focus")
+        #expect(fixture.alarm.date == end.addingTimeInterval(1500))
+    }
+
     // Checks that a toggle starts the timer, asks for the permission once, sets the alarm at the end and holds off App Nap.
     @Test func toggleStarts() async throws {
         let fixture = Fixture()

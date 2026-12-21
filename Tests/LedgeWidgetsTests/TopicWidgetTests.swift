@@ -12,43 +12,18 @@ private func json(_ text: String) -> JSONValue {
 }
 
 @Suite struct TopicWidgetTests {
-    // Each topic widget needs a valid topic name in its config.
+    // Status List and Usage require valid topics. Both accept a placeholder.
     @Test func configNeedsValidTopic() throws {
-        #expect(throws: DecodingError.self) { try decode(TextWidget.Config.self, "{}") }
-        #expect(throws: DecodingError.self) { try decode(TextWidget.Config.self, #"{"topic":"A b"}"#) }
-        #expect(throws: DecodingError.self) { try decode(ProgressWidget.Config.self, "{}") }
-        #expect(throws: DecodingError.self) { try decode(ProgressWidget.Config.self, #"{"topic":"A b"}"#) }
         #expect(throws: DecodingError.self) { try decode(StatusListWidget.Config.self, "{}") }
         #expect(throws: DecodingError.self) { try decode(StatusListWidget.Config.self, #"{"topic":"A b"}"#) }
-
-        let text = try decode(TextWidget.Config.self, #"{"topic":"a.b","placeholder":"wait"}"#)
-        #expect(text.topic == Topic("a.b"))
-        #expect(text.placeholder == "wait")
-        #expect(try decode(ProgressWidget.Config.self, #"{"topic":"a.b"}"#).topic == Topic("a.b"))
-        #expect(try decode(StatusListWidget.Config.self, #"{"topic":"a.b"}"#).topic == Topic("a.b"))
-    }
-
-    // A string or an object with a string text gives content; any other value gives nil.
-    @Test func textContent() {
-        #expect(TextWidget.content(from: .string("hi")) == TextWidget.Content(title: nil, text: "hi", colorHex: nil))
-        #expect(TextWidget.content(from: json(##"{"title":"T","text":"x","color":"#FF0000"}"##))
-            == TextWidget.Content(title: "T", text: "x", colorHex: "#FF0000"))
-        #expect(TextWidget.content(from: json(#"{"title":"T"}"#)) == nil)
-        #expect(TextWidget.content(from: .number(1)) == nil)
-        #expect(TextWidget.content(from: nil) == nil)
-    }
-
-    // The value is clamped to 0...1, and an absent or unknown state is running.
-    @Test func progressContent() {
-        #expect(ProgressWidget.content(from: json(#"{"value":0.4,"label":"api","state":"ok"}"#))
-            == ProgressWidget.Content(label: "api", fraction: 0.4, state: .ok))
-        #expect(ProgressWidget.content(from: json(#"{"value":7}"#))
-            == ProgressWidget.Content(label: nil, fraction: 1, state: .running))
-        #expect(ProgressWidget.content(from: json(#"{"value":-1}"#))?.fraction == 0)
-        #expect(ProgressWidget.content(from: json(#"{"value":"x"}"#)) == nil)
-        #expect(ProgressWidget.content(from: json(#"{"value":0.5,"state":"weird"}"#))?.state == .running)
-        #expect(ProgressWidget.content(from: .number(0.5)) == nil)
-        #expect(ProgressWidget.content(from: nil) == nil)
+        #expect(throws: DecodingError.self) { try decode(UsageWidget.Config.self, "{}") }
+        #expect(throws: DecodingError.self) { try decode(UsageWidget.Config.self, #"{"topic":"A b"}"#) }
+        let list = try decode(StatusListWidget.Config.self, #"{"topic":"dev.services","placeholder":"No services"}"#)
+        #expect(list.topic == Topic("dev.services"))
+        #expect(list.placeholder == "No services")
+        let usage = try decode(UsageWidget.Config.self, #"{"topic":"usage.ai","placeholder":"No data"}"#)
+        #expect(usage.topic == Topic("usage.ai"))
+        #expect(usage.placeholder == "No data")
     }
 
     // Items with no string label are skipped, and an unknown state is idle.
@@ -92,19 +67,11 @@ private func json(_ text: String) -> JSONValue {
         #expect(WidgetTheme.color(hex: nil) == nil)
     }
 
-    // registerBuiltIns adds the three topic widgets with their size rules.
+    // Status List needs at least six columns and four rows.
     @MainActor @Test func builtInsAreRegistered() {
         let registry = WidgetRegistry()
         registerBuiltIns(registry)
-        let text = registry.sizeRule(for: "core.text")
-        let progress = registry.sizeRule(for: "core.progress")
         let list = registry.sizeRule(for: "core.status-list")
-        #expect(text?.allows(GridSize(columns: 2, rows: 2)) == true)
-        #expect(text?.allows(GridSize(columns: 1, rows: 1)) == false)
-        #expect(text?.allows(GridSize(columns: 2, rows: 1)) == false)
-        #expect(progress?.allows(GridSize(columns: 4, rows: 2)) == true)
-        #expect(progress?.allows(GridSize(columns: 3, rows: 2)) == false)
-        #expect(progress?.allows(GridSize(columns: 4, rows: 1)) == false)
         #expect(list?.allows(GridSize(columns: 6, rows: 4)) == true)
         #expect(list?.allows(GridSize(columns: 12, rows: 9)) == true)
         #expect(list?.allows(GridSize(columns: 5, rows: 4)) == false)

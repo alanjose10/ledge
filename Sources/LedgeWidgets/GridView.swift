@@ -10,6 +10,7 @@ public struct GridView: View {
     private let apps: (any AppActivating)?
     private let liveWebTiles: LiveWebTiles?
     @State private var pill: PageIndicatorContent?
+    @State private var timerMenu: TimerMenuRequest?
     /// Each page change gets a new token, so the hide task of the old change ends and the time starts again.
     @State private var pillToken = 0
     /// The grid draws `slide.current`, not `model.pageIndex`. The first view update after a page change comes
@@ -35,10 +36,20 @@ public struct GridView: View {
 
     public var body: some View {
         GeometryReader { proxy in
+            let metrics = GridMetrics(container: proxy.size, grid: model.layout?.grid ?? .required)
             ZStack(alignment: .topLeading) {
                 Color.black
-                content(container: proxy.size)
-                pillOverlay(container: proxy.size)
+                content(metrics: metrics)
+                    .environment(\.timerMenu, $timerMenu)
+                    .allowsHitTesting(timerMenu == nil)
+                    .accessibilityHidden(timerMenu != nil)
+                pillOverlay(metrics: metrics)
+                if metrics.unit > 0, let menu = timerMenu, let layout = model.layout, layout.pages.indices.contains(model.pageIndex),
+                   let timer = layout.pages[model.pageIndex].widgets.first(where: { $0.spec.id == menu.id }) {
+                    TimerMenu(request: menu, unit: metrics.unit, rect: metrics.timerMenuRect(beside: timer.spec.frame)) {
+                        timerMenu = nil
+                    }
+                }
             }
         }
         // A reset of the token can let the completion of an old slide end a new slide, so reset only when necessary.
@@ -48,6 +59,7 @@ public struct GridView: View {
             withoutAnimation { offsets = slide.targets }
         }
         .onChange(of: model.pageIndex) {
+            timerMenu = nil
             startSlide()
             let next = PageIndicator.content(pageNames: model.pageNames, current: model.pageIndex)
             withAnimation(.easeOut(duration: 0.15)) { pill = next }
@@ -60,10 +72,12 @@ public struct GridView: View {
         }
         // A reload ends the slide at once. `change(to:)` alone does nothing when the page index stays the same.
         .onChange(of: model.layout) {
+            timerMenu = nil
             slide.end(token: slide.token)
             _ = slide.change(to: model.pageIndex, direction: nil)
             withoutAnimation { offsets = slide.targets }
         }
+        .onDisappear { timerMenu = nil }
         // The animation completion does not always come, for example while the panel is not on screen.
         .task(id: slide.token) {
             let token = slide.token
@@ -109,8 +123,7 @@ public struct GridView: View {
         withTransaction(transaction, body)
     }
 
-    @ViewBuilder private func pillOverlay(container: CGSize) -> some View {
-        let metrics = GridMetrics(container: container, grid: model.layout?.grid ?? GridSize(columns: 1, rows: 1))
+    @ViewBuilder private func pillOverlay(metrics: GridMetrics) -> some View {
         if metrics.unit > 0, let pill {
             PageIndicatorView(content: pill, unit: metrics.unit)
                 .position(x: metrics.canvas.midX, y: metrics.canvas.maxY - 40 * metrics.unit)
@@ -118,9 +131,7 @@ public struct GridView: View {
         }
     }
 
-    @ViewBuilder private func content(container: CGSize) -> some View {
-        let grid = model.layout?.grid ?? GridSize(columns: 1, rows: 1)
-        let metrics = GridMetrics(container: container, grid: grid)
+    @ViewBuilder private func content(metrics: GridMetrics) -> some View {
         // A font size of 0 means the system default size, so draw nothing on an empty canvas.
         if metrics.unit > 0 {
             let current = model.layout.map { $0.pages.indices.contains(slide.current) } == true
@@ -131,7 +142,7 @@ public struct GridView: View {
                 }
                 ZStack(alignment: .topLeading) {
                     ForEach(pages.flatMap { page in
-                        GridView.emptyCells(grid: grid, frames: layout.pages[page].widgets.map(\.spec.frame))
+                        GridView.emptyCells(grid: metrics.grid, frames: layout.pages[page].widgets.map(\.spec.frame))
                             .map { PageCell(page: page, frame: $0) }
                     }, id: \.self) { cell in
                         EmptyCell(unit: metrics.unit)

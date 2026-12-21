@@ -89,16 +89,13 @@ private let snapshotDirectory = ProcessInfo.processInfo.environment["LEDGE_SNAPS
                 since: now.addingTimeInterval(-item.4), at: now, message: item.3)
             try await store.publish(Topic("claude.session.s\(index)")!, try value(session))
         }
-        let music = NowPlayingInfo(
-            source: .chrome, playing: true, title: "Midnight City", artist: "M83",
-            duration: 243, position: 71, positionAt: now)
-        try await store.publish(Topic("core.now-playing")!, try value(music))
-        try await store.publish(Topic("note")!, .string("Hello"))
         try await store.publish(
-            Topic("mac.power")!, .object(["title": .string("Power"), "text": .string("82% on battery")]))
-        try await store.publish(
-            Topic("mac.disk")!,
-            .object(["label": .string("Disk space used"), "value": .number(0.55), "state": .string("ok")]))
+            Topic("mac.status")!,
+            .object(["items": .array([
+                .object(["label": .string("Power"), "state": .string("ok"), "detail": .string("82% on battery")]),
+                .object(["label": .string("Disk"), "state": .string("ok"), "detail": .string("55% used")]),
+                .object(["label": .string("Reviews"), "state": .string("warn"), "detail": .string("3 to review")]),
+            ])]))
         try await store.publish(
             Topic("dev.services")!,
             .object([
@@ -110,9 +107,6 @@ private let snapshotDirectory = ProcessInfo.processInfo.environment["LEDGE_SNAPS
                     .object(["label": .string("cache"), "state": .string("idle"), "detail": .string("6379")]),
                 ])
             ]))
-        try await store.publish(
-            Topic("github.reviews")!,
-            .object(["title": .string("Reviews"), "text": .string("3 to review"), "color": .string("#FF9F0A")]))
         try await store.publish(
             Topic("usage.claude")!,
             .object([
@@ -246,10 +240,10 @@ private let snapshotDirectory = ProcessInfo.processInfo.environment["LEDGE_SNAPS
         let json = """
             {"version": 1, "grid": {"columns": 32, "rows": 9}, "pages": [
               {"name": "A", "widgets": [
-                {"id": "note-a", "type": "core.text", "frame": [0, 0, 12, 4], "config": {"topic": "note"}},
-                {"id": "clock", "type": "core.clock", "frame": [12, 0, 8, 4]}]},
+                {"id": "mac", "type": "core.status-list", "frame": [0, 0, 12, 4], "config": {"topic": "mac.status"}},
+                {"id": "focus", "type": "core.timer", "frame": [12, 0, 8, 4]}]},
               {"name": "B", "widgets": [
-                {"id": "note-b", "type": "core.text", "frame": [0, 0, 12, 4], "config": {"topic": "note"}},
+                {"id": "services", "type": "core.status-list", "frame": [0, 0, 12, 4], "config": {"topic": "dev.services"}},
                 {"id": "terminal", "type": "core.button", "frame": [12, 0, 4, 4],
                  "config": {"icon": "app", "label": "Terminal",
                             "action": {"kind": "open-app", "bundleId": "com.apple.Terminal"}}},
@@ -258,24 +252,7 @@ private let snapshotDirectory = ProcessInfo.processInfo.environment["LEDGE_SNAPS
         let layout = try LayoutLoader.load(Data(json.utf8), sizeRule: registry.sizeRule(for:)).get()
         let model = DashboardModel()
         model.apply(layout: layout, error: nil)
-        let store = StateStore()
-        try await store.publish(Topic("note")!, .string("Hello"))
-        let now = Date().timeIntervalSince1970
-        try await store.publish(
-            Topic("usage.claude")!,
-            .object([
-                "title": .string("Usage"),
-                "windows": .array([
-                    .object([
-                        "label": .string("Current"), "used": .number(34),
-                        "resetsAt": .number(now + 8040), "period": .number(18_000),
-                    ]),
-                    .object([
-                        "label": .string("Weekly"), "used": .number(52),
-                        "resetsAt": .number(now + 388_800), "period": .number(604_800),
-                    ]),
-                ]),
-            ]))
+        let store = try await sampleState()
         let host = NSHostingView(
             rootView: GridView(model: model, registry: registry, actions: NoActions(), state: store)
                 .environment(\.colorScheme, .dark))

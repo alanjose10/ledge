@@ -12,6 +12,16 @@ private func widget(_ id: String, _ config: String, problem: WidgetProblem? = ni
 }
 
 @Suite struct TimerConfigTests {
+    // The menu includes the short intervals and a full hour.
+    @Test func presetMinutes() {
+        #expect(TimerConfig.presetMinutes == [1, 2, 5, 10, 15, 25, 30, 60])
+        for minutes in TimerConfig.presetMinutes {
+            let ready = TimerState.selected(minutes: minutes, defaultMinutes: 7)
+            #expect(ready?.duration == TimeInterval(minutes * 60))
+            #expect(ready?.canStart == true)
+        }
+    }
+
     // Checks the defaults, the minutes range and the label cut.
     @Test func configDecode() throws {
         let empty = try config("{}")

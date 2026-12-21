@@ -111,10 +111,9 @@ public enum SessionPetWidget: BuiltInWidget {
         }
     }
 
-    /// A tap goes to the terminal of the first session that needs you. In other moods a tap does nothing.
-    @MainActor static func tap(_ rows: [ClaudeSessionsWidget.Row], context: WidgetContext) {
-        guard let row = rows.first(where: { $0.state == .needsYou }) else { return }
-        ClaudeSessionsWidget.tap(row, context: context)
+    @MainActor static func tap(_ pet: SessionPetState, apps: (any AppActivating)?) {
+        guard let terminal = pet.terminal else { return }
+        apps?.activateRunningApp(bundleID: terminal)
     }
 
     @MainActor public static func body(config: Config, context: WidgetContext) -> some View {
@@ -129,14 +128,14 @@ private struct SessionPetTile: View {
 
     init(context: WidgetContext) {
         self.context = context
-        _observer = State(initialValue: TopicGroupObserver(store: context.state, pattern: ClaudeSessionsWidget.pattern))
+        _observer = State(initialValue: TopicGroupObserver(store: context.state, pattern: SessionPetState.pattern))
     }
 
     private var unit: CGFloat { context.metrics.unit }
 
     var body: some View {
-        let rows = ClaudeSessionsWidget.rows(from: observer.entries)
-        let states = rows.map(\.state)
+        let pet = SessionPetState(entries: observer.entries)
+        let states = pet.states
         let mood = SessionPetWidget.mood(states)
         let tint: Color = switch mood {
         case .alert: WidgetTheme.orange
@@ -145,7 +144,7 @@ private struct SessionPetTile: View {
         case .asleep: WidgetTheme.secondary
         }
         Button {
-            SessionPetWidget.tap(rows, context: context)
+            SessionPetWidget.tap(pet, apps: context.apps)
         } label: {
             VStack(spacing: 6 * unit) {
                 TimelineView(.periodic(from: .now, by: 1 / SessionPetWidget.ticksPerSecond)) { timeline in

@@ -6,6 +6,29 @@ import LedgeCore
 @MainActor @Suite struct TimerWidgetTests {
     private let now = Date(timeIntervalSince1970: 1_797_000_000)
 
+    // The accessible action tells the user what the next tap does, even when two tiles show the same time.
+    @Test func tapActionNames() {
+        let states: [(TimerState, String)] = [
+            (.idle, "Start"),
+            (.running(duration: 120, endsAt: now.addingTimeInterval(60)), "Pause"),
+            (.paused(duration: 120, left: 60), "Resume"),
+            (.finished(duration: 120, endedAt: now), "Reset"),
+        ]
+        for (state, action) in states {
+            #expect(TimerWidget.display(state: state, minutes: 1, now: now).tapLabel == action)
+        }
+    }
+
+    // The tile shows the chosen time with no progress before the first tap.
+    @Test func choiceShowsFullDuration() throws {
+        let choice = try #require(TimerState(value: .object([
+            "state": .string("ready"), "duration": .number(120), "defaultMinutes": .number(25),
+        ])))
+        let display = TimerWidget.display(state: choice, minutes: 25, now: now)
+        #expect(display == .init(phase: .idle, left: 120, progress: 0))
+        #expect(TimerWidget.timeText(display.left) == "2:00")
+    }
+
     // Checks the phase, the time left and the progress of each state, with a config of 25 minutes.
     @Test func displayStates() {
         #expect(TimerWidget.display(state: nil, minutes: 25, now: now) == .init(phase: .idle, left: 1500, progress: 0))
@@ -48,9 +71,18 @@ import LedgeCore
         #expect(TimerWidget.showsDetail(GridSize(columns: 2, rows: 4)))
     }
 
-    // Checks the time font size: small in a 2-column tile, and large from 3 columns and 3 rows.
+    // The ring must fit each digit, also when the last fraction of a second rounds up to an hour.
+    @Test func compactTimeFitsHours() {
+        let small = GridSize(columns: 2, rows: 2)
+        let cases: [(TimeInterval, CGFloat)] = [(3599, 36), (3599.2, 25), (3600, 25), (35999, 25), (35999.1, 21), (86400, 21)]
+        for (seconds, font) in cases {
+            #expect(TimerWidget.timeSize(for: small, seconds: seconds) == font)
+        }
+    }
+
+    // Narrow tiles need a smaller font than wide tiles.
     @Test func timeSizeBySize() {
-        #expect(TimerWidget.timeSize(for: GridSize(columns: 2, rows: 2)) == 32)
+        #expect(TimerWidget.timeSize(for: GridSize(columns: 2, rows: 2)) == 36)
         #expect(TimerWidget.timeSize(for: GridSize(columns: 2, rows: 3)) == 44)
         #expect(TimerWidget.timeSize(for: GridSize(columns: 2, rows: 9)) == 44)
         #expect(TimerWidget.timeSize(for: GridSize(columns: 3, rows: 2)) == 64)

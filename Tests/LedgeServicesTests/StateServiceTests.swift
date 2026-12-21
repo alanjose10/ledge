@@ -66,6 +66,24 @@ private final class Folder {
 }
 
 @Suite(.serialized) struct StateServiceTests {
+    // A prior crash can leave a tab title on disk. Remove only the retired topic before the socket starts.
+    @Test func retiredTrackDoesNotReturn() async throws {
+        let folder = try Folder()
+        let time = Date(timeIntervalSince1970: 1_800_000_000)
+        let track = StateEntry(topic: topic("core.now-playing"), value: .object(["title": .string("Old")]), updatedAt: time)
+        let keep = StateEntry(topic: topic("note"), value: .string("Keep"), updatedAt: time)
+        try folder.write([track, keep])
+
+        // No caller can read the title, even before the save task starts.
+        let service = folder.makeService()
+        #expect(await service.store.snapshot() == [keep])
+
+        // A clean shutdown must remove the old title even without a new publish.
+        await service.start()
+        await service.stop()
+        #expect(folder.savedEntries() == [keep])
+    }
+
     // Checks a start with no file.
     @Test func startsEmpty() async throws {
         let folder = try Folder()

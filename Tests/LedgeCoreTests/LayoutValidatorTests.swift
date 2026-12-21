@@ -186,8 +186,7 @@ private func problems(_ widgets: String) throws -> [WidgetProblem?] {
         #expect(!text.usesActionKind("keystroke"))
     }
 
-    // Checks that the layout needs the Accessibility permission for a keystroke action, a media action (also in a
-    // multi) or a now-playing widget, and for nothing else.
+    // Only keystrokes need Accessibility, also inside a multi action.
     @Test func needsAccessibility() throws {
         let load = { (widgets: [String]) throws -> ValidatedLayout in
             let text = #"{"version":1,"grid":{"columns":32,"rows":9},"pages":[{"name":"p","widgets":[\#(widgets.joined(separator: ","))]}]}"#
@@ -199,14 +198,17 @@ private func problems(_ widgets: String) throws -> [WidgetProblem?] {
 
         // A keystroke action needs it.
         #expect(try load([button("a", #"{"kind":"keystroke","keys":"cmd+l"}"#)]).needsAccessibility)
-        // A media action needs it, also inside a multi.
-        #expect(try load([button("a", #"{"kind":"media","command":"toggle"}"#)]).needsAccessibility)
-        let multi = #"{"kind":"multi","actions":[{"kind":"page","to":"next"},{"kind":"media","command":"next"}]}"#
-        #expect(try load([button("a", multi)]).needsAccessibility)
-        // A now-playing widget needs it, with no action.
-        #expect(try load([#"{"id":"m","type":"core.now-playing","frame":[0,0,4,2]}"#]).needsAccessibility)
+        let nested = #"{"kind":"multi","actions":[{"kind":"keystroke","keys":"cmd+b"}]}"#
+        #expect(try load([button("a", nested)]).needsAccessibility)
+
+        // Old tiles and commands must never trigger the permission prompt.
+        #expect(try !load([button("a", #"{"kind":"media","command":"toggle"}"#)]).needsAccessibility)
+        let old = #"{"kind":"multi","actions":[{"kind":"page","to":"next"},{"kind":"media","command":"next"}]}"#
+        #expect(try !load([button("a", old)]).needsAccessibility)
+        #expect(try !load([#"{"id":"m","type":"core.now-playing","frame":[0,0,12,5]}"#]).needsAccessibility)
+
         // Other actions and widgets do not need it.
-        #expect(try !load([button("a", #"{"kind":"page","to":"next"}"#), #"{"id":"t","type":"core.clock","frame":[2,0,1,1]}"#]).needsAccessibility)
+        #expect(try !load([button("a", #"{"kind":"page","to":"next"}"#), #"{"id":"t","type":"core.timer","frame":[2,0,2,2]}"#]).needsAccessibility)
         #expect(try !load([button("a", #"{"kind":"page","name":"media"}"#)]).needsAccessibility)
     }
 }

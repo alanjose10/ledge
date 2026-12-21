@@ -132,19 +132,22 @@ public actor TimerService: TimerControlling {
     public func perform(_ op: TimerOp, id: String) async throws {
         guard let entry = entries[id] else { throw UnknownTimer() }
         let current = now()
-        // A widget with a problem has no minutes, so its idle timer cannot start.
-        if op == .toggle, entry.minutes == nil, (states[id] ?? .idle).advanced(now: current) == .idle {
-            throw UnknownTimer()
+        let state = (states[id] ?? .idle).advanced(now: current)
+        let next: TimerState
+        switch op {
+        case .reset: next = state.reset()
+        case .select(let minutes):
+            guard let original = entry.minutes,
+                  let choice = TimerState.selected(minutes: minutes, defaultMinutes: original)
+            else { throw UnknownTimer() }
+            next = choice
+        case .toggle:
+            if state.canStart, entry.minutes == nil { throw UnknownTimer() }
+            next = state.toggled(now: current, duration: TimeInterval(entry.minutes ?? 0) * 60)
         }
         // An end that the alarm did not handle yet notifies before the op.
         let ended = advance(now: current, notifying: true)
         var changed = ended.changed
-        let state = states[id] ?? .idle
-        let next: TimerState = switch op {
-        case .reset: state.reset()
-        // A nil `minutes` gives 0 here, but only an idle timer reads the duration, and that case threw above.
-        case .toggle: state.toggled(now: current, duration: TimeInterval(entry.minutes ?? 0) * 60)
-        }
         if next != state {
             set(id, next, from: state)
             changed.insert(id)
@@ -152,7 +155,7 @@ public actor TimerService: TimerControlling {
         updateAlarm()
         for changedID in changed.sorted() { await sync(changedID) }
         for label in ended.labels { await notifier.notify(label: label) }
-        if case .idle = state, case .running = next { await notifier.prepare() }
+        if state.canStart, case .running = next { await notifier.prepare() }
     }
 
     /// Reads the saved states once. Returns the topics to delete, which hold a bad value or id, for the call that
@@ -183,7 +186,7 @@ public actor TimerService: TimerControlling {
             guard next != state else { continue }
             set(id, next, from: state)
             changed.insert(id)
-            if notifying, case .finished(_, let endedAt) = next, TimerState.notifies(endedAt: endedAt, now: current) {
+            if notifying, case .finished(_, let endedAt, _) = next, TimerState.notifies(endedAt: endedAt, now: current) {
                 labels.append(entries[id]?.label ?? TimerConfig.defaultLabel)
             }
         }
@@ -198,7 +201,7 @@ public actor TimerService: TimerControlling {
 
     private func updateAlarm() {
         let next = states.values.compactMap { state -> Date? in
-            if case .running(_, let endsAt) = state { return endsAt }
+            if case .running(_, let endsAt, _) = state { return endsAt }
             return nil
         }.min()
         alarm.set(next) { [weak self] in
@@ -230,6 +233,7 @@ private extension TimerState {
     var logName: String {
         switch self {
         case .idle: "idle"
+        case .ready: "ready"
         case .running: "running"
         case .paused: "paused"
         case .finished: "finished"

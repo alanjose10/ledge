@@ -5,27 +5,27 @@ public final class ActionRunner: Sendable {
     private let workspace: any WorkspaceOpening
     private let keys: any KeystrokePosting
     private let commands: any CommandRunning
-    private let media: any MediaControlling
     private let pages: @MainActor @Sendable () -> (any PageSwitching)?
     private let timers: (any TimerControlling)?
     private let levels: [LevelControl: any LevelControlling]
+    private let layoutFileURL: URL?
 
     public init(
         workspace: any WorkspaceOpening,
         keys: any KeystrokePosting,
         commands: any CommandRunning,
-        media: any MediaControlling,
         pages: @escaping @MainActor @Sendable () -> (any PageSwitching)?,
         timers: (any TimerControlling)? = nil,
-        levels: [LevelControl: any LevelControlling] = [:]
+        levels: [LevelControl: any LevelControlling] = [:],
+        layoutFileURL: URL? = nil
     ) {
         self.workspace = workspace
         self.keys = keys
         self.commands = commands
-        self.media = media
         self.pages = pages
         self.timers = timers
         self.levels = levels
+        self.layoutFileURL = layoutFileURL
     }
 
     public func run(_ action: Action, origin: ActionOrigin) async -> Result<Void, ActionError> {
@@ -68,18 +68,18 @@ public final class ActionRunner: Sendable {
 
     private func execute(_ action: Action, origin: ActionOrigin) async -> Result<Void, RunFailure> {
         if origin == .socket {
-            // §9.3: the socket may switch pages and control media only. This also bars `multi`, even with
-            // page and media actions only.
-            switch action {
-            case .page, .media: break
-            default: return .failure(RunFailure(.forbidden(kind: action.kind)))
-            }
+            guard case .page = action else { return .failure(RunFailure(.forbidden(kind: action.kind))) }
         }
         switch action {
         case .unsupported(let kind):
             return .failure(RunFailure(.unsupported(kind: kind)))
         case .openApp(let bundleID, let path):
             return await attempt { try await workspace.openApp(bundleID: bundleID, path: path) }
+        case .openLayout:
+            guard let layoutFileURL, layoutFileURL.isFileURL else {
+                return .failure(RunFailure(.failed("no layout file")))
+            }
+            return await attempt { try await workspace.openURL(layoutFileURL) }
         case .openURL(let url):
             return await attempt { try await workspace.openURL(url) }
         case .keystroke(let chord):
@@ -89,8 +89,6 @@ public final class ActionRunner: Sendable {
         case .shell(let command, let cwd):
             let directory = cwd.flatMap { $0.isEmpty ? nil : NSString(string: $0).expandingTildeInPath }
             return await runCommand("/bin/zsh", ["-lc", command], cwd: directory)
-        case .media(let command):
-            return await attempt { try await media.send(command) }
         case .multi(let actions, let delayMs):
             for (index, step) in actions.enumerated() {
                 if index > 0, delayMs > 0 {

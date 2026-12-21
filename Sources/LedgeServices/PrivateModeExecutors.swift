@@ -14,17 +14,6 @@ public struct PrivateModeKeystrokes: KeystrokePosting {
     }
 }
 
-/// The media control of private mode. It refuses each command, and it never shows a prompt or posts a key.
-public struct PrivateModeMedia: MediaControlling {
-    public init() {}
-
-    public func send(_ command: MediaCommand) async throws {
-        throw OffInPrivateMode()
-    }
-
-    public func requestPermission() async {}
-}
-
 /// The workspace of private mode. It opens no app and no URL: they would act on the owner's session.
 public struct PrivateModeWorkspace: WorkspaceOpening {
     public init() {}

@@ -1,4 +1,4 @@
-/// The cut that bounds untrusted text in the hook events and the now-playing info.
+/// Bounds untrusted text from hooks, layouts and data feeds.
 package enum BoundedText {
     /// At most `max` characters and at most `4 * max` UTF-8 bytes, cut on a character boundary.
     /// The byte bound matters because one character can hold any number of combining scalars.

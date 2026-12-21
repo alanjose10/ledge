@@ -23,7 +23,7 @@ import Testing
 
     // The current page shows all its widgets; another page gives only its kept widgets, and they do not show.
     @Test func otherPagesGiveOnlyKeptWidgetsHidden() {
-        let main = [placed("music", Self.web), placed("clock", "core.clock")]
+        let main = [placed("music", Self.web), placed("pet", "claude.pet")]
         let other = [placed("docs", Self.web), placed("timer", "core.timer")]
         let rendered = layout([main, other]).renderedWidgets(pageIndex: 1, keepsLoaded: keepsWeb)
         #expect(rendered.map(\.widget.spec.id) == ["music", "docs", "timer"])
@@ -33,16 +33,16 @@ import Testing
 
     // During a slide, each widget of the old page shows, also a widget that is not kept.
     @Test func oldPageShowsDuringSlide() {
-        let pages = layout([[placed("music", Self.web), placed("clock", "core.clock")], [placed("timer", "core.timer")]])
+        let pages = layout([[placed("music", Self.web), placed("pet", "claude.pet")], [placed("timer", "core.timer")]])
         let rendered = pages.renderedWidgets(pageIndex: 1, leavingPageIndex: 0, keepsLoaded: keepsWeb)
-        #expect(rendered.map(\.widget.spec.id) == ["music", "clock", "timer"])
+        #expect(rendered.map(\.widget.spec.id) == ["music", "pet", "timer"])
         #expect(rendered.map(\.shown) == [true, true, true])
         #expect(rendered.map(\.page) == [0, 0, 1])
     }
 
     // A kept web tile on a page that is not in the slide stays hidden.
     @Test func keptTileOnThirdPageStaysHidden() {
-        let pages = layout([[placed("clock", "core.clock")], [placed("timer", "core.timer")], [placed("docs", Self.web)]])
+        let pages = layout([[placed("pet", "claude.pet")], [placed("timer", "core.timer")], [placed("docs", Self.web)]])
         let rendered = pages.renderedWidgets(pageIndex: 1, leavingPageIndex: 0, keepsLoaded: keepsWeb)
         let docs = rendered.first { $0.widget.spec.id == "docs" }
         #expect(docs?.shown == false)
@@ -51,7 +51,7 @@ import Testing
 
     // A leaving page out of range, or equal to the current page, is ignored.
     @Test func leavingPageOutOfRangeIsIgnored() {
-        let pages = layout([[placed("clock", "core.clock")], [placed("timer", "core.timer")]])
+        let pages = layout([[placed("pet", "claude.pet")], [placed("timer", "core.timer")]])
         let expected = pages.renderedWidgets(pageIndex: 1, leavingPageIndex: nil, keepsLoaded: keepsWeb)
         for leaving in [5, -1, 1] {
             #expect(pages.renderedWidgets(pageIndex: 1, leavingPageIndex: leaving, keepsLoaded: keepsWeb) == expected)
@@ -60,7 +60,7 @@ import Testing
 
     // A page change keeps a kept widget in the list with the same identity, so its view stays.
     @Test func pageChangeKeepsTheIdentityOfAKeptWidget() {
-        let pages = layout([[placed("music", Self.web)], [placed("clock", "core.clock")]])
+        let pages = layout([[placed("music", Self.web)], [placed("pet", "claude.pet")]])
         let onMain = pages.renderedWidgets(pageIndex: 0, keepsLoaded: keepsWeb)
         let onOther = pages.renderedWidgets(pageIndex: 1, keepsLoaded: keepsWeb)
         let music = { (list: [RenderedWidget]) in list.first { $0.widget.spec.id == "music" } }
@@ -71,13 +71,13 @@ import Testing
 
     // A widget that is not kept leaves the list when its page does not show, as before.
     @Test func widgetThatIsNotKeptIsNotLoadedOffPage() {
-        let rendered = layout([[placed("clock", "core.clock")], []]).renderedWidgets(pageIndex: 1, keepsLoaded: keepsWeb)
+        let rendered = layout([[placed("pet", "claude.pet")], []]).renderedWidgets(pageIndex: 1, keepsLoaded: keepsWeb)
         #expect(rendered.isEmpty)
     }
 
     // A kept type with a problem shows only an error tile, so another page does not keep it.
     @Test func keptTypeWithAProblemIsNotLoadedOffPage() {
-        let broken = placed("music", Self.web, problem: .overlaps("clock"))
+        let broken = placed("music", Self.web, problem: .overlaps("pet"))
         let pages = layout([[broken], []])
         #expect(pages.renderedWidgets(pageIndex: 1, keepsLoaded: keepsWeb).isEmpty)
         #expect(pages.renderedWidgets(pageIndex: 0, keepsLoaded: keepsWeb).map(\.shown) == [true])
@@ -109,7 +109,7 @@ import Testing
         var noAutoplay = base
         noAutoplay.spec.config = .object(["url": .string("https://music.youtube.com/"), "autoplay": .bool(false)])
         var otherType = base
-        otherType.spec.type = "core.clock"
+        otherType.spec.type = "claude.pet"
         #expect(base.viewIdentity == placed("music", Self.web).viewIdentity)
         #expect(base.viewIdentity != noAutoplay.viewIdentity)
         #expect(base.viewIdentity != otherType.viewIdentity)

@@ -26,7 +26,11 @@ public final class StateService: Sendable {
         self.writeDelay = writeDelay
         fileURL = directory.appending(path: "state.json", directoryHint: .notDirectory)
         badFileURL = directory.appending(path: "state.json.bad", directoryHint: .notDirectory)
-        store = StateStore(initial: Self.load(fileURL, badFileURL: badFileURL))
+        let saved = Self.load(fileURL, badFileURL: badFileURL)
+        let current = saved.filter { $0.topic.name != "core.now-playing" }
+        store = StateStore(initial: current)
+        // A prior crash can leave a tab title. Save revision zero even if no other topic changes.
+        if current.count != saved.count { savedRevision.withLock { $0 = -1 } }
     }
 
     /// Starts the save task and the expiry task. A second call does nothing.

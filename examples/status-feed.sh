@@ -1,5 +1,5 @@
 #!/bin/bash
-# Publishes local status data for a `Status` page. See README, "Status page example".
+# See "Status page example" in guides/automation.md.
 #
 # Usage: status-feed.sh [--loop <seconds>]
 #   LEDGE_PORTS    Ports to show as services, as "name:port" pairs. Example: "db:5432 api:8080".
@@ -20,20 +20,31 @@ publish() {
   fi
 }
 
+# Only fixed labels, fixed states and numeric data enter these rows.
+append_status_row() {
+  status_rows="$status_rows${status_rows:+,}{\"label\":\"$1\",\"state\":\"$2\",\"detail\":\"$3\"}"
+}
+
 power() {
-  local line percent source text color
+  local line percent source text color state
   line="$(pmset -g batt 2>/dev/null | grep -Eo '[0-9]+%' | head -1)"
   if pmset -g batt 2>/dev/null | head -1 | grep -q 'AC Power'; then source="power adapter"; else source="battery"; fi
   if [ -z "$line" ]; then
     publish mac.power '{"title":"Power","text":"Power adapter"}'
+    append_status_row Power ok "Power adapter"
     return
   fi
   percent="${line%\%}"
-  color="#34C759"
-  [ "$percent" -lt 30 ] && color="#FF9F0A"
-  [ "$percent" -lt 15 ] && color="#FF3B30"
+  if [ "$percent" -lt 15 ]; then
+    color="#FF3B30"; state="error"
+  elif [ "$percent" -lt 30 ]; then
+    color="#FF9F0A"; state="warn"
+  else
+    color="#34C759"; state="ok"
+  fi
   text="$percent% on $source"
   publish mac.power "{\"title\":\"Power\",\"text\":\"$text\",\"color\":\"$color\"}"
+  append_status_row Power "$state" "$text"
 }
 
 disk() {
@@ -44,6 +55,7 @@ disk() {
   state="ok"
   [ "$used" -ge 90 ] && state="failed"
   publish mac.disk "{\"label\":\"Disk $used% used\",\"value\":$(awk "BEGIN { printf \"%.2f\", $used / 100 }"),\"state\":\"$state\"}"
+  append_status_row Disk "${state/failed/error}" "$used% used"
 }
 
 services() {
@@ -62,15 +74,26 @@ services() {
 
 github() {
   [ "${LEDGE_GITHUB:-0}" = "1" ] || return 0
-  local count color
+  local count color state
   count="$(gh search prs --review-requested=@me --state=open --json number --jq 'length' 2>/dev/null)"
   case "$count" in ''|*[!0-9]*) return ;; esac
-  color="#34C759"
-  [ "$count" -gt 0 ] && color="#FF9F0A"
+  if [ "$count" -gt 0 ]; then
+    color="#FF9F0A"; state="warn"
+  else
+    color="#34C759"; state="ok"
+  fi
   publish github.reviews "{\"title\":\"Reviews\",\"text\":\"$count to review\",\"color\":\"$color\"}"
+  append_status_row Reviews "$state" "$count to review"
 }
 
-run_once() { power; disk; services; github; }
+run_once() {
+  local status_rows=""
+  power
+  disk
+  services
+  github
+  publish mac.status "{\"items\":[$status_rows]}"
+}
 
 if [ "${1:-}" = "--loop" ]; then
   seconds="${2:-60}"

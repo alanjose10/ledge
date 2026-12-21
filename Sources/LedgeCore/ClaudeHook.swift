@@ -129,12 +129,6 @@ public struct ClaudeSession: Sendable, Equatable, Codable {
         return isValidTmuxName(name) ? name : nil
     }
 
-    /// The text of a row: `[tmux] project`, or `project` when the tmux name is absent or not valid.
-    public static func displayName(project: String, tmux: String?) -> String {
-        guard let tmux, isValidTmuxName(tmux) else { return project }
-        return "[\(tmux)] \(project)"
-    }
-
     /// A terminal is a bundle identifier: 1 to 255 characters of `A-Za-z0-9.-`. These are ASCII, so the
     /// bound is also a byte bound.
     public static func isValidTerminal(_ value: String) -> Bool {

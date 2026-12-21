@@ -1,8 +1,30 @@
+import Foundation
 import Testing
 import LedgeCore
 @testable import LedgeWidgets
 
+@MainActor private final class PetApps: AppActivating {
+    var targets: [String] = []
+    func activateRunningApp(bundleID: String) { targets.append(bundleID) }
+}
+
 @Suite struct SessionPetWidgetTests {
+    // Only a session that needs input can send a tap to its terminal.
+    @MainActor @Test func tapForInput() throws {
+        let apps = PetApps()
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let topic = try #require(Topic("claude.session.demo"))
+        for state in [ClaudeSessionState.working, .idle, .done, .needsYou] {
+            let session = ClaudeSession(sessionId: "demo", project: "Demo", state: state, since: now, at: now,
+                                        terminal: "com.example.term")
+            let value = try LedgeJSON.decoder().decode(JSONValue.self, from: LedgeJSON.encoder().encode(session))
+            let pet = SessionPetState(entries: [StateEntry(topic: topic, value: value, updatedAt: now)])
+            SessionPetWidget.tap(pet, apps: apps)
+            SessionPetWidget.tap(pet, apps: nil)
+            #expect(apps.targets == (state == .needsYou ? ["com.example.term"] : []))
+        }
+    }
+
     // Checks that the most urgent session state gives the mood.
     @Test func moodFollowsTheMostUrgentState() {
         #expect(SessionPetWidget.mood([]) == .asleep)

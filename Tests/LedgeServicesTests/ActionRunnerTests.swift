@@ -49,10 +49,46 @@ private func isFailed(_ result: Result<Void, ActionError>) -> Bool {
 private let example = URL(string: "https://example.com")!
 
 @Suite struct ActionRunnerTests {
+    // The layout can open only its own file, even when its path has URL delimiters.
+    @Test func openLayoutUsesActiveFile() async throws {
+        let directory = URL(fileURLWithPath: "/tmp/Ledge #1 % café", isDirectory: true)
+        let store = LayoutStore(directory: directory, sizeRule: { _ in .any })
+        let workspace = FakeWorkspace()
+        let runner = ActionRunner(
+            workspace: workspace, keys: FakeKeys(), commands: FakeCommands(), pages: { nil },
+            layoutFileURL: store.fileURL)
+        let json = #"{"kind":"open-layout","path":"/tmp/other.json","url":"https://example.com"}"#
+        let action = try JSONDecoder().decode(Action.self, from: Data(json.utf8))
+
+        // A socket request must not reach the workspace.
+        let denied = await runner.dispatcher(origin: .socket).run(action)
+        #expect(failure(denied) == .forbidden(kind: "open-layout"))
+        #expect(workspace.urls.isEmpty)
+
+        // A tap must pass the file to the default app exactly once.
+        let result = await runner.dispatcher(origin: .layout).run(action)
+        #expect(failure(result) == nil)
+        #expect(workspace.urls == [directory.appending(path: "layout.json")])
+        #expect(workspace.apps.isEmpty)
+    }
+
+    // The action fails if the active file has no local URL.
+    @Test func openLayoutNeedsActiveFile() async {
+        let workspace = FakeWorkspace()
+        for url in [nil, example] {
+            let runner = ActionRunner(
+                workspace: workspace, keys: FakeKeys(), commands: FakeCommands(), pages: { nil },
+                layoutFileURL: url)
+            #expect(isFailed(await runner.run(.openLayout, origin: .layout)))
+        }
+        #expect(workspace.urls.isEmpty)
+        #expect(workspace.apps.isEmpty)
+    }
+
     // Checks that the layout origin runs open-url and the workspace gets the URL.
     @Test func layoutOriginRunsOpenURL() async {
         let workspace = FakeWorkspace()
-        let runner = ActionRunner(workspace: workspace, keys: FakeKeys(), commands: FakeCommands(), media: FakeMedia(), pages: { nil })
+        let runner = ActionRunner(workspace: workspace, keys: FakeKeys(), commands: FakeCommands(), pages: { nil })
         let result = await runner.run(.openURL(example), origin: .layout)
         #expect(failure(result) == nil)
         #expect(workspace.urls == [example])
@@ -62,7 +98,7 @@ private let example = URL(string: "https://example.com")!
     @Test func socketOriginIsLimitedToPage() async {
         let workspace = FakeWorkspace()
         let pages = await MainActor.run { FakePages() }
-        let runner = ActionRunner(workspace: workspace, keys: FakeKeys(), commands: FakeCommands(), media: FakeMedia(), pages: { pages })
+        let runner = ActionRunner(workspace: workspace, keys: FakeKeys(), commands: FakeCommands(), pages: { pages })
 
         let denied = await runner.run(.openURL(example), origin: .socket)
         #expect(failure(denied) == .forbidden(kind: "open-url"))
@@ -79,21 +115,21 @@ private let example = URL(string: "https://example.com")!
 
     // Checks that an unsupported kind fails with the unsupported error.
     @Test func unsupportedKindFails() async {
-        let runner = ActionRunner(workspace: FakeWorkspace(), keys: FakeKeys(), commands: FakeCommands(), media: FakeMedia(), pages: { nil })
+        let runner = ActionRunner(workspace: FakeWorkspace(), keys: FakeKeys(), commands: FakeCommands(), pages: { nil })
         let result = await runner.run(.unsupported(kind: "calendar"), origin: .layout)
         #expect(failure(result) == .unsupported(kind: "calendar"))
     }
 
     // Checks that an error from the workspace becomes a failed result.
     @Test func executorErrorBecomesFailed() async {
-        let runner = ActionRunner(workspace: FakeWorkspace(error: Boom()), keys: FakeKeys(), commands: FakeCommands(), media: FakeMedia(), pages: { nil })
+        let runner = ActionRunner(workspace: FakeWorkspace(error: Boom()), keys: FakeKeys(), commands: FakeCommands(), pages: { nil })
         #expect(isFailed(await runner.run(.openURL(example), origin: .layout)))
         #expect(isFailed(await runner.run(.openApp(bundleID: "x", path: nil), origin: .layout)))
     }
 
     // Checks that a missing app gives the fixed cause in the result and in the log cause.
     @Test func appNotFoundHasFixedCause() async {
-        let runner = ActionRunner(workspace: FakeWorkspace(error: AppNotFound()), keys: FakeKeys(), commands: FakeCommands(), media: FakeMedia(), pages: { nil })
+        let runner = ActionRunner(workspace: FakeWorkspace(error: AppNotFound()), keys: FakeKeys(), commands: FakeCommands(), pages: { nil })
         let result = await runner.run(.openApp(bundleID: "com.example.Missing", path: nil), origin: .layout)
         #expect(failure(result) == .failed("app not found"))
         #expect(RunFailure(thrown: AppNotFound()).cause == "app not found")
@@ -113,7 +149,7 @@ private let example = URL(string: "https://example.com")!
 
     // Checks that a page action fails when no page switcher exists.
     @Test func pageWithoutSwitcherFails() async {
-        let runner = ActionRunner(workspace: FakeWorkspace(), keys: FakeKeys(), commands: FakeCommands(), media: FakeMedia(), pages: { nil })
+        let runner = ActionRunner(workspace: FakeWorkspace(), keys: FakeKeys(), commands: FakeCommands(), pages: { nil })
         #expect(isFailed(await runner.run(.page(.name("Work")), origin: .layout)))
     }
 
@@ -121,7 +157,7 @@ private let example = URL(string: "https://example.com")!
     @Test func switcherActionErrorPassesThrough() async {
         let pages = await MainActor.run { FakePages() }
         await MainActor.run { pages.error = .failed("unknown page") }
-        let runner = ActionRunner(workspace: FakeWorkspace(), keys: FakeKeys(), commands: FakeCommands(), media: FakeMedia(), pages: { pages })
+        let runner = ActionRunner(workspace: FakeWorkspace(), keys: FakeKeys(), commands: FakeCommands(), pages: { pages })
         let result = await runner.run(.page(.name("Nope")), origin: .layout)
         #expect(failure(result) == .failed("unknown page"))
     }
@@ -129,7 +165,7 @@ private let example = URL(string: "https://example.com")!
     // Checks that the dispatcher runs actions with the fixed layout origin.
     @Test func dispatcherUsesFixedOrigin() async {
         let workspace = FakeWorkspace()
-        let runner = ActionRunner(workspace: workspace, keys: FakeKeys(), commands: FakeCommands(), media: FakeMedia(), pages: { nil })
+        let runner = ActionRunner(workspace: workspace, keys: FakeKeys(), commands: FakeCommands(), pages: { nil })
         let layout = await runner.dispatcher(origin: .layout).run(.openURL(example))
         #expect(failure(layout) == nil)
         let socket = await runner.dispatcher(origin: .socket).run(.openURL(example))
@@ -138,10 +174,10 @@ private let example = URL(string: "https://example.com")!
     }
 
     private func makeRunner(
-        keys: FakeKeys = FakeKeys(), commands: FakeCommands = FakeCommands(), media: FakeMedia = FakeMedia(),
+        keys: FakeKeys = FakeKeys(), commands: FakeCommands = FakeCommands(),
         pages: RecordingPages? = nil
     ) -> ActionRunner {
-        ActionRunner(workspace: FakeWorkspace(), keys: keys, commands: commands, media: media, pages: { pages })
+        ActionRunner(workspace: FakeWorkspace(), keys: keys, commands: commands, pages: { pages })
     }
 
     // Checks that a level action from the layout fails with "not available" until a service exists.
@@ -155,7 +191,7 @@ private let example = URL(string: "https://example.com")!
     @Test func levelRoutes() async {
         let volume = FakeLevels()
         let runner = ActionRunner(
-            workspace: FakeWorkspace(), keys: FakeKeys(), commands: FakeCommands(), media: FakeMedia(), pages: { nil },
+            workspace: FakeWorkspace(), keys: FakeKeys(), commands: FakeCommands(), pages: { nil },
             levels: [.volume: volume])
         #expect(failure(await runner.run(.level(control: .volume, op: .set(value: 0.4, final: true)), origin: .layout)) == nil)
         #expect(volume.calls == [.set(value: 0.4, final: true)])
@@ -164,45 +200,24 @@ private let example = URL(string: "https://example.com")!
         #expect(volume.calls.count == 1)
     }
 
-    // Checks that a media action goes to the media controller.
-    @Test func mediaGoesToController() async {
-        let media = FakeMedia()
-        let runner = makeRunner(media: media)
-        #expect(failure(await runner.run(.media(.toggle), origin: .layout)) == nil)
-        #expect(failure(await runner.run(.media(.previous), origin: .layout)) == nil)
-        #expect(media.commands == [.toggle, .previous])
-    }
-
-    // Checks that a fixed cause from the media controller is the failure text.
-    @Test func mediaFailureIsFixedCause() async {
-        let runner = makeRunner(media: FakeMedia(error: NothingPlays()))
-        #expect(failure(await runner.run(.media(.next), origin: .layout)) == .failed("nothing plays"))
-        let other = makeRunner(media: FakeMedia(error: FakeFailure()))
-        #expect(failure(await other.run(.media(.next), origin: .layout)) == .failed("failed"))
-    }
-
-    // Checks that the socket origin can run page and media actions.
-    @Test func socketCanRunPageAndMedia() async {
-        let media = FakeMedia()
+    // The socket can still switch pages.
+    @Test func socketCanRunPage() async {
         let pages = RecordingPages()
-        let runner = makeRunner(media: media, pages: pages)
+        let runner = makeRunner(pages: pages)
         #expect(failure(await runner.run(.page(.next), origin: .socket)) == nil)
-        #expect(failure(await runner.run(.media(.next), origin: .socket)) == nil)
         #expect(await MainActor.run { pages.targets } == [.next])
-        #expect(media.commands == [.next])
     }
 
-    // Checks that the socket origin cannot run any other kind, also not a multi of page and media.
+    // The socket refuses other actions, even a multi with page actions only.
     @Test func socketStillCannotRunOtherKinds() async throws {
         let workspace = FakeWorkspace()
         let keys = FakeKeys()
         let commands = FakeCommands()
-        let media = FakeMedia()
         let pages = RecordingPages()
-        let runner = ActionRunner(workspace: workspace, keys: keys, commands: commands, media: media, pages: { pages })
+        let runner = ActionRunner(workspace: workspace, keys: keys, commands: commands, pages: { pages })
         let denied: [Action] = [
             .openURL(example), .shell(command: "x", cwd: nil), .keystroke(try KeyChord(parsing: "a")), .timer(id: "focus", op: .toggle),
-            .multi(actions: [.page(.next), .media(.toggle)], delayMs: 0),
+            .multi(actions: [.page(.next), .page(.previous)], delayMs: 0),
         ]
         for action in denied {
             #expect(failure(await runner.run(action, origin: .socket)) == .forbidden(kind: action.kind))
@@ -210,7 +225,6 @@ private let example = URL(string: "https://example.com")!
         #expect(workspace.urls.isEmpty)
         #expect(keys.posted.isEmpty)
         #expect(commands.calls.isEmpty)
-        #expect(media.commands.isEmpty)
         #expect(await MainActor.run { pages.targets }.isEmpty)
     }
 
@@ -218,7 +232,7 @@ private let example = URL(string: "https://example.com")!
     @Test func timerRoutesToService() async {
         let timers = FakeTimers()
         let runner = ActionRunner(
-            workspace: FakeWorkspace(), keys: FakeKeys(), commands: FakeCommands(), media: FakeMedia(), pages: { nil }, timers: timers)
+            workspace: FakeWorkspace(), keys: FakeKeys(), commands: FakeCommands(), pages: { nil }, timers: timers)
         #expect(failure(await runner.run(.timer(id: "focus", op: .reset), origin: .layout)) == nil)
         #expect(timers.calls == [FakeTimers.Call(op: .reset, id: "focus")])
     }

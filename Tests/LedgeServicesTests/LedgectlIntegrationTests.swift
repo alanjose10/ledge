@@ -105,7 +105,6 @@ private final class Fixture {
     let socket: String
     let store = StateStore()
     let pages = RecordingPages()
-    let media = FakeMedia()
     /// Set when `ledgectl` finds the socket through `LEDGE_HOME` and not through `LEDGE_SOCKET`.
     let home: String?
     private let server: SocketServer
@@ -123,7 +122,7 @@ private final class Fixture {
             socket = folder + "/ledge.sock"
         }
         let pages = self.pages
-        let runner = ActionRunner(workspace: RecordingWorkspace(), keys: FakeKeys(), commands: FakeCommands(), media: media, pages: { pages })
+        let runner = ActionRunner(workspace: RecordingWorkspace(), keys: FakeKeys(), commands: FakeCommands(), pages: { pages })
         let claude = ClaudeSessionService(store: store)
         let handler = if let layoutProblems {
             LedgeRequestHandler(store: store, runner: runner, reload: {}, claude: claude, layoutProblems: { layoutProblems })
@@ -317,22 +316,16 @@ private final class Fixture {
         #expect(await MainActor.run { pages.targets } == [.next, .name("Work")])
     }
 
-    // Checks the media command through the real binary.
-    @Test func mediaRuns() throws {
-        let fixture = try Fixture()
-        defer { fixture.stop() }
+    // The binary rejects a retired command before it tries to connect to Ledge.
+    @Test func retiredMediaCommand() throws {
+        let folder = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(atPath: folder) }
 
-        // A media command exits with 0, prints nothing, and reaches the controller.
-        let result = try fixture.run(["media", "next"])
-        #expect(result.status == 0)
+        // A missing socket would give status 2 if the CLI still sent the command.
+        let result = try Ledgectl(["media", "next"], socket: folder + "/absent.sock", folder: folder).wait()
+        #expect(result.status == 1)
         #expect(result.stdout.isEmpty)
-        #expect(result.stderr.isEmpty)
-        #expect(fixture.media.commands == [.next])
-
-        // An unknown media command is a usage error with exit code 1 and sends nothing.
-        let bad = try fixture.run(["media", "stop"])
-        #expect(bad.status == 1)
-        #expect(fixture.media.commands == [.next])
+        #expect(result.stderr.contains("unknown command: media"))
     }
 
     // Checks two publishers at the same instant (Review Focus 1).

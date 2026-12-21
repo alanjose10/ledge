@@ -9,7 +9,7 @@ import Testing
     // Checks that the helper filters by type across pages, keeps the order and keeps problem widgets.
     @Test func widgetsOfType() {
         let layout = ValidatedLayout(grid: GridSize(columns: 4, rows: 4), pages: [
-            ValidatedPage(name: "a", widgets: [placed("a1", "core.timer"), placed("a2", "core.clock"), placed("a3", "core.timer", problem: .outOfBounds)]),
+            ValidatedPage(name: "a", widgets: [placed("a1", "core.timer"), placed("a2", "core.button"), placed("a3", "core.timer", problem: .outOfBounds)]),
             ValidatedPage(name: "b", widgets: [placed("b1", "core.timer")]),
         ])
         let timers = layout.widgets(ofType: "core.timer")

@@ -29,7 +29,7 @@ The panel needs a second display, which can be the Edge or any other display. Th
 
 ## Signature and permissions
 
-A `keystroke` action, the now-playing controls and **Touch Other Apps** need the Accessibility permission. The Calendar tile needs the Calendar permission, and the timer notification needs the Notifications permission. See [Calendar and Notifications](#calendar-and-notifications).
+A `keystroke` action and **Touch Other Apps** need the Accessibility permission. The Calendar tile needs the Calendar permission, and the timer notification needs the Notifications permission. See [Calendar and Notifications](#calendar-and-notifications).
 
 macOS ties the Accessibility permission to the signature of the app. An ad-hoc signature changes with every build, so the app loses the permission after each `make app`. To keep the permission, sign the app with a stable identity.
 
@@ -89,10 +89,10 @@ In this private mode the app:
 - creates no panel and no menu bar item, so nothing covers a display;
 - shows no simulator window, unless `LEDGE_SIMULATOR=1`;
 - never changes the login item, and never reads or writes its saved settings;
-- never asks for a permission, keeps the now-playing poll off, and sends no weather request;
+- never asks for a permission and sends no weather request;
 - doesn't read the calendar, so a calendar tile shows `No calendar access`, and sends no timer notification (timers still work);
-- refuses the `keystroke`, `media`, `shell`, `shortcut`, `open-app` and `open-url` actions with `off in private mode`,
-  including inside a `multi`. The socket gets the same error for `media`, and `forbidden` for the other kinds, as always;
+- refuses the `keystroke`, `shell`, `shortcut`, `open-app`, `open-layout` and `open-url` actions with `off in private mode`,
+  even inside a `multi`. The socket gets `forbidden` for every action except `page`;
 - brings no app to the front when you tap a Claude Code session;
 - loads no web pages. A web widget shows the text `Web pages are off in private mode.`
 
