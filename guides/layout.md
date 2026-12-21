@@ -25,6 +25,7 @@ The grid is always 32 columns by 9 rows, and every layout must say so with `"gri
 | [`core.web`](web.md#web-widget) | 4×2 or larger | `url` (necessary), `refreshSeconds`, `zoom`, `autoplay`, `keepData`, `keyboard`, `sideScroll` |
 | [`core.weather`](widgets.md#weather) | 2×2 or larger | `city` (necessary), `country`, `units` |
 | [`core.calendar`](widgets.md#calendar) | 4×4 or larger | `calendars` |
+| [`core.world-clock`](widgets.md#world-clock) | 4×3 or larger | `zones` (1 to 6 entries, each with `timeZone` and optional `label`) |
 | [`core.timer`](widgets.md#timer) | 2×2 or larger | `label`, `minutes` |
 | [`core.slider`](widgets.md#slider) | 1×3, 2×4 or larger, or 4×2 or larger | `control` (necessary), `label`, `muteTap` |
 | [`core.system-graph`](widgets.md#system-graph) | 4×2 or larger | none |
@@ -115,6 +116,7 @@ A mistake in the file never stops the app.
 Ledge keeps your layout file on upgrade. Run `ledgectl layout problems` to find old tiles.
 
 - Remove `core.clock`, `core.text` and `core.progress` tiles. Each reports `unknown-type`. Other tiles still work. Ledge keeps the values of custom topics.
+- To show local times, add a [world clock](widgets.md#world-clock). The new tile takes a list of zones and needs at least three rows.
 - To display custom data, use [Status List](automation.md#topic-widgets) with a frame of at least 6×4. Publish an `items` array with a label and optional detail for each row. A change to the widget type alone will not convert the data.
 - Remove `core.now-playing` tiles and `media` actions. Check `action`, `holdAction` and each step in `multi`. Ledge marks the affected button as invalid and skips all its steps. The `ledgectl media` command is no longer available.
 - Replace `claude.sessions` with [`core.attention`](sessions.md#session-inbox) to keep session details. Keep the same frame and Claude hooks.

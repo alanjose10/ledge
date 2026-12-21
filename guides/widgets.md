@@ -1,6 +1,6 @@
 # Dashboard widgets
 
-[← Ledge](../README.md) · [System graph](#system-graph) · [Weather](#weather) · [Calendar](#calendar) · [Timer](#timer) · [Slider](#slider) · [GitHub pull requests](#github-pull-requests)
+[← Ledge](../README.md) · [System graph](#system-graph) · [Weather](#weather) · [Calendar](#calendar) · [World clock](#world-clock) · [Timer](#timer) · [Slider](#slider) · [GitHub pull requests](#github-pull-requests)
 
 ## System graph
 
@@ -64,6 +64,48 @@ The app needs the Calendar permission (full access to events):
 - While the app has no access and the layout has a calendar tile, the menu bar item shows **Grant Calendar Access…**. If you haven't decided yet, it asks. If you denied access, it opens **System Settings > Privacy & Security > Calendars**, where you turn on **Ledge**.
 - The app reads the calendars on every change and every minute. Nothing from your calendars leaves the Mac.
 - The data lives in the private topic `calendar.today`. See [State](../README.md#state).
+
+## World clock
+
+`core.world-clock` shows the local date and 24-hour time for India, California, Chicago and Hong Kong. Add this tile to the `widgets` array for those four locations.
+
+```json
+{ "id": "world-clock", "type": "core.world-clock", "frame": [8, 4, 6, 5] }
+```
+
+Use a frame of at least 4×3. At six columns or more, the tile also shows each UTC offset. All rows update together each minute. Ledge uses the time zone rules on your Mac, so the offsets change with daylight saving time.
+
+A symbol beside each location shows the period of the day. Ledge uses local clock hours for these periods. The symbols do not predict sunrise or sunset.
+
+| Local time | Period | Symbol |
+|---|---|---|
+| 06:00–11:59 | Morning | Sunrise |
+| 12:00–17:59 | Afternoon | Sun |
+| 18:00–20:59 | Evening | Sunset |
+| 21:00–05:59 | Night | Moon and stars |
+
+A 6×5 tile has space for both the symbol and the period name. VoiceOver includes the period at every size.
+
+To change the locations or their order, set `config.zones`. This list replaces the defaults. The example below spells out the four default zones.
+
+```json
+{
+  "id": "world-clock", "type": "core.world-clock", "frame": [8, 4, 6, 5],
+  "config": {
+    "zones": [
+      { "label": "India",      "timeZone": "Asia/Kolkata" },
+      { "label": "California", "timeZone": "America/Los_Angeles" },
+      { "label": "Chicago",    "timeZone": "America/Chicago" },
+      { "label": "Hong Kong",  "timeZone": "Asia/Hong_Kong" }
+    ]
+  }
+}
+```
+
+- Use one to six entries per tile. Each needs a `timeZone` that macOS recognizes, such as `Europe/London` (up to 64 UTF-8 bytes).
+- Omit `label` to use the city name. For example, `America/New_York` gives `New York`. Ledge limits labels to 40 characters.
+- An empty list, an unknown time zone or a blank label gives an error on this tile only.
+- A tap has no effect. The clock needs no permission and sends no data off the Mac.
 
 ## Timer
 
