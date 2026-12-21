@@ -52,6 +52,8 @@ Choose a second display in the **Display** menu. Run these checks on the Edge. A
 - [ ] With `calendars` set to one calendar, the events of other calendars go away.
 - [ ] Remove the Calendar access. The tile shows `No calendar access`, and the menu item shows.
 - [ ] `ledgectl state get calendar.today` fails, and `state.json` has no calendar data.
+- [ ] Check all four world clock names, dates, times and symbols at 4×3. At 6×5, check the period names and UTC offsets too.
+- [ ] Return to the clock after a page change and after sleep. Compare each time with the same location in the Clock app. Check that all rows advance together.
 - [ ] Hold a 2×2 timer for half a second. The menu stays on the panel and the front app keeps keyboard focus.
 - [ ] Select 2 minutes. The tile shows 2:00 until you tap it. Tap to start, pause and resume.
 - [ ] Open the menu again. Tap outside it on another tile. The menu closes, the timer continues and the other tile does nothing.

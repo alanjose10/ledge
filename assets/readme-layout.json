@@ -53,6 +53,7 @@
         {"id": "timer-pause-2x1", "type": "core.timer", "frame": [4, 4, 4, 3], "config": {"label": "Break", "minutes": 10}},
         {"id": "timer-run-1x1", "type": "core.timer", "frame": [4, 7, 2, 2], "config": {"label": "One", "minutes": 1}},
         {"id": "m5-reset-focus", "type": "core.button", "frame": [6, 7, 2, 2], "config": {"icon": "arrow.counterclockwise", "label": "Reset Focus", "action": {"kind": "timer", "id": "focus", "op": "reset"}}},
+        {"id": "world-clock", "type": "core.world-clock", "frame": [8, 4, 6, 5]},
         {"id": "m6-volume", "type": "core.slider", "frame": [10, 0, 2, 4], "config": {"control": "volume"}},
         {"id": "m6-edge", "type": "core.slider", "frame": [12, 0, 2, 4], "config": {"control": "edgeBrightness"}}
       ]

@@ -15,6 +15,7 @@
     }
     registry.register(WeatherWidget.self)
     registry.register(CalendarWidget.self)
+    registry.register(WorldClockWidget.self)
     registry.register(TimerWidget.self)
     registry.register(SliderWidget.self)
 }

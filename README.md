@@ -4,7 +4,7 @@ Ledge turns the Corsair Xeneon Edge into a touch dashboard for macOS. See your n
 
 ![Ledge on the 2560×720 Edge with a session inbox, GitHub reviews, Claude and Codex usage, app shortcuts, compact sliders, a seven-day calendar and YouTube Music](assets/page-main.png)
 
-[Sample layout](assets/readme-layout.json) · [Weather and timers](assets/page-weather-focus.png) · [More examples](examples/)
+[Sample layout](assets/readme-layout.json) · [Weather, timers and world clock](assets/page-weather-focus.png) · [More examples](examples/)
 
 ## Quick start
 
@@ -51,9 +51,11 @@ Add a tile to the `widgets` array or copy the [two-page example](guides/layout.m
 
 If your layout still uses `claude.sessions`, change its type to [`core.attention`](guides/sessions.md#session-inbox) for the session inbox. Keep its frame and your Claude hooks. The [session pet](guides/sessions.md#session-pet) still uses the same hooks.
 
-If you use an [older layout](guides/layout.md#upgrade-an-older-layout), remove Clock, Text, Progress, Now Playing and any media actions. App shortcuts for Music and audio in web tiles still work. Scripts can show custom data in a [Status List](guides/automation.md#topic-widgets).
+If you use an [older layout](guides/layout.md#upgrade-an-older-layout), remove the old Clock (`core.clock`), Text, Progress, Now Playing and any media actions. App shortcuts for Music and audio in web tiles still work. Scripts can show custom data in a [Status List](guides/automation.md#topic-widgets).
 
 Each page has **32 columns × 9 rows**. A frame gives `[x, y, width, height]` in cells from the top left. See [widget sizes and actions](guides/layout.md#widget-sizes) before you add a tile.
+
+The [world clock](guides/widgets.md#world-clock) shows India, California, Chicago and Hong Kong by default. A symbol beside each location shows the time of day. Use a 4×3 tile or larger. Set `zones` to choose up to six locations, each with a `timeZone` and an optional `label`. The tile has no actions, needs no permissions and sends no data off your Mac.
 
 Hold a [2×2 timer](guides/widgets.md#timer) for half a second to choose a duration or reset it. Tap the tile to start the countdown. Ledge asks for notification permission the first time you start a timer. Timer data stays on your Mac.
 
@@ -72,7 +74,7 @@ The first command prints `ok`. The second prints nothing for a valid layout. If 
 | --- | --- |
 | Set up the Edge | [Permissions](guides/setup.md#signature-and-permissions) · [Touch and gestures](guides/dashboard.md#touch) · [Spaces](guides/dashboard.md#unlock-the-edge) · [Start at login](guides/dashboard.md#start-at-login) |
 | Build a page | [Layout example](guides/layout.md#two-page-example) · [Buttons](guides/layout.md#buttons-and-icons) · [Actions](guides/layout.md#actions) |
-| Choose widgets | [System graph](guides/widgets.md#system-graph) · [Weather](guides/widgets.md#weather) · [Calendar](guides/widgets.md#calendar) · [Timers](guides/widgets.md#timer) · [Sliders](guides/widgets.md#slider) |
+| Choose widgets | [System graph](guides/widgets.md#system-graph) · [Weather](guides/widgets.md#weather) · [Calendar](guides/widgets.md#calendar) · [World clock](guides/widgets.md#world-clock) · [Timers](guides/widgets.md#timer) · [Sliders](guides/widgets.md#slider) |
 | Track development work | [GitHub reviews](guides/widgets.md#github-pull-requests) · [Session inbox](guides/sessions.md#session-inbox) · [Claude and Codex usage](guides/usage.md#claude-and-codex-side-by-side) |
 | Connect a data source | [Web tiles](guides/web.md) · [Claude hooks](guides/sessions.md#add-the-hooks) · [Codex approvals](guides/sessions.md#standalone-codex-approvals) · [CLI and custom topics](guides/automation.md) |
 

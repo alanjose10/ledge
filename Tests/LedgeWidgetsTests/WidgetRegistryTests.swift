@@ -134,6 +134,28 @@ private func isAny(_ rule: SizeRule?) -> Bool {
         #expect(widgets.first?.problem?.message.contains("core.attention") == true)
     }
 
+    // The world clock accepts the default and custom zones. Only the tile with an unknown zone fails.
+    @Test(arguments: [true, false]) func worldClock(loadsWebPages: Bool) throws {
+        let registry = WidgetRegistry()
+        registerBuiltIns(registry, loadsWebPages: loadsWebPages)
+        let json = """
+        {"version":1,"grid":{"columns":32,"rows":9},"pages":[{"name":"Main","widgets":[
+          {"id":"world","type":"core.world-clock","frame":[8,4,6,5]},
+          {"id":"home","type":"core.world-clock","frame":[0,0,4,3],"config":{"zones":[{"timeZone":"Europe/London"}]}},
+          {"id":"bad","type":"core.world-clock","frame":[4,0,4,3],"config":{"zones":[{"timeZone":"Mars/Olympus"}]}}
+        ]}]}
+        """
+        let layout = try LayoutLoader.load(Data(json.utf8), sizeRule: registry.sizeRule(for:)).get()
+        let widgets = try #require(layout.pages.first).widgets
+        #expect(LayoutProblem.list(layout: layout, error: nil, widgetProblem: registry.problem(for:)) == [
+            LayoutProblem(code: .badConfig, widgetID: "bad", page: 0)
+        ])
+        for widget in widgets {
+            let view = registry.makeView(for: widget, metrics: metrics, actions: NoActions(), state: StateStore())
+            #expect(problem(view) == registry.problem(for: widget))
+        }
+    }
+
     // Checks the size rule of each built-in type on the 32x9 grid: the minimum loads, one cell less in either
     // direction is refused, and the full grid loads. The values come from the size table of the square-grid spec.
     @Test(arguments: [true, false]) func builtInSizeRulesOnTheSquareGrid(loadsWebPages: Bool) throws {
@@ -141,7 +163,7 @@ private func isAny(_ rule: SizeRule?) -> Bool {
         registerBuiltIns(registry, loadsWebPages: loadsWebPages)
         let minimums: [String: (Int, Int)] = [
             "core.status-list": (6, 4), "core.web": (4, 2), "core.weather": (2, 2),
-            "core.calendar": (4, 4), "core.timer": (2, 2), "core.system-graph": (4, 2),
+            "core.calendar": (4, 4), "core.world-clock": (4, 3), "core.timer": (2, 2), "core.system-graph": (4, 2),
             "core.usage": (4, 4), "core.attention": (8, 4), "core.github": (4, 4),
         ]
         let types = Set(minimums.keys).union(["claude.pet", "core.slider", "core.button"])
