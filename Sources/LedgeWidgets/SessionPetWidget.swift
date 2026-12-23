@@ -121,6 +121,23 @@ public enum SessionPetWidget: BuiltInWidget {
     }
 }
 
+/// Gives its content a new tick `ticksPerSecond` times each second.
+/// Not a `TimelineView`: with an interval of 0.2 s, SwiftUI updates the full window at the refresh rate of the display.
+private struct PetTicks<Content: View>: View {
+    @ViewBuilder let content: (Int) -> Content
+    @State private var tick = 0
+
+    var body: some View {
+        content(tick)
+            .task {
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(1 / SessionPetWidget.ticksPerSecond))
+                    tick &+= 1
+                }
+            }
+    }
+}
+
 private struct SessionPetTile: View {
     let context: WidgetContext
 
@@ -147,8 +164,7 @@ private struct SessionPetTile: View {
             SessionPetWidget.tap(pet, apps: context.apps)
         } label: {
             VStack(spacing: 6 * unit) {
-                TimelineView(.periodic(from: .now, by: 1 / SessionPetWidget.ticksPerSecond)) { timeline in
-                    let tick = Int(timeline.date.timeIntervalSinceReferenceDate * SessionPetWidget.ticksPerSecond)
+                PetTicks { tick in
                     Canvas { canvas, size in
                         draw(mood, tick: tick, in: &canvas, size: size)
                     }
