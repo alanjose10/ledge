@@ -66,7 +66,7 @@ These keep running while Ledge is idle:
 - the Claude hooks
 - timers and their notifications
 - the volume and brightness controls
-- the touch device, so a tap still wakes the displays
+- touch handling, but the Edge can disconnect its touch device while it sleeps. A tap then can't wake the displays, so use the keyboard or mouse.
 
 Scripts that read `weather.` topics get the last values from before the idle time.
 
