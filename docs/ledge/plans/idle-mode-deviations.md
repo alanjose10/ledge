@@ -7,3 +7,5 @@
 - 2026-12-23, Task 4: The idle text is in `guides/dashboard.md`, with a link in the README.
 - 2026-12-23, Task 4: The poll runs in each state, and it corrects the touch gate (final review).
 - Open: the decision which feeds run is in `AppDelegate`, with no automatic test.
+- 2026-12-23, measured with the displays asleep: 23.3% CPU before, 1.2% paused, 0.01% unloaded. No web process stays after
+  the unload. PR #56.
