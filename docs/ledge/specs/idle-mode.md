@@ -57,8 +57,8 @@ brightness services, the menu bar item, and the touch device. A touch still wake
 
 - Each feed refreshes at once.
 - The panel stays ordered in during display sleep, so it keeps its Space. Only its content goes. [call]
-- A missed wake notification must not leave the dashboard black. While idle, the app reads the sleep state of the
-  displays each 30 s, and corrects its state. It also reads the state at start. [call]
+- A missed wake notification must not leave the dashboard black. The app reads the sleep state of the
+  displays at start and each 30 s, also while active, and corrects its state. The touch gate gets the same state. [call]
 
 ### 4.5 Private mode
 
@@ -78,3 +78,5 @@ content processes are gone. [call]
 ## 7. Decision log
 
 - 2026-12-23: The owner approved the design. No music plays in server mode, so the web tile unloads after 10 minutes.
+- 2026-12-23: The review found that a poll only while idle cannot correct a missed sleep notification. The poll now
+  runs in each state, and it corrects the touch gate too.
