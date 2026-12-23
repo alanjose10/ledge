@@ -272,4 +272,22 @@ private final class GatedFetcher: WeatherFetching {
         #expect(name.count == WeatherConfig.maxCityLength)
         await service.stop()
     }
+
+    // Checks that a stopped service makes no request, also at a wake, and a new start requests the forecast at once.
+    @Test func restartAfterStopRefreshes() async {
+        let fetcher = FakeFetcher()
+        let service = makeService(StateStore(), fetcher)
+        await service.apply(cities: [london])
+        // The first start, as in the app: the stop must then end a loop that runs.
+        await service.start()
+        let started = await waitUntil { fetcher.forecastURLs.count == 2 }
+        #expect(started, "The first start made no request in 2 s.")
+        await service.stop()
+        await service.didWake()
+        #expect(fetcher.forecastURLs.count == 2)
+        await service.start()
+        let refreshed = await waitUntil { fetcher.forecastURLs.count == 3 }
+        #expect(refreshed, "The new start made no request in 2 s.")
+        await service.stop()
+    }
 }

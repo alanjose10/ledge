@@ -57,7 +57,6 @@ import Foundation
     private let now: () -> Date
     private let calendar: Calendar
 
-    private var started = false
     private var loop: Task<Void, Never>?
     private var observer: (any NSObjectProtocol)?
     private var lastStatus: CalendarPermission.Status?
@@ -86,10 +85,10 @@ import Foundation
         storeStatus = source.status
     }
 
-    /// Asks for access if it is not decided, then refreshes each `interval`. Only the first call does something.
+    /// Asks for access if it is not decided, then refreshes each `interval`. A second call while it runs does nothing.
+    /// It can start again after a stop.
     public func start() {
-        guard !started else { return }
-        started = true
+        guard loop == nil else { return }
         observer = NotificationCenter.default.addObserver(
             forName: source.changeNotification, object: nil, queue: .main
         ) { [weak self] _ in
