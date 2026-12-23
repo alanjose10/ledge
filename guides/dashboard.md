@@ -1,6 +1,6 @@
 # Display and touch controls
 
-[← Ledge](../README.md) · [The menu bar item](#the-menu-bar-item) · [Dashboard On/Off](#dashboard-onoff) · [Touch](#touch) · [Unlock the Edge](#unlock-the-edge) · [Start at login](#start-at-login)
+[← Ledge](../README.md) · [The menu bar item](#the-menu-bar-item) · [Dashboard On/Off](#dashboard-onoff) · [Idle mode](#idle-mode) · [Touch](#touch) · [Unlock the Edge](#unlock-the-edge) · [Start at login](#start-at-login)
 
 ## The menu bar item
 
@@ -48,6 +48,31 @@ While the dashboard is off:
 - Any momentum in progress stops.
 
 When you turn the dashboard on, the panel shows on the Edge. With **Unlock Edge** on, it shows on the Space that the Edge shows now. If no Edge is connected, the panel shows when the Edge comes back. The setting survives a restart. The log category `display` shows `dashboard on=<true|false>`.
+
+## Idle mode
+
+Ledge goes idle when nobody can see the dashboard. That happens when the displays sleep, for example on a Mac mini that runs as a server, or when no Edge is connected and the simulator window is closed. A sleeping Edge still counts as connected, so sleep alone is enough. There's no setting.
+
+| State | When | What happens |
+| --- | --- | --- |
+| Paused | As soon as Ledge goes idle | The tiles stop drawing. The session inbox, GitHub, weather and calendar stop updating. Web pages stay loaded, so media in them keeps playing. |
+| Unloaded | After 10 minutes idle | The web pages close too, which frees their memory. Playback stops. |
+
+Everything comes back when a display wakes or you connect the Edge. The updates run at once, the system graph starts empty, and an unloaded web tile loads its `url` again. If macOS doesn't report the wake, Ledge notices within about 30 seconds.
+
+These keep running while Ledge is idle:
+
+- the socket and `ledgectl`
+- the Claude hooks
+- timers and their notifications
+- the volume and brightness controls
+- the touch device, so a tap still wakes the displays
+
+Scripts that read `weather.` topics get the last values from before the idle time.
+
+An open **Open Web Tile** window keeps all web pages loaded, so a login in progress isn't lost. While the pages are unloaded, you can't pick a tile in the **Open Web Tile** menu.
+
+**Dashboard Off** doesn't make Ledge idle.
 
 ## Touch
 

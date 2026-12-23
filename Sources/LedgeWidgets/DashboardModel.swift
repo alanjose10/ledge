@@ -8,6 +8,8 @@ import Observation
     public private(set) var pageIndex: Int = 0 {
         didSet { if pageIndex != oldValue { onPageChange?(pageIndex) } }
     }
+    /// The grid removes its tiles while this is not `active`. The app sets it from the state of the displays.
+    public var activity: DashboardActivity = .active
     /// The direction of the last change of `pageIndex`. Nil after a layout reload that changes the page.
     public private(set) var slideDirection: SlideDirection?
     /// Called when `pageIndex` gets a different value, with the new index.

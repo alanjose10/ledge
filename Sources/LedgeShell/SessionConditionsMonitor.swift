@@ -6,6 +6,13 @@ import LedgeServices
 /// It does not set `panelOnEdge`: the touch injector sets that from the screen of the panel.
 @MainActor final class SessionConditionsMonitor: NSObject {
     private(set) var conditions = SessionConditions()
+    /// Called with true when the displays go to sleep, and with false when they wake.
+    var onDisplaysAsleep: ((Bool) -> Void)?
+    /// A direct read corrected the state of the displays. This does not call `onDisplaysAsleep`.
+    func correctDisplaysAsleep(_ asleep: Bool) {
+        conditions.displaysAsleep = asleep
+    }
+
     private var observers: [any NSObjectProtocol] = []
     private var started = false
 
@@ -63,6 +70,7 @@ import LedgeServices
             MainActor.assumeIsolated {
                 self?.conditions[keyPath: field] = value
                 LedgeLog.touch.info("session \(name, privacy: .public)")
+                if field == \.displaysAsleep { self?.onDisplaysAsleep?(value) }
             }
         }
         observers.append(observer)

@@ -20,6 +20,8 @@ import LedgeServices
     }
     /// Ends typing mode and closes each "Open Web Tile" window. Off calls it before the panel orders out.
     var beforeDashboardOff: (@MainActor () -> Void)?
+    /// Called after each refresh of the target.
+    var onTargetChange: (@MainActor () -> Void)?
 
     init(panel: DashboardPanel, defaults: UserDefaults = .standard) {
         self.panel = panel
@@ -118,6 +120,7 @@ import LedgeServices
             touchInjector?.screenChanged(nil)
             perform(DashboardPanelPlan.refresh(dashboardOn: dashboardOn, hasTarget: false, movedUnlocked: false))
         }
+        onTargetChange?()
     }
 
     private static func info(for screen: NSScreen) -> DisplayInfo? {

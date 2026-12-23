@@ -174,4 +174,14 @@ import WebKit
         #expect(!f.slot.inWindow)
         #expect(f.side.events.isEmpty)
     }
+
+    // Checks that the registry knows about an open window, up to its close.
+    @Test func hasOpenWindowFollowsTheWindow() {
+        let f = Fixture()
+        #expect(!f.owners.hasOpenWindow)
+        f.tile.open()
+        #expect(f.owners.hasOpenWindow)
+        f.tile.windowClosed()
+        #expect(!f.owners.hasOpenWindow)
+    }
 }

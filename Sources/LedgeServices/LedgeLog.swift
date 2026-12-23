@@ -14,4 +14,5 @@ public enum LedgeLog {
     public static let volume = Logger(subsystem: subsystem, category: "volume")
     public static let touch = Logger(subsystem: subsystem, category: "touch")
     public static let brightness = Logger(subsystem: subsystem, category: "brightness")
+    public static let idle = Logger(subsystem: subsystem, category: "idle")
 }

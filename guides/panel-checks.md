@@ -25,6 +25,11 @@ Choose a second display in the **Display** menu. Run these checks on the Edge. A
 - [ ] The panel stays when a full-screen app is on another display.
 - [ ] The panel comes back after sleep and wake.
 - [ ] The panel comes back after you unplug the display and plug it in again.
+- [ ] Unplug the Edge, wait 1 minute and plug it in again. All tiles come back and update.
+- [ ] Let the displays sleep and wake them after 1 minute. All tiles come back, and the web page didn't reload.
+- [ ] Wake them after 11 minutes of sleep. The web page loads again and is still signed in.
+- [ ] While the displays sleep, a timer that ends still shows its notification, and a Claude hook still updates its session.
+- [ ] With **Unlock Edge** on, let the displays sleep and wake them. The panel is on the same Space.
 - [ ] The panel covers the menu bar on the target display.
 - [ ] Each grid cell on the Edge is a square.
 - [ ] After a page change and back, the system graph still shows the last minute; its line does not start again.

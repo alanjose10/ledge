@@ -45,6 +45,12 @@ private final class LayoutProblemBox: Sendable {
     private var model: DashboardModel?
     /// Nil in private mode. It starts at the first layout with a calendar tile.
     private var github: Task<Void, Never>?
+    private var feedStore: StateStore?
+    private var wantsGitHub = false
+    private var wantsAttention = false
+    private var wantsCalendar = false
+    /// Nil in private mode, which makes no panel and is never idle.
+    private var idleController: IdleController?
     private var attention: Task<Void, Never>?
     private var calendar: CalendarService?
     /// Runs in both modes. Private mode gives it a notifier that shows no prompt.
@@ -116,6 +122,7 @@ private final class LayoutProblemBox: Sendable {
 
         let stateService = folderReady ? StateService(directory: directory) : nil
         let store = stateService?.store ?? StateStore()
+        feedStore = store
         let systemKeys: any KeystrokePosting = mode.mayAskForPermission ? SystemKeystrokes() : PrivateModeKeystrokes()
         let keys: any KeystrokePosting
         if mode.makesPanel {
@@ -207,24 +214,7 @@ private final class LayoutProblemBox: Sendable {
                 self?.updateLayoutProblems(layout: snapshot.layout, error: snapshot.error, registry: registry)
                 self?.applyWeather(cities: WeatherCities.list(snapshot.layout))
                 self?.applyTimers(TimerRoster.entries(snapshot.layout))
-                if let self, !self.mode.isPrivate {
-                    let wantsGitHub = snapshot.layout?.widgets(ofType: GitHubWidget.type).contains { $0.problem == nil } ?? false
-                    if wantsGitHub, self.github == nil {
-                        self.github = Task { await GitHubService.monitor(store: store) }
-                    } else if !wantsGitHub {
-                        self.github?.cancel()
-                        self.github = nil
-                    }
-                    let wanted = snapshot.layout?.widgets(ofType: AttentionWidget.type).contains { $0.problem == nil } ?? false
-                    if wanted, self.attention == nil {
-                        self.attention = Task { await AttentionReader.monitor(store: store) }
-                    } else if !wanted {
-                        self.attention?.cancel()
-                        self.attention = nil
-                    }
-                }
-                // The start asks for access only here, so the prompt shows only for a layout with a calendar tile.
-                if CalendarToday.isWanted(by: snapshot.layout) { self?.calendar?.start() }
+                self?.updateWantedFeeds(layout: snapshot.layout)
                 self?.startLevelServices(wanted: LevelServices.wanted(snapshot.layout))
                 self?.statusItem?.refresh()
             }
@@ -325,6 +315,75 @@ private final class LayoutProblemBox: Sendable {
         self.simulator = simulator
         if showSimulator {
             setSimulatorShown(true)
+        }
+        // After the simulator, so that an open simulator with no Edge never looks idle at the start.
+        startIdleController(model: model)
+    }
+
+    private func startIdleController(model: DashboardModel) {
+        guard let displayManager, let sessionConditions, let webTileWindows else { return }
+        let idle = IdleController(
+            model: model, hasTarget: { [weak displayManager] in displayManager?.screen != nil },
+            simulatorShown: { [weak self] in self?.simulator?.isVisible ?? false },
+            webWindowOpen: { [weak webTileWindows] in webTileWindows?.hasOpenWindow ?? false })
+        idleController = idle
+        idle.onChange = { [weak self] activity in self?.activityChanged(activity) }
+        idle.onDisplaysRead = { [weak sessionConditions] in sessionConditions?.correctDisplaysAsleep($0) }
+        displayManager.onTargetChange = { [weak idle] in idle?.refresh() }
+        sessionConditions.onDisplaysAsleep = { [weak idle] in idle?.displaysChanged(asleep: $0) }
+        idle.start()
+    }
+
+    private func activityChanged(_ activity: DashboardActivity) {
+        updateFeeds()
+        setWeatherRuns(activity == .active)
+    }
+
+    private func updateWantedFeeds(layout: ValidatedLayout?) {
+        wantsGitHub = layout?.widgets(ofType: GitHubWidget.type).contains { $0.problem == nil } ?? false
+        wantsAttention = layout?.widgets(ofType: AttentionWidget.type).contains { $0.problem == nil } ?? false
+        // With no new layout the old one stays on the screen, also its calendar tile.
+        if let layout { wantsCalendar = CalendarToday.isWanted(by: layout) }
+        updateFeeds()
+    }
+
+    /// Runs each feed only while the layout wants it and somebody can see the dashboard.
+    private func updateFeeds() {
+        guard !isTerminating, let store = feedStore else { return }
+        let active = model?.activity == .active
+        if !mode.isPrivate {
+            if active, wantsGitHub {
+                if github == nil { github = Task { await GitHubService.monitor(store: store) } }
+            } else {
+                github?.cancel()
+                github = nil
+            }
+            if active, wantsAttention {
+                if attention == nil { attention = Task { await AttentionReader.monitor(store: store) } }
+            } else {
+                attention?.cancel()
+                attention = nil
+            }
+        }
+        // The start asks for access only here, so the prompt shows only for a layout with a calendar tile.
+        if !active {
+            calendar?.stop()
+        } else if wantsCalendar {
+            calendar?.start()
+        }
+    }
+
+    /// On the chain of the layout changes, so the last change of the activity wins.
+    private func setWeatherRuns(_ runs: Bool) {
+        guard let weather else { return }
+        let previous = weatherApply
+        let firstStart = weatherStart
+        weatherApply = Task { [weak self] in
+            await firstStart?.value
+            await previous?.value
+            // The quit stops the service without this chain, so a late start must not run it again.
+            guard self?.isTerminating == false else { return }
+            if runs { await weather.start() } else { await weather.stop() }
         }
     }
 
@@ -444,6 +503,7 @@ private final class LayoutProblemBox: Sendable {
         // The first request already waits for its reply, and that reply ends the app.
         guard !isTerminating else { return .terminateLater }
         isTerminating = true
+        idleController?.stop()
 
         // `stop` blocks until the connections close, so it runs here and not in a task.
         socketServer?.stop()
@@ -497,6 +557,8 @@ private final class LayoutProblemBox: Sendable {
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         if sender === simulator {
             defaults?.set(false, forKey: StatusItemController.showSimulatorKey)
+            // The window is still visible here, so the idle check waits for the next turn.
+            Task { [weak self] in self?.idleController?.refresh() }
         }
         return true
     }
@@ -546,6 +608,7 @@ private final class LayoutProblemBox: Sendable {
         } else {
             simulator.close()
         }
+        idleController?.refresh()
     }
 
     private static func code(of error: any Error) -> String {

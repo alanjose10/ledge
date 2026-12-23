@@ -203,6 +203,30 @@ private func item(_ title: String, _ start: Date, _ end: Date) -> CalendarItem {
         service.stop()
     }
 
+    // Checks that a stopped service reads nothing at a change, and a new start reads at once and asks for no access.
+    @Test func restartAfterStopRefreshes() async throws {
+        let store = StateStore()
+        let source = FakeSource(status: .notDetermined)
+        let service = makeService(store, source)
+        service.start()
+        let ready = await waitUntil { await store.get(CalendarToday.topic) != nil }
+        #expect(ready, "The first read did not publish the topic in 2 s.")
+        service.stop()
+        let before = source.ranges.count
+        source.items = [item("Standup", date(11), date(12))]
+        NotificationCenter.default.post(name: source.changeNotification, object: nil)
+        // Absence check: no signal shows that a read will not come, so wait a short time.
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(source.ranges.count == before)
+
+        service.start()
+        let expected = CalendarToday.value(CalendarToday.select(source.items, now: date(10), calendar: london))
+        let updated = await waitUntil { await store.get(CalendarToday.topic)?.value == expected }
+        #expect(updated, "The topic did not reach the expected value in 2 s.")
+        #expect(source.requests == 1)
+        service.stop()
+    }
+
     // Checks that a wake before the start reads nothing: the layout has no calendar tile.
     @Test func wakeBeforeStartReadsNothing() async {
         let store = StateStore()

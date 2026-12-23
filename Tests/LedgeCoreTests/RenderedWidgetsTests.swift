@@ -115,4 +115,18 @@ import Testing
         #expect(base.viewIdentity != otherType.viewIdentity)
         #expect(base.viewIdentity != placed("radio", Self.web).viewIdentity)
     }
+
+    // A paused dashboard keeps only its web tiles, hidden, with the same identity. An unloaded one keeps nothing.
+    @Test func idleKeepsOnlyHiddenWebTilesThenNothing() {
+        let pages = layout([
+            [placed("music", Self.web), placed("pet", "claude.pet"), placed("bad", Self.web, problem: .outOfBounds)],
+            [placed("docs", Self.web), placed("timer", "core.timer")],
+        ])
+        let active = pages.renderedWidgets(pageIndex: 0, keepsLoaded: keepsWeb)
+        let paused = pages.renderedWidgets(pageIndex: 0, leavingPageIndex: 1, activity: .paused, keepsLoaded: keepsWeb)
+        #expect(paused.map(\.widget.spec.id) == ["music", "docs"])
+        #expect(paused.allSatisfy { !$0.shown })
+        #expect(paused.first?.widget.viewIdentity == active.first?.widget.viewIdentity)
+        #expect(pages.renderedWidgets(pageIndex: 0, activity: .unloaded, keepsLoaded: keepsWeb).isEmpty)
+    }
 }

@@ -33,6 +33,11 @@ private let liveLog = Logger(subsystem: "io.github.alanjose10.Ledge", category: 
         Set(tiles.keys)
     }
 
+    /// True while a tile is in an "Open Web Tile" window.
+    public var hasOpenWindow: Bool {
+        tiles.values.contains(where: \.isInWindow)
+    }
+
     /// SwiftUI can make the new view of a widget id before it removes the old one, so the old one drops here.
     func register(_ tile: LiveWebTile) {
         if let old = tiles[tile.widgetID], old !== tile { old.drop() }

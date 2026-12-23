@@ -20,6 +20,8 @@ public enum AttentionReader {
                 try Task.checkCancellation()
                 try await store.publish(Attention.topic, value, ttl: 30)
             } catch {
+                // A cancelled reader can end after the next one started, so it must not delete the new value.
+                if Task.isCancelled { return }
                 await store.delete(Attention.topic)
             }
             try? await Task.sleep(for: .seconds(5))
