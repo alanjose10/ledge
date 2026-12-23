@@ -51,7 +51,8 @@ to draw it. The owner wants Ledge to use almost no CPU and less memory in that s
 ### 4.3 What stays on
 
 The socket, `ledgectl`, the Claude hooks, the timers and their notifications, the state file, the volume and
-brightness services, the menu bar item, and the touch device. A touch still wakes the displays.
+brightness services, the menu bar item, and the touch code.
+The Edge can remove its touch device while it sleeps. A touch then cannot wake the displays.
 
 ### 4.4 Wake
 
@@ -80,3 +81,5 @@ content processes are gone. [call]
 - 2026-12-23: The owner approved the design. No music plays in server mode, so the web tile unloads after 10 minutes.
 - 2026-12-23: The review found that a poll only while idle cannot correct a missed sleep notification. The poll now
   runs in each state, and it corrects the touch gate too.
+- 2026-12-23: The log of a real sleep shows that the Edge removes its touch device at sleep and adds it at wake.
+  Section 4.3 no longer says that a touch wakes the displays.
