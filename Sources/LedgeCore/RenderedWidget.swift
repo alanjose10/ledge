@@ -31,14 +31,16 @@ extension ValidatedLayout {
     /// A widget with a problem shows only an error tile, so it stays loaded only on its own page.
     /// `leavingPageIndex` is the page that goes out in a slide. All its widgets show until the slide ends.
     /// A value out of range, or equal to `pageIndex`, is ignored.
+    /// While `activity` is paused, only the kept widgets stay, and none shows. Unloaded, no widget stays.
     public func renderedWidgets(
-        pageIndex: Int, leavingPageIndex: Int? = nil, keepsLoaded: (String) -> Bool
+        pageIndex: Int, leavingPageIndex: Int? = nil, activity: DashboardActivity = .active,
+        keepsLoaded: (String) -> Bool
     ) -> [RenderedWidget] {
-        guard pages.indices.contains(pageIndex) else { return [] }
+        guard pages.indices.contains(pageIndex), activity != .unloaded else { return [] }
         let leaving = leavingPageIndex.flatMap { $0 != pageIndex && pages.indices.contains($0) ? $0 : nil }
         return pages.indices.flatMap { index in
             pages[index].widgets.compactMap { widget -> RenderedWidget? in
-                if index == pageIndex || index == leaving {
+                if activity == .active, index == pageIndex || index == leaving {
                     return RenderedWidget(widget: widget, page: index, shown: true)
                 }
                 guard widget.problem == nil, keepsLoaded(widget.spec.type) else { return nil }
