@@ -72,7 +72,7 @@ The first command prints `ok`. The second prints nothing for a valid layout. If 
 
 | I want to… | Start here |
 | --- | --- |
-| Set up the Edge | [Permissions](guides/setup.md#signature-and-permissions) · [Touch and gestures](guides/dashboard.md#touch) · [Spaces](guides/dashboard.md#unlock-the-edge) · [Start at login](guides/dashboard.md#start-at-login) |
+| Set up the Edge | [Permissions](guides/setup.md#signature-and-permissions) · [Touch and gestures](guides/dashboard.md#touch) · [Spaces](guides/dashboard.md#unlock-the-edge) · [Idle mode](guides/dashboard.md#idle-mode) · [Start at login](guides/dashboard.md#start-at-login) |
 | Build a page | [Layout example](guides/layout.md#two-page-example) · [Buttons](guides/layout.md#buttons-and-icons) · [Actions](guides/layout.md#actions) |
 | Choose widgets | [System graph](guides/widgets.md#system-graph) · [Weather](guides/widgets.md#weather) · [Calendar](guides/widgets.md#calendar) · [World clock](guides/widgets.md#world-clock) · [Timers](guides/widgets.md#timer) · [Sliders](guides/widgets.md#slider) |
 | Track development work | [GitHub reviews](guides/widgets.md#github-pull-requests) · [Session inbox](guides/sessions.md#session-inbox) · [Claude and Codex usage](guides/usage.md#claude-and-codex-side-by-side) |

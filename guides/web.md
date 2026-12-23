@@ -27,6 +27,8 @@ The widget gets taps, drags and scrolls. It only gets keyboard input in typing m
 
 A web tile stays loaded when its page isn't showing. Its media keeps playing, and the page doesn't reload when you come back. While hidden, the tile gets no touch, and the 120 s return to `url` and `refreshSeconds` keep running. WebKit treats the hidden page as a background tab, so it can slow down the timers of the page. A layout change to the `config` or the `id` of a tile gives the tile a new page.
 
+After the dashboard has been [idle](dashboard.md#idle-mode) for 10 minutes, web tiles unload to free memory. Media stops, and each tile loads its `url` again when the dashboard comes back. A tile with `keepData` stays signed in. A tile without it loses its cookies, so you need to sign in again.
+
 Navigation limits:
 
 - A link in the page can go to any `https` or `http` page.

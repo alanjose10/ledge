@@ -15,6 +15,8 @@ import WebKit
     private var controllers: [String: WebTileWindowController] = [:]
     private var titles: [String: String] = [:]
 
+    var hasOpenWindow: Bool { tiles.hasOpenWindow }
+
     init(tiles: LiveWebTiles) {
         self.tiles = tiles
         super.init()
