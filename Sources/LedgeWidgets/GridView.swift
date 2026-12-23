@@ -77,6 +77,7 @@ public struct GridView: View {
             _ = slide.change(to: model.pageIndex, direction: nil)
             withoutAnimation { offsets = slide.targets }
         }
+        .onChange(of: model.activity) { timerMenu = nil }
         .onDisappear { timerMenu = nil }
         // The animation completion does not always come, for example while the panel is not on screen.
         .task(id: slide.token) {
@@ -141,7 +142,7 @@ public struct GridView: View {
                     $0 != current && layout.pages.indices.contains($0)
                 }
                 ZStack(alignment: .topLeading) {
-                    ForEach(pages.flatMap { page in
+                    ForEach(model.activity != .active ? [] : pages.flatMap { page in
                         GridView.emptyCells(grid: metrics.grid, frames: layout.pages[page].widgets.map(\.spec.frame))
                             .map { PageCell(page: page, frame: $0) }
                     }, id: \.self) { cell in
@@ -150,8 +151,10 @@ public struct GridView: View {
                             .offset(x: CGFloat(offsets[cell.page] ?? 0) * metrics.canvas.width)
                     }
                     // One flat list keyed by identity: a page change only flips `shown`, so a kept view is never rebuilt.
+                    // The idle state goes through the same list. An `if` around it would load each web page again.
                     ForEach(layout.renderedWidgets(
-                        pageIndex: current, leavingPageIndex: slide.leaving, keepsLoaded: registry.keepsLoaded(type:)),
+                        pageIndex: current, leavingPageIndex: slide.leaving, activity: model.activity,
+                        keepsLoaded: registry.keepsLoaded(type:)),
                         id: \.widget.viewIdentity
                     ) { entry in
                         // A widget body can be a `Group`. Its content then changes as a new view and does not slide.
@@ -170,7 +173,7 @@ public struct GridView: View {
                 }
                 // The pages in a slide must not show in the black bars outside the canvas.
                 .clipShape(Path(metrics.canvas))
-            } else if let error = model.layoutError {
+            } else if model.activity == .active, let error = model.layoutError {
                 Text(error)
                     .font(.system(size: 28 * metrics.unit))
                     .foregroundStyle(.white)
