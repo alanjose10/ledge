@@ -12,7 +12,10 @@ import Testing
         let windowPoint = TouchMapping.windowPoint(CGPoint(x: 2000, y: 300), height: edge.height)
         let event = try #require(
             CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: 5, wheel2: 0, wheel3: 0))
-        event.location = ScrollEventValues.windowlessLocation(windowPoint: windowPoint, primaryHeight: 1440)
+        // AppKit flips the point with the height of the primary display of this Mac, as `PanelTouchSink` does.
+        // A fixed height makes the test fail on a Mac with a different display, for example a CI runner.
+        let primary = try #require(NSScreen.screens.first)
+        event.location = ScrollEventValues.windowlessLocation(windowPoint: windowPoint, primaryHeight: primary.frame.height)
         event.timestamp = ScrollEventValues.timestamp(uptime: 93630.5)
 
         let scroll = try #require(NSEvent(cgEvent: event))
