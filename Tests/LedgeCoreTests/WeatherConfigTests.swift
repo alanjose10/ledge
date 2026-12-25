@@ -59,4 +59,24 @@ import Testing
         #expect(list?.first?.topic.name == "weather.london-gb")
         #expect(WeatherCities.list(nil) == nil)
     }
+
+    // Checks the key limit: a key of 120 characters gives a topic of 128 characters, and 121 characters fail.
+    @Test func keyLimit() throws {
+        let city = String(repeating: "a", count: 100)
+        let config = try decode(#"{"city":"\#(city)","country":"\#(String(repeating: "b", count: 19))"}"#)
+        #expect(config.topic.name.count == 128)
+        #expect(throws: (any Error).self) {
+            try decode(#"{"city":"\#(city)","country":"\#(String(repeating: "b", count: 20))"}"#)
+        }
+    }
+
+    // Checks that a key made by hand that gives no valid topic makes no city, and never a crash.
+    @Test func badCityKeyGivesNoCity() {
+        for key in ["", "London", "a b", "a..b", ".a", "a.", "z\u{FC}rich", String(repeating: "a", count: 121)] {
+            #expect(WeatherCity(key: key, city: "X", country: nil) == nil, "\(key)")
+        }
+        // "weather." and 120 characters fill the 128 characters of a topic name.
+        #expect(WeatherCity(key: String(repeating: "a", count: 120), city: "X", country: nil)?.topic.name.count == 128)
+        #expect(WeatherCity(key: "london-gb", city: "London", country: "GB")?.topic.name == "weather.london-gb")
+    }
 }

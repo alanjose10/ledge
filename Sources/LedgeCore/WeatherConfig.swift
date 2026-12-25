@@ -7,11 +7,11 @@ public struct WeatherConfig: Decodable, Sendable, Equatable {
     // "weather." and 120 characters stay inside the 128 characters of a topic name.
     public static let maxKeyLength = 120
 
-    public var city: String
-    public var country: String?
+    // The city and the country are constants, so the topic always agrees with them.
+    public let city: String
+    public let country: String?
     public var units: Units
-
-    public var topic: Topic { Topic("weather." + Self.cityKey(city: city, country: country))! }
+    public let topic: Topic
 
     private enum CodingKeys: String, CodingKey { case city, country, units }
 
@@ -25,9 +25,10 @@ public struct WeatherConfig: Decodable, Sendable, Equatable {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let country = (rawCountry?.isEmpty ?? true) ? nil : rawCountry
         let key = Self.cityKey(city: city, country: country)
-        guard !key.isEmpty, key.count <= Self.maxKeyLength else {
+        guard !key.isEmpty, key.count <= Self.maxKeyLength, let topic = Topic("weather." + key) else {
             throw DecodingError.dataCorruptedError(forKey: .city, in: container, debugDescription: "The city key is empty or too long.")
         }
+        self.topic = topic
         self.city = city
         self.country = country
         self.units = try container.decodeIfPresent(Units.self, forKey: .units) ?? .celsius
@@ -52,13 +53,15 @@ public struct WeatherConfig: Decodable, Sendable, Equatable {
 }
 
 public struct WeatherCity: Sendable, Hashable {
-    public var key: String
-    public var city: String
-    public var country: String?
+    public let key: String
+    public let city: String
+    public let country: String?
+    public let topic: Topic
 
-    public var topic: Topic { Topic("weather." + key)! }
-
-    public init(key: String, city: String, country: String?) {
+    /// Nil when `weather.<key>` is not a valid topic name. A key from `WeatherConfig.cityKey` of a decoded config is valid.
+    public init?(key: String, city: String, country: String?) {
+        guard let topic = Topic("weather." + key) else { return nil }
+        self.topic = topic
         self.key = key
         self.city = city
         self.country = country
