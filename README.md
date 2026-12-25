@@ -95,6 +95,8 @@ Ledge uses a local Unix socket. Weather and GitHub tiles contact their providers
 - If the config folder is a symlink or isn't a folder, the app doesn't use it. The app then runs with no socket and no `state.json`, and the menu bar item shows the error.
   It also takes no instance lock in that state. It uses no file of the config folder, so a second copy of the app can start, but the two can't damage each other's data.
 - The socket accepts at most 64 connections at the same time. The app closes any new connection above that number at once.
+- The app closes a connection that sends no complete request for 30 seconds, so idle connections can't keep `ledgectl` out. A connection with a subscription, as `ledgectl state watch` has, sends nothing after its request and has no such limit.
+- At most 32 connections can hold a subscription at the same time, so the other 32 places stay free for requests. The next subscribe request gets the error `too_large`.
 - The socket can only run the `page` action. It refuses every other kind, including `open-layout`, `timer` and `level`, with the error `forbidden`.
   A `level` action from a script could wear out the memory of the Edge.
 - `shell` and `keystroke` actions only come from `layout.json`. A process that can write `layout.json` can already run code as your user.

@@ -31,7 +31,7 @@ Values are JSON. A bare word isn't JSON, so wrap a string in double quotes: `'"h
 
 `state list` prints one line per topic: the topic name, a tab, and the value. A reply is at most 1 MiB, and if the list is larger, `state list` fails with `too_large`. Give a prefix to list fewer topics. Requests are capped at 1 MiB too, and a larger publish fails with `too_large`.
 
-`state watch` prints `set`, the topic and the value, or `removed` and the topic, separated by tabs. Its pattern is a single topic, a prefix that ends with `.*`, or `*` for all topics.
+`state watch` prints `set`, the topic and the value, or `removed` and the topic, separated by tabs. Its pattern is a single topic, a prefix that ends with `.*`, or `*` for all topics. At most 32 `state watch` commands can run at the same time, and the next one fails with `too_large: too many subscribers`.
 
 Exit codes:
 

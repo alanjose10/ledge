@@ -34,6 +34,15 @@ final class CallLog: Sendable {
 
 struct FakeFailure: Error {}
 
+/// A clock that only the test moves.
+final class TestClock: Sendable {
+    private let instant = Mutex(ContinuousClock.now)
+
+    var now: ContinuousClock.Instant { instant.withLock { $0 } }
+
+    func advance(by duration: Duration) { instant.withLock { $0 += duration } }
+}
+
 final class FakeKeys: KeystrokePosting {
     private let chords = Mutex<[KeyChord]>([])
     private let log: CallLog?

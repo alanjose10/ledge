@@ -16,6 +16,15 @@ public final class SocketServer: @unchecked Sendable {
     /// A new connection above this count closes at once, so clients cannot use up the descriptors.
     public static let maxConnections = 64
 
+    /// The most connections that hold a subscription at the same time. A subscriber has no idle limit,
+    /// so without this limit the subscribers could take each place and keep all requests out.
+    public static let maxSubscribers = 32
+    /// A connection with no subscription closes after this time with no complete request.
+    /// A Claude Code hook ends after 400 ms, so the limit never closes its connection.
+    public static let idleTimeout: Duration = .seconds(30)
+    /// A connection closes when its socket is full for this time, because the client does not read.
+    public static let writeTimeout: Duration = .seconds(5)
+
     private struct Listener {
         let source: any DispatchSourceRead
         let closed: DispatchSemaphore
@@ -23,6 +32,13 @@ public final class SocketServer: @unchecked Sendable {
 
     private let path: String
     private let handler: any RequestHandling
+    private let limits: ConnectionLimits
+    private let subscriberPlaces = SubscriberPlaces(limit: SocketServer.maxSubscribers)
+    /// The accepts and the sweeps run on this queue, also after a stop and a new start.
+    private let queue = DispatchQueue(label: "io.github.alanjose10.Ledge.socket.accept")
+    private let sweepTimer: any DispatchSourceTimer
+    /// The time that the sweep timer has. Used only on the accept queue.
+    private var sweepTime: ContinuousClock.Instant?
     /// Held for all of `start` and `stop`, so that these calls never overlap.
     private let lifecycle = NSLock()
     /// Set only while this instance runs, so only the instance that bound the path removes it.
@@ -31,9 +47,32 @@ public final class SocketServer: @unchecked Sendable {
     /// Used only on the accept queue.
     private var lastRefusalLog: ContinuousClock.Instant?
 
-    public init(path: String, handler: any RequestHandling) {
+    /// A test gives short limits, or a `now` that only the test moves.
+    public init(
+        path: String, handler: any RequestHandling, idleTimeout: Duration = SocketServer.idleTimeout,
+        writeTimeout: Duration = SocketServer.writeTimeout,
+        now: @escaping @Sendable () -> ContinuousClock.Instant = { .now }
+    ) {
         self.path = path
         self.handler = handler
+        limits = ConnectionLimits(idleTimeout: idleTimeout, writeTimeout: writeTimeout, now: now)
+        sweepTimer = DispatchSource.makeTimerSource(queue: queue)
+        sweepTimer.setEventHandler { [weak self] in _ = self?.sweep() }
+        sweepTimer.schedule(deadline: .distantFuture)
+        sweepTimer.resume()
+    }
+
+    deinit { sweepTimer.cancel() }
+
+    var connectionCount: Int { connections.withLock { $0.count } }
+
+    /// The count of the connections with a full socket, which wait for their client to read.
+    var stalledConnectionCount: Int { connections.withLock { $0.values.count(where: \.isWriteStalled) } }
+
+    /// Closes each connection that is past a time limit, and returns the count. The sweep timer makes the same check.
+    @discardableResult
+    func closeExpiredConnections() -> Int {
+        queue.sync { sweep() }
     }
 
     public func start() throws {
@@ -70,10 +109,13 @@ public final class SocketServer: @unchecked Sendable {
             throw error
         }
 
-        let queue = DispatchQueue(label: "io.github.alanjose10.Ledge.socket.accept")
         let source = DispatchSource.makeReadSource(fileDescriptor: descriptor, queue: queue)
         let closed = DispatchSemaphore(value: 0)
-        source.setEventHandler { self.acceptAll(descriptor) }
+        source.setEventHandler {
+            self.acceptAll(descriptor)
+            // A new connection has a time limit, so the timer needs a new time.
+            _ = self.sweep()
+        }
         source.setCancelHandler {
             close(descriptor)
             closed.signal()
@@ -131,12 +173,65 @@ public final class SocketServer: @unchecked Sendable {
                 close(descriptor)
                 continue
             }
-            let connection = Connection(descriptor: descriptor, handler: handler) { [weak self] closed in
-                self?.connections.withLock { $0[ObjectIdentifier(closed)] = nil }
-            }
+            let connection = Connection(
+                descriptor: descriptor, handler: handler, limits: limits, subscriberPlaces: subscriberPlaces,
+                onStall: { [weak self] in self?.stallBegan() },
+                onClosed: { [weak self] closed in self?.connections.withLock { $0[ObjectIdentifier(closed)] = nil } })
             connections.withLock { $0[ObjectIdentifier(connection)] = connection }
             connection.start()
         }
+    }
+
+    /// Safe from any thread. A connection calls it when its socket becomes full: it then has a write limit.
+    /// A timer that fires before that limit finds the limit itself, so only a later timer needs a sweep now.
+    /// A client that reads slowly starts many stalls, and most of them cost only this check.
+    private func stallBegan() {
+        queue.async { [weak self] in
+            guard let self else { return }
+            let limit = limits.now() + limits.writeTimeout
+            if let sweepTime, sweepTime <= limit { return }
+            _ = sweep()
+        }
+    }
+
+    /// Runs on the accept queue. Closes each connection that is past a time limit, and sets the timer to the
+    /// earliest limit of the others. With no limit, as with subscribers only, the timer does not fire.
+    private func sweep() -> Int {
+        let now = limits.now()
+        var closed = 0
+        var next: ContinuousClock.Instant?
+        for connection in connections.withLock({ Array($0.values) }) {
+            switch connection.check(at: now) {
+            case .expired(.idle):
+                LedgeLog.socket.info("Closed a connection: idle")
+                connection.shutDown()
+                closed += 1
+            case .expired(.writeStalled):
+                LedgeLog.socket.error("Closed a connection: write timed out")
+                connection.shutDown()
+                closed += 1
+            case .open(let limit):
+                if let limit { next = min(next ?? limit, limit) }
+            }
+        }
+        sweepTime = next
+        if let next {
+            // A leeway of one tenth lets the system join this timer with others. A limit can be late by that much.
+            let wait = next - now
+            sweepTimer.schedule(
+                deadline: .now() + Self.dispatchInterval(wait),
+                leeway: Self.dispatchInterval(min(wait / 10, .seconds(1))))
+        } else {
+            sweepTimer.schedule(deadline: .distantFuture)
+        }
+        return closed
+    }
+
+    /// Between 1 ms and 1 day, so the result is never negative and never overflows.
+    private static func dispatchInterval(_ duration: Duration) -> DispatchTimeInterval {
+        let bounded = min(max(duration, .milliseconds(1)), .seconds(86_400))
+        let (seconds, attoseconds) = bounded.components
+        return .nanoseconds(Int(seconds) * 1_000_000_000 + Int(attoseconds / 1_000_000_000))
     }
 
     /// At most one line each second, so a client that connects in a loop cannot flood the log.
@@ -148,17 +243,14 @@ public final class SocketServer: @unchecked Sendable {
     }
 
     /// Returns the errno of the first step that fails.
-    private static func configure(_ descriptor: Int32) -> Int32? {
-        // An accepted socket inherits O_NONBLOCK from the listener on Darwin. Writes must block for SO_SNDTIMEO.
+    static func configure(_ descriptor: Int32) -> Int32? {
+        // No read and no write waits in the kernel. An accepted socket inherits O_NONBLOCK from the listener
+        // on Darwin, but the socket pair of a test does not.
         let flags = fcntl(descriptor, F_GETFL)
-        guard flags >= 0, fcntl(descriptor, F_SETFL, flags & ~O_NONBLOCK) == 0,
+        guard flags >= 0, fcntl(descriptor, F_SETFL, flags | O_NONBLOCK) == 0,
               fcntl(descriptor, F_SETFD, FD_CLOEXEC) == 0 else { return errno }
         var enabled: Int32 = 1
         guard setsockopt(descriptor, SOL_SOCKET, SO_NOSIGPIPE, &enabled, socklen_t(MemoryLayout<Int32>.size)) == 0 else {
-            return errno
-        }
-        var timeout = timeval(tv_sec: 5, tv_usec: 0)
-        guard setsockopt(descriptor, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size)) == 0 else {
             return errno
         }
         return nil
@@ -185,27 +277,65 @@ public final class SocketServer: @unchecked Sendable {
     }
 }
 
-/// One client connection: a read source and a writer queue of its own, and one task that handles requests in order.
+/// The time limits of a connection, and the clock that measures them.
+private struct ConnectionLimits: Sendable {
+    let idleTimeout: Duration
+    let writeTimeout: Duration
+    let now: @Sendable () -> ContinuousClock.Instant
+}
+
+/// The count of the connections of one server that hold a subscription.
+private final class SubscriberPlaces: Sendable {
+    private let limit: Int
+    private let taken = Mutex(0)
+
+    init(limit: Int) { self.limit = limit }
+
+    func take() -> Bool {
+        taken.withLock { taken in
+            guard taken < limit else { return false }
+            taken += 1
+            return true
+        }
+    }
+
+    func give() { taken.withLock { $0 -= 1 } }
+}
+
+/// One client connection: a read source and a writer of its own, and one task that handles requests in order.
 ///
-/// The descriptor is closed one time, after the read source is cancelled and the writer queue has drained.
+/// The descriptor is closed one time, after the read source is cancelled and the writer no longer uses it.
 private final class Connection: @unchecked Sendable {
     private enum Inbound: Sendable {
         case line(Data)
         case overflow
     }
 
+    enum Expiry { case idle, writeStalled }
+
+    enum Check {
+        /// The connection stays open. `until` is its next time limit, or nil when it has none.
+        case open(until: ContinuousClock.Instant?)
+        case expired(Expiry)
+    }
+
     private struct State {
         var closing = false
-        var pendingBytes = 0
         var consumer: Task<Void, Never>?
         /// Requests that the reader handed over and the consumer has not finished.
         var waitingRequests = 0
         /// A second resume crashes libdispatch, and a cancel of a suspended source never runs its cancel handler,
         /// so each suspend and resume decision changes this flag under the lock.
         var readSuspended = false
+        /// The latest of these times: the accept, the last complete request line, the end of the last request.
+        var lastActivity: ContinuousClock.Instant
+        /// True while the connection holds one place of `subscriberPlaces`.
+        var holdsSubscriberPlace = false
+        /// A connection with a subscription sends nothing more, so it has no idle limit.
+        var subscriptions = 0
     }
 
-    /// With SO_SNDTIMEO, this limit bounds the memory that a subscriber that does not read can hold.
+    /// With the write limit, this limit bounds the memory that a subscriber that does not read can hold.
     private static let maxPendingBytes = 8 * 1_048_576
     /// The reader stops at this count of waiting requests, so a client that does not read its replies
     /// cannot make the server decode its requests without end.
@@ -214,24 +344,36 @@ private final class Connection: @unchecked Sendable {
 
     private let descriptor: Int32
     private let handler: any RequestHandling
+    private let limits: ConnectionLimits
+    private let subscriberPlaces: SubscriberPlaces
     private let onClosed: @Sendable (Connection) -> Void
     private let readQueue = DispatchQueue(label: "io.github.alanjose10.Ledge.socket.read")
     private let writeQueue = DispatchQueue(label: "io.github.alanjose10.Ledge.socket.write")
     private let readSource: any DispatchSourceRead
+    private let writer: SocketWriter
     private let inbound: AsyncStream<Inbound>
     private let inboundContinuation: AsyncStream<Inbound>.Continuation
     /// The reader and the writer each hold one count until they no longer use the descriptor.
     private let users = DispatchGroup()
     private let closed = DispatchGroup()
-    private let state = Mutex(State())
+    private let state: Mutex<State>
     // Used only on the read queue.
     private var lineBuffer = LineBuffer()
     private var chunk = [UInt8](repeating: 0, count: 65_536)
 
-    init(descriptor: Int32, handler: any RequestHandling, onClosed: @escaping @Sendable (Connection) -> Void) {
+    init(
+        descriptor: Int32, handler: any RequestHandling, limits: ConnectionLimits, subscriberPlaces: SubscriberPlaces,
+        onStall: @escaping @Sendable () -> Void, onClosed: @escaping @Sendable (Connection) -> Void
+    ) {
         self.descriptor = descriptor
         self.handler = handler
+        self.limits = limits
+        self.subscriberPlaces = subscriberPlaces
         self.onClosed = onClosed
+        state = Mutex(State(lastActivity: limits.now()))
+        writer = SocketWriter(
+            descriptor: descriptor, queue: writeQueue, maxPendingBytes: Self.maxPendingBytes, now: limits.now,
+            onStall: onStall)
         readSource = DispatchSource.makeReadSource(fileDescriptor: descriptor, queue: readQueue)
         (inbound, inboundContinuation) = AsyncStream.makeStream(of: Inbound.self)
     }
@@ -242,6 +384,7 @@ private final class Connection: @unchecked Sendable {
         closed.enter()
         readSource.setEventHandler { self.readAvailable() }
         readSource.setCancelHandler { self.users.leave() }
+        writer.setFailureHandler { [weak self] in self?.writeFailed($0) }
         users.notify(queue: writeQueue) {
             close(self.descriptor)
             self.onClosed(self)
@@ -256,27 +399,45 @@ private final class Connection: @unchecked Sendable {
         readSource.resume()
     }
 
-    /// Safe from any thread; only the first call acts. A shutdown wakes a reader or a writer that waits in the kernel.
+    /// Safe from any thread; only the first call acts.
     func shutDown() {
-        let (isFirst, consumer, resumeRead) = state.withLock { state in
+        let (isFirst, consumer, resumeRead, heldPlace) = state.withLock { state in
             defer {
                 state.closing = true
                 state.readSuspended = false
+                state.holdsSubscriberPlace = false
             }
-            return (!state.closing, state.consumer, state.readSuspended)
+            return (!state.closing, state.consumer, state.readSuspended, state.holdsSubscriberPlace)
         }
         guard isFirst else { return }
+        if heldPlace { subscriberPlaces.give() }
         shutdown(descriptor, SHUT_RDWR)
         // With `closing` set, no other call suspends or resumes the source, so this resume needs no lock.
         if resumeRead { readSource.resume() }
         readSource.cancel()
-        writeQueue.async { self.users.leave() }
+        writer.cancel { self.users.leave() }
         inboundContinuation.finish()
         consumer?.cancel()
     }
 
     func waitUntilClosed() {
         closed.wait()
+    }
+
+    var isWriteStalled: Bool { writer.stalledSince != nil }
+
+    /// Safe from any thread.
+    func check(at now: ContinuousClock.Instant) -> Check {
+        let writeLimit = writer.stalledSince.map { $0 + limits.writeTimeout }
+        return state.withLock { state in
+            guard !state.closing else { return .open(until: nil) }
+            if let writeLimit, now >= writeLimit { return .expired(.writeStalled) }
+            guard state.subscriptions == 0 else { return .open(until: writeLimit) }
+            // The time of a request in work is not idle time, so the next check comes one timeout later.
+            let idleLimit = (state.waitingRequests == 0 ? state.lastActivity : now) + limits.idleTimeout
+            if now >= idleLimit { return .expired(.idle) }
+            return .open(until: min(writeLimit ?? idleLimit, idleLimit))
+        }
     }
 
     // MARK: Reader (read queue)
@@ -289,6 +450,8 @@ private final class Connection: @unchecked Sendable {
                 // The count goes up before the yield, so the consumer never counts below zero.
                 state.withLock { state in
                     state.waitingRequests += lines.count
+                    // Bytes with no complete line do not count, so a client cannot hold a place with a slow line.
+                    if !lines.isEmpty { state.lastActivity = limits.now() }
                     guard !state.closing, !state.readSuspended,
                           state.waitingRequests >= Self.suspendAtWaitingRequests else { return }
                     state.readSuspended = true
@@ -335,10 +498,17 @@ private final class Connection: @unchecked Sendable {
                             sendReply(await handler.handle(envelope.request), id: envelope.id)
                             continue
                         }
+                        guard takeSubscriberPlace() else {
+                            sendReply(.failure(ProtocolError(code: .tooLarge, message: "too many subscribers")), id: envelope.id)
+                            continue
+                        }
                         switch await handler.subscribe(pattern: pattern) {
                         case .failure(let error):
+                            giveSubscriberPlaceIfUnused()
                             sendReply(.failure(error), id: envelope.id)
                         case .success(let changes):
+                            // Before the reply, so a client that has the reply has no idle limit.
+                            state.withLock { $0.subscriptions += 1 }
                             // The reply is queued before the task exists, so it precedes every event.
                             sendReply(.ok, id: envelope.id)
                             group.addTask {
@@ -349,14 +519,35 @@ private final class Connection: @unchecked Sendable {
                 }
             }
             // The reader ended: close after the queued replies, which also ends the subscriptions.
-            writeQueue.async { self.shutDown() }
+            writer.afterPendingLines { self.shutDown() }
             group.cancelAll()
         }
+    }
+
+    /// True when the connection holds a place, also one that it took now. A connection that closes takes none,
+    /// because `shutDown` gave its place back already.
+    private func takeSubscriberPlace() -> Bool {
+        state.withLock { state in
+            if state.holdsSubscriberPlace { return true }
+            guard !state.closing, subscriberPlaces.take() else { return false }
+            state.holdsSubscriberPlace = true
+            return true
+        }
+    }
+
+    private func giveSubscriberPlaceIfUnused() {
+        let give = state.withLock { state in
+            guard state.holdsSubscriberPlace, state.subscriptions == 0 else { return false }
+            state.holdsSubscriberPlace = false
+            return true
+        }
+        if give { subscriberPlaces.give() }
     }
 
     private func requestFinished() {
         state.withLock { state in
             state.waitingRequests -= 1
+            state.lastActivity = limits.now()
             guard !state.closing, state.readSuspended,
                   state.waitingRequests <= Self.resumeAtWaitingRequests else { return }
             state.readSuspended = false
@@ -384,51 +575,19 @@ private final class Connection: @unchecked Sendable {
         LedgeLog.socket.debug("Skipped an event: line too long")
     }
 
-    // MARK: Writer (write queue)
+    // MARK: Writer
 
     /// Queues one line. It never blocks, so a task can call it.
     private func send(_ line: Data) {
-        let accepted: Bool? = state.withLock { state in
-            if state.closing { return nil }
-            guard state.pendingBytes + line.count <= Self.maxPendingBytes else { return false }
-            state.pendingBytes += line.count
-            return true
-        }
-        guard let accepted else { return }
-        guard accepted else {
-            LedgeLog.socket.error("Closed a connection: too many pending bytes")
-            shutDown()
-            return
-        }
-        writeQueue.async {
-            defer { self.state.withLock { $0.pendingBytes -= line.count } }
-            guard !self.state.withLock({ $0.closing }) else { return }
-            guard let code = self.writeAll(line) else { return }
-            switch code {
-            case EPIPE, ECONNRESET: break
-            case EAGAIN: LedgeLog.socket.error("Closed a connection: write timed out")
-            default: LedgeLog.socket.error("Closed a connection: write failed, errno \(code, privacy: .public)")
-            }
-            self.shutDown()
-        }
+        writer.send(line)
     }
 
-    /// Returns the errno of a failed write.
-    private func writeAll(_ data: Data) -> Int32? {
-        data.withUnsafeBytes { buffer in
-            guard let base = buffer.baseAddress else { return nil }
-            var offset = 0
-            while offset < buffer.count {
-                let count = write(descriptor, base + offset, buffer.count - offset)
-                if count > 0 {
-                    offset += count
-                } else if count < 0, errno == EINTR {
-                    continue
-                } else {
-                    return count < 0 ? errno : EPIPE
-                }
-            }
-            return nil
+    private func writeFailed(_ failure: SocketWriter.Failure) {
+        switch failure {
+        case .tooManyPendingBytes: LedgeLog.socket.error("Closed a connection: too many pending bytes")
+        case .system(EPIPE), .system(ECONNRESET): break
+        case .system(let code): LedgeLog.socket.error("Closed a connection: write failed, errno \(code, privacy: .public)")
         }
+        shutDown()
     }
 }
