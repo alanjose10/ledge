@@ -273,6 +273,7 @@ Enable **Unlock Edge**. Put an app on another Space of the Edge.
 - [ ] Start the app from the Finder or with **Start at Login**, not only with `make run`. The activation works. If it doesn't, check that the Accessibility fallback brings the app to the front.
 - [ ] A tap in a text field of TextEdit, Safari and Chrome puts the caret there. When you type, the keys go to that app.
 - [ ] A vertical drag scrolls the app under the finger, with momentum. The fling coasts and ends.
+- [ ] In a long web page in Safari on the other Space, flick to the bottom and to the top. Each time, the page springs back, and no gap stays.
 - [ ] A still touch during a fling in the other app stops it, with no click.
 - [ ] A horizontal swipe and a hold do nothing.
 - [ ] A touch on an open menu, on a pop-up and on the desktop does nothing.
