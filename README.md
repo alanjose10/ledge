@@ -146,8 +146,12 @@ The app keeps a store of topics, each with a JSON value, and widgets show those 
 
 ## Development
 
-Run `make test` for the Swift test suite. See [build commands](guides/setup.md#build-and-run), [isolated instances](guides/setup.md#run-an-isolated-instance), [screenshots](guides/setup.md#draw-the-pages-to-png-files) and the [widget style guide](WIDGET_STYLE.md).
+To build Ledge and send a change, start with the [contribution guide](CONTRIBUTING.md). Run `make test` for the Swift test suite. See [build commands](guides/setup.md#build-and-run), [isolated instances](guides/setup.md#run-an-isolated-instance), [screenshots](guides/setup.md#draw-the-pages-to-png-files) and the [widget style guide](WIDGET_STYLE.md).
 
 ## Manual panel checklist
 
 Use the [hardware checklist](guides/panel-checks.md) to verify touch, keyboard focus, Spaces and permissions on the Edge.
+
+## License
+
+Ledge is available under the [MIT License](LICENSE).
