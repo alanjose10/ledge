@@ -111,8 +111,8 @@ public final class StateService: Sendable {
         let data = try LedgeJSON.encoder().encode(entries)
         try FileManager.default.createDirectory(
             at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        try data.write(to: fileURL, options: .atomic)
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fileURL.path(percentEncoded: false))
+        // Not `Data.write(options: .atomic)`: it gives the file the mode of the umask, wider than 0600, at first.
+        try PrivateFile.write(data, to: fileURL)
     }
 
     // MARK: - Expiry

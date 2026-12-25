@@ -1,4 +1,6 @@
+import Darwin
 import Foundation
+import Synchronization
 import Testing
 import LedgeCore
 @testable import LedgeServices
@@ -65,6 +67,36 @@ private final class Folder {
     }
 }
 
+/// Reads the mode of one path in a loop on a thread of its own, and keeps each permission bit that it sees.
+private final class ModeWatch: Sendable {
+    private let stopped = Atomic(false)
+    private let bits = Atomic<UInt32>(0)
+    private let running = DispatchSemaphore(value: 0)
+    private let ended = DispatchSemaphore(value: 0)
+
+    /// Returns after the first read, so no write can come before the watch.
+    init(path: String) {
+        Thread.detachNewThread { [self] in
+            var isFirst = true
+            while !stopped.load(ordering: .relaxed) {
+                var info = stat()
+                if lstat(path, &info) == 0 { bits.bitwiseOr(UInt32(info.st_mode & 0o777), ordering: .relaxed) }
+                if isFirst { running.signal() }
+                isFirst = false
+            }
+            ended.signal()
+        }
+        _ = running.wait(timeout: .now() + 2)
+    }
+
+    /// Stops the thread and gives all the permission bits that the path had at a read.
+    func stop() -> Int {
+        stopped.store(true, ordering: .relaxed)
+        _ = ended.wait(timeout: .now() + 2)
+        return Int(bits.load(ordering: .relaxed))
+    }
+}
+
 @Suite(.serialized) struct StateServiceTests {
     // A prior crash can leave a tab title on disk. Remove only the retired topic before the socket starts.
     @Test func retiredTrackDoesNotReturn() async throws {
@@ -118,6 +150,22 @@ private final class Folder {
         #expect(folder.savedEntries()?.map(\.topic) == [topic("a.x")])
         #expect(try folder.mode(of: folder.stateFile) == 0o600)
         await service.stop()
+    }
+
+    // Checks that a reader never sees the first state file with a mode wider than 0600.
+    @Test func firstWriteIsNeverWiderThan0600() async throws {
+        var seen = 0
+        // Each round makes the file for the first time, while a thread reads its mode without a pause.
+        for round in 0..<25 {
+            let folder = try Folder()
+            let service = folder.makeService()
+            try await service.store.publish(topic("a.x"), .number(Double(round)))
+            let watch = ModeWatch(path: folder.stateFile.path(percentEncoded: false))
+            await service.stop()
+            seen |= watch.stop()
+            #expect(folder.savedEntries()?.count == 1)
+        }
+        #expect(seen == 0o600, "The file had the mode bits \(String(seen, radix: 8)).")
     }
 
     // Checks that a new service restores the file.
