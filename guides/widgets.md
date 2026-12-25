@@ -127,6 +127,7 @@ To change the locations or their order, set `config.zones`. This list replaces t
 - Hold a **2×2 timer** for 0.5 s to open its menu. Choose **1, 2, 5, 10, 15, 25, 30 or 60 minutes**. This replaces the countdown. Tap the tile again to start it.
 - The countdown continues while the menu is open. Tap **×** or outside the menu to close it without a change. **Reset** restores the duration in the layout.
 - On a larger tile, a hold of 0.5 s resets the timer at once. For both sizes, the release after a hold does nothing.
+- VoiceOver reads the tile as a button with the label, the state and the time left, for example "Focus, Running, 4 minutes 30 seconds left". Its default action is the tap. The hold is in the actions menu, as **Choose duration or reset** on a 2×2 tile and as **Reset** on a larger tile.
 - The timer follows the wall clock, so page changes, sleep and app restarts don't stop it. A timer that ends while the app isn't running or the Mac is asleep shows as finished and sends no notification. The app also sends no notification for an end that it notices more than 10 s late.
 - When the timer ends, the tile pulses until you reset it or choose a duration. The app shows one notification with a sound. The app asks for notification permission the first time a timer starts. Without it, only the tile pulses.
 - A change to `minutes` resets the timer. A timer keeps its state, including a preset, across reloads and restarts as long as its widget stays in the layout.

@@ -19,21 +19,12 @@ public enum TimerWidget: BuiltInWidget {
     }
 
     struct Display: Equatable {
-        enum Phase { case idle, running, paused, finished }
+        typealias Phase = TimerPhase
 
         var phase: Phase
         var left: TimeInterval
         /// The elapsed part of the duration, from 0 to 1.
         var progress: Double
-
-        var tapLabel: String {
-            switch phase {
-            case .idle: "Start"
-            case .running: "Pause"
-            case .paused: "Resume"
-            case .finished: "Reset"
-            }
-        }
     }
 
     static func display(state: TimerState?, minutes: Int, now: Date) -> Display {
@@ -133,15 +124,13 @@ private struct TimerTile: View {
             Group {
                 if case .running(let duration, let endsAt, _) = state {
                     TimelineView(.periodic(from: TimerWidget.tickStart(duration: duration, endsAt: endsAt), by: 1)) { timeline in
-                        face(TimerWidget.display(state: state, minutes: config.minutes, now: timeline.date))
+                        element(TimerWidget.display(state: state, minutes: config.minutes, now: timeline.date))
                     }
                 } else {
                     // Only a running timer depends on the clock.
-                    face(TimerWidget.display(state: state, minutes: config.minutes, now: .now))
+                    element(TimerWidget.display(state: state, minutes: config.minutes, now: .now))
                 }
             }
-            .padding((compact ? 14 : WidgetTheme.padding) * unit)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())
             .background {
                 if case .finished = state {
@@ -159,6 +148,24 @@ private struct TimerTile: View {
                 isPulsing: pulsing))
         }
         .task { await observer?.run() }
+    }
+
+    /// The face as one element for VoiceOver. The press tracker is not a `Button`, so the tile gives its role,
+    /// name and actions itself.
+    private func element(_ display: TimerWidget.Display) -> some View {
+        face(display)
+            .padding((compact ? 14 : WidgetTheme.padding) * unit)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: TileSpeech.timerName(label: config.label)))
+            .accessibilityValue(Text(verbatim: TileSpeech.timerValue(phase: display.phase, left: display.left)))
+            .accessibilityHint(Text(verbatim: TileSpeech.timerHint(phase: display.phase)))
+            // The value changes each second. This trait tells VoiceOver not to announce each change.
+            .accessibilityAddTraits(display.phase == .running ? [.isButton, .updatesFrequently] : .isButton)
+            .accessibilityAction { run(.toggle) }
+            .accessibilityAction(named: Text(verbatim: compact ? "Choose duration or reset" : "Reset")) {
+                if compact { openMenu() } else { run(.reset) }
+            }
     }
 
     @ViewBuilder private func face(_ display: TimerWidget.Display) -> some View {
@@ -202,12 +209,6 @@ private struct TimerTile: View {
             }
             .aspectRatio(1, contentMode: .fit)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(verbatim: "\(display.tapLabel) \(config.label)"))
-            .accessibilityValue(Text(verbatim: TimerWidget.timeText(display.left)))
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction { run(.toggle) }
-            .accessibilityAction(named: "Choose duration or reset") { openMenu() }
             .help("Hold to choose a duration or reset the timer.")
         }
     }

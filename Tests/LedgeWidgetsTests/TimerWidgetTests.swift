@@ -6,17 +6,31 @@ import LedgeCore
 @MainActor @Suite struct TimerWidgetTests {
     private let now = Date(timeIntervalSince1970: 1_797_000_000)
 
-    // The accessible action tells the user what the next tap does, even when two tiles show the same time.
+    // The accessible hint tells the user what the next tap does, even when two tiles show the same time.
     @Test func tapActionNames() {
         let states: [(TimerState, String)] = [
-            (.idle, "Start"),
-            (.running(duration: 120, endsAt: now.addingTimeInterval(60)), "Pause"),
-            (.paused(duration: 120, left: 60), "Resume"),
-            (.finished(duration: 120, endedAt: now), "Reset"),
+            (.idle, "Starts the timer."),
+            (.running(duration: 120, endsAt: now.addingTimeInterval(60)), "Pauses the timer."),
+            (.paused(duration: 120, left: 60), "Resumes the timer."),
+            (.finished(duration: 120, endedAt: now), "Resets the timer."),
         ]
-        for (state, action) in states {
-            #expect(TimerWidget.display(state: state, minutes: 1, now: now).tapLabel == action)
+        for (state, hint) in states {
+            let display = TimerWidget.display(state: state, minutes: 1, now: now)
+            #expect(TileSpeech.timerHint(phase: display.phase) == hint)
         }
+    }
+
+    // VoiceOver speaks the same time as the tile shows, also in the middle of a second and after the end.
+    @Test func speechAgreesWithTheTile() {
+        let running = TimerState.running(duration: 1500, endsAt: now.addingTimeInterval(269.2))
+        let display = TimerWidget.display(state: running, minutes: 25, now: now)
+        #expect(TimerWidget.timeText(display.left) == "4:30")
+        #expect(TileSpeech.timerValue(phase: display.phase, left: display.left) == "Running, 4 minutes 30 seconds left")
+        let late = TimerWidget.display(state: running, minutes: 25, now: now.addingTimeInterval(400))
+        #expect(TimerWidget.timeText(late.left) == "0:00")
+        #expect(TileSpeech.timerValue(phase: late.phase, left: late.left) == "Running, 0 seconds left")
+        let idle = TimerWidget.display(state: nil, minutes: 25, now: now)
+        #expect(TileSpeech.timerValue(phase: idle.phase, left: idle.left) == "Ready, 25 minutes")
     }
 
     // The tile shows the chosen time with no progress before the first tap.
