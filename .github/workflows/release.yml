@@ -73,6 +73,12 @@ jobs:
           xcodebuild -version
           swift --version
 
+      # The tests run before the import, so that a commit with a failed test never gets the signing key.
+      - name: Run the tests
+        run: |
+          set -euo pipefail
+          swift test -Xswiftc -warnings-as-errors
+
       - name: Import the signing identity into a temporary keychain
         env:
           LEDGE_SIGNING_P12_BASE64: ${{ secrets.LEDGE_SIGNING_P12_BASE64 }}

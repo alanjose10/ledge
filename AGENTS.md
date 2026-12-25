@@ -39,7 +39,9 @@ These rules apply to each AI agent that changes this repo.
 
 ## Tests
 
-There is no CI. No test runs automatically on a merge.
+The workflow `.github/workflows/test.yml` runs `swift test` on each PR and on each push to `main`. A compiler warning stops that build.
+The release workflow runs the same tests before it imports the signing key.
+CI does not replace the local runs. It does not draw the snapshots, and it cannot do the hardware checks.
 
 - Run the full `swift test` at these times:
   - before each commit that you propose,
