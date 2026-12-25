@@ -30,24 +30,26 @@ public actor EdgeBrightnessService: LevelControlling {
 
     private let store: StateStore
     private let connector: any DDCConnecting
-    private let ids: @Sendable () async -> DisplayIDs?
+    private let edge: @Sendable () async -> EdgeDisplay?
     private let sleep: @Sendable (Duration) async throws -> Void
     private let now: @Sendable () -> TimeInterval
 
     private var transport: (any DDCTransport)?
+    /// The Edge at the last connect, also when that connect failed. Nil when no Edge screen was there.
+    private var known: EdgeDisplay?
     private var reading: VCPReading?
     private var throttle = LevelThrottle<Int>(gap: LevelGaps.edgeBrightnessGap)
     private var writerQueued = false
     private var tail: Task<Void, Never>?
 
     public init(
-        store: StateStore, connector: any DDCConnecting, ids: @escaping @Sendable () async -> DisplayIDs?,
+        store: StateStore, connector: any DDCConnecting, edge: @escaping @Sendable () async -> EdgeDisplay?,
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         now: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     ) {
         self.store = store
         self.connector = connector
-        self.ids = ids
+        self.edge = edge
         self.sleep = sleep
         self.now = now
     }
@@ -60,12 +62,18 @@ public actor EdgeBrightnessService: LevelControlling {
         await enqueue { await $0.connectAndRead() }.value
     }
 
-    /// The Edge can be a different display now, so the service finds it again.
-    public func displayChanged() async {
+    /// The Edge can lose its brightness setting or its DDC service during a sleep.
+    public func didWake() async {
         await enqueue { service in
-            service.dropTransport()
+            service.dropDeadTransport()
             await service.connectAndRead()
         }.value
+    }
+
+    /// The screen parameters changed. The service connects again only when the Edge is not the same display, or when
+    /// its connection is dead. A change of a different display thus sends no DDC command to the Edge.
+    public func displayChanged() async {
+        await enqueue { await $0.applyDisplayChange() }.value
     }
 
     public func perform(_ op: LevelOp) async throws {
@@ -96,17 +104,40 @@ public actor EdgeBrightnessService: LevelControlling {
         return task
     }
 
-    private func dropTransport() {
-        transport = nil
+    private func applyDisplayChange() async {
+        let current = await edge()
+        switch EdgeDisplayChange.step(known: known, current: current, connected: transport != nil) {
+        case .keep:
+            return
+        case .check:
+            dropDeadTransport()
+            guard transport == nil else { return }
+        case .reconnect:
+            transport = nil
+        }
+        await connectAndRead()
+    }
+
+    /// Drops a transport that does not give the EDID of the Edge.
+    /// The display ID can stay the same after an unplug and a plug, so the service asks the display itself.
+    private func dropDeadTransport() {
+        guard let transport else { return }
+        if let known {
+            let edid = transport.read(address: DDCPacket.edidAddress, offset: 0, count: IOAVConnector.edidHeaderLength)
+            if edid.result == 0, EDIDIdentity.headerMatches(edid.bytes, ids: known.ids) { return }
+        }
+        LedgeLog.brightness.info("The Edge display service does not answer. The service finds the Edge again.")
+        self.transport = nil
     }
 
     private func connectAndRead() async {
         if transport == nil {
-            guard let ids = await ids() else {
+            known = await edge()
+            guard let known else {
                 LedgeLog.brightness.info("No Edge screen is connected.")
                 return await fail()
             }
-            transport = connector.connect(ids: ids)
+            transport = connector.connect(ids: known.ids)
             guard transport != nil else {
                 LedgeLog.brightness.info("The Edge has no DDC service.")
                 return await fail()

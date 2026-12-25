@@ -218,6 +218,9 @@ Enable **Displays have separate Spaces** and use two Spaces on the Edge.
   The pill doesn't jump back to the old value after the lift.
 - [ ] Change the brightness with the buttons of the Edge, then change the page and come back. The slider shows the new value.
 - [ ] After sleep and wake, and after you unplug and replug the Edge, the brightness slider shows the right value.
+- [ ] Change the resolution of another display. The brightness slider keeps its value and never shows `Edge does not answer`, and the log shows no new "The Edge display service is found." line.
+- [ ] Unplug the Edge and plug it in again as fast as you can. The log shows "The Edge display service is found." again, and a drag on the brightness slider still changes the Edge.
+- [ ] Put the displays to sleep with `pmset displaysleepnow`, wake them, and drag the brightness slider. The Edge follows.
 - [ ] With the Edge disconnected, the brightness slider shows `Edge does not answer`.
 - [ ] The log shows "The Edge display service is found." at start with the Edge connected.
 - [ ] The brightness of other monitors doesn't change during any brightness check.

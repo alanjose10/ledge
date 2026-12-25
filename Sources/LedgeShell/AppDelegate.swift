@@ -164,7 +164,7 @@ private final class LayoutProblemBox: Sendable {
             levels[.volume] = volume
         }
         if mode.controlsEdgeBrightness {
-            let brightness = EdgeBrightnessService(store: store, connector: IOAVConnector(), ids: Self.edgeDisplayIDs)
+            let brightness = EdgeBrightnessService(store: store, connector: IOAVConnector(), edge: Self.edgeDisplay)
             self.brightness = brightness
             levels[.edgeBrightness] = brightness
         }
@@ -421,13 +421,15 @@ private final class LayoutProblemBox: Sendable {
         }
     }
 
-    /// The vendor and model number of the screen of the Edge. Nil when no Edge screen is connected.
-    @MainActor private static func edgeDisplayIDs() -> DisplayIDs? {
+    /// The display ID, the vendor and the model number of the screen of the Edge. Nil when no Edge screen is connected.
+    @MainActor private static func edgeDisplay() -> EdgeDisplay? {
         guard let screen = NSScreen.screens.first(where: { $0.localizedName.contains(TouchInjector.edgeName) }),
               let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
         else { return nil }
         let display = CGDirectDisplayID(number.uint32Value)
-        return DisplayIDs(vendor: CGDisplayVendorNumber(display), product: CGDisplayModelNumber(display))
+        return EdgeDisplay(
+            displayID: display,
+            ids: DisplayIDs(vendor: CGDisplayVendorNumber(display), product: CGDisplayModelNumber(display)))
     }
 
     /// The touch gesture ends, so no momentum or drag goes to a view of the old page.
@@ -441,6 +443,7 @@ private final class LayoutProblemBox: Sendable {
     }
 
     /// A change of the screens can move the Edge to a different display service.
+    /// The notification also comes for each different display, so the service decides if it connects again.
     private func observeScreenChange() {
         screenObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
@@ -488,7 +491,7 @@ private final class LayoutProblemBox: Sendable {
         // A timer can end during the sleep, and the clock can change.
         if let timers { Task { await timers.check() } }
         // The Edge can lose its brightness setting or its DDC service during the sleep.
-        if brightnessStarted, let brightness { Task { await brightness.refresh() } }
+        if brightnessStarted, let brightness { Task { await brightness.didWake() } }
     }
 
     /// Keeps the list for the socket, and logs the count. The widget ids go to the debug log only.
