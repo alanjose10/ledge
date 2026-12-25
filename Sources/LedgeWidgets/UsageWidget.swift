@@ -186,14 +186,19 @@ public enum UsageWidget: BuiltInWidget {
         return age >= 900 ? "\(durationText(age)) ago" : nil
     }
 
-    /// A wide tile that is not tall puts the windows side by side.
-    static func windowsSideBySide(_ size: GridSize) -> Bool {
-        size.rows <= 6 && size.columns >= 8
+    // A narrower window cuts its label and its number. 4 columns is also the width of the smallest tile.
+    static let columnsForEachWindow = 4
+
+    /// A wide tile that is not tall puts the windows side by side, when each window gets `columnsForEachWindow`.
+    static func windowsSideBySide(_ size: GridSize, windows: Int) -> Bool {
+        // The limits keep the product in the range of `Int` for each count.
+        let count = min(max(windows, 1), maxWindows)
+        return size.rows <= 6 && size.columns >= max(8, columnsForEachWindow * count)
     }
 
     /// The facts and the bars need the height of a tall tile. Windows side by side leave them more height.
-    static func showsFacts(_ size: GridSize) -> Bool {
-        size.rows >= 7 || (size.rows >= 5 && windowsSideBySide(size))
+    static func showsFacts(_ size: GridSize, windows: Int) -> Bool {
+        size.rows >= 7 || (size.rows >= 5 && windowsSideBySide(size, windows: windows))
     }
 
     @MainActor public static func body(config: Config, context: WidgetContext) -> some View {
@@ -214,8 +219,6 @@ private struct UsageTile: View {
         self.unit = unit
         _observer = State(initialValue: TopicObserver(store: state, topic: config.topic))
     }
-
-    private var sideBySide: Bool { UsageWidget.windowsSideBySide(size) }
 
     var body: some View {
         Group {
@@ -239,7 +242,8 @@ private struct UsageTile: View {
     }
 
     private func filled(_ content: UsageWidget.Content, updatedAt: Date, now: Date) -> some View {
-        VStack(alignment: .leading, spacing: 10 * unit) {
+        let sideBySide = UsageWidget.windowsSideBySide(size, windows: content.windows.count)
+        return VStack(alignment: .leading, spacing: 10 * unit) {
             HStack(spacing: 8 * unit) {
                 TileCaption(text: content.title, unit: unit)
                 Spacer(minLength: 0)
@@ -254,10 +258,10 @@ private struct UsageTile: View {
                 ? AnyLayout(HStackLayout(spacing: 20 * unit)) : AnyLayout(VStackLayout(spacing: 10 * unit))
             layout {
                 ForEach(Array(content.windows.enumerated()), id: \.offset) { _, window in
-                    block(UsageWidget.current(window, now: now), now: now)
+                    block(UsageWidget.current(window, now: now), sideBySide: sideBySide, now: now)
                 }
             }
-            if UsageWidget.showsFacts(size) {
+            if UsageWidget.showsFacts(size, windows: content.windows.count) {
                 if !content.stats.isEmpty { statsRow(content.stats) }
                 if let series = content.series { bars(series) }
             }
@@ -335,7 +339,7 @@ private struct UsageTile: View {
         }
     }
 
-    private func block(_ window: UsageWidget.Window, now: Date) -> some View {
+    private func block(_ window: UsageWidget.Window, sideBySide: Bool, now: Date) -> some View {
         let pace = UsageWidget.pace(window, now: now)
         let color = UsageWidget.color(window, pace: pace)
         let reset = UsageWidget.resetText(window, now: now)

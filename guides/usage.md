@@ -4,7 +4,7 @@
 
 ## Usage widget
 
-`core.usage` shows how much of a limit you've used, when the limit resets, and whether you're using it too fast. Its config has a `topic` and an optional `placeholder`, and the size is at least 4×4. A tile that is 8 or more columns wide and at most 6 rows high puts the windows side by side. Other sizes stack them in a column.
+`core.usage` shows how much of a limit you've used, when the limit resets, and whether you're using it too fast. Its config has a `topic` and an optional `placeholder`, and the size is at least 4×4. A tile that is at most 6 rows high puts the windows side by side if it's wide enough: 8 columns for one or two windows, 12 for three and 16 for four. That gives each window at least 4 columns, so its label and number aren't cut. Other sizes stack them in a column.
 
 The value is an object with a `windows` array of 1 to 4 windows, and an optional `title`:
 
@@ -80,7 +80,7 @@ The script keeps its history in the topic `usage.claude-state`.
 
 ## Facts and bars in the usage widget
 
-The value of a `core.usage` widget can also have `stats` and `series`. A tile with 7 or more rows shows them below the windows. So does a 5- or 6-row tile that puts the windows side by side, which means 8 or more columns.
+The value of a `core.usage` widget can also have `stats` and `series`. A tile with 7 or more rows shows them below the windows. So does a 5- or 6-row tile that puts the windows side by side, which needs 8 columns for one or two windows, 12 for three and 16 for four.
 
 ```json
 {"windows": [{"label": "Weekly", "used": 22}],
