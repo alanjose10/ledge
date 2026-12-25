@@ -93,6 +93,7 @@ Ledge uses a local Unix socket. Weather and GitHub tiles contact their providers
 - The app has no network port. `ledgectl` talks to the app through a Unix socket, `ledge.sock`, in the config folder.
 - The socket has mode `0600` and the config folder has mode `0700`, so only your user can connect.
 - If the config folder is a symlink or isn't a folder, the app doesn't use it. The app then runs with no socket and no `state.json`, and the menu bar item shows the error.
+  It also takes no instance lock in that state. It uses no file of the config folder, so a second copy of the app can start, but the two can't damage each other's data.
 - The socket accepts at most 64 connections at the same time. The app closes any new connection above that number at once.
 - The socket can only run the `page` action. It refuses every other kind, including `open-layout`, `timer` and `level`, with the error `forbidden`.
   A `level` action from a script could wear out the memory of the Edge.

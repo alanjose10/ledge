@@ -97,30 +97,38 @@ private final class LayoutProblemBox: Sendable {
             try ConfigFolder.prepare(directory)
         } catch {
             LedgeLog.state.error("Cannot make the config folder: \(Self.code(of: error), privacy: .public)")
-            // `main.swift` checked the folder already; this catches a change in the short time since then.
-            if mode.quitsWhenHomeUnusable {
-                LedgeLog.state.error("The private home is not usable. The app quits.")
-                exit(2)
-            }
             folderReady = false
         }
 
         // The lock comes before the state service, which loads and later writes the state file.
-        // Without a lock the socket probe below is the only check, as before.
-        if folderReady {
+        // `InstanceStart` holds the rule, and the reason why a start with no usable folder takes no lock.
+        let start = InstanceStart.decide(folderReady: folderReady, quitsWhenHomeUnusable: mode.quitsWhenHomeUnusable) {
             do {
                 instanceLock = try InstanceLock.acquire(directory: directory)
+                return .acquired
             } catch InstanceLock.Failure.held {
-                LedgeLog.state.info("Another instance holds the instance lock. This instance quits.")
-                isSecondInstance = true
-                NSApp.terminate(nil)
-                return
+                return .held
             } catch {
                 LedgeLog.state.error("The app runs with no instance lock: \(String(describing: error), privacy: .public)")
+                return .failed
             }
         }
+        switch start {
+        case .quitUnusableHome:
+            // `main.swift` checked the folder already; this catches a change in the short time since then.
+            LedgeLog.state.error("The private home is not usable. The app quits.")
+            exit(2)
+        case .quitSecondInstance:
+            LedgeLog.state.info("Another instance holds the instance lock. This instance quits.")
+            isSecondInstance = true
+            NSApp.terminate(nil)
+            return
+        case .sharedFiles, .memoryOnly:
+            break
+        }
+        let usesSharedFiles = start.usesSharedFiles
 
-        let stateService = folderReady ? StateService(directory: directory) : nil
+        let stateService = usesSharedFiles ? StateService(directory: directory) : nil
         let store = stateService?.store ?? StateStore()
         feedStore = store
         let systemKeys: any KeystrokePosting = mode.mayAskForPermission ? SystemKeystrokes() : PrivateModeKeystrokes()
@@ -170,7 +178,7 @@ private final class LayoutProblemBox: Sendable {
             layoutProblems: { problemBox.problems.withLock { $0 } })
 
         var socketAvailable = false
-        if folderReady {
+        if usesSharedFiles {
             let socketPath = LedgePaths.socketPath(home: directory, shortFolder: LedgePaths.userTemporaryFolder)
             let socketServer = SocketServer(path: socketPath, handler: handler)
             do {
@@ -191,7 +199,7 @@ private final class LayoutProblemBox: Sendable {
         self.stateService = stateService
         self.layoutStore = layoutStore
 
-        if folderReady, mode.fetchesWeather {
+        if usesSharedFiles, mode.fetchesWeather {
             let weather = WeatherService(store: store)
             self.weather = weather
             weatherStart = Task { await weather.start() }
