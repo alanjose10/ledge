@@ -41,7 +41,16 @@ import Testing
         panel.orderFront(nil)
         defer { panel.orderOut(nil) }
         host.layoutSubtreeIfNeeded()
+        // SwiftUI ends a press in the next update of the view. A person cannot start a new press before that update,
+        // but a test can, and the new press then never reaches its hold time. This occurred on the CI runner.
+        // One pass of the run loop and one layout give SwiftUI that update.
+        func settle() {
+            RunLoop.current.run(mode: .default, before: Date(timeIntervalSinceNow: 0.05))
+            host.layoutSubtreeIfNeeded()
+        }
+
         func send(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat) throws {
+            if type == .leftMouseDown { settle() }
             let event = try #require(NSEvent.mouseEvent(
                 with: type, location: CGPoint(x: x, y: 720 - y), modifierFlags: [],
                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
