@@ -23,6 +23,8 @@ Only one instance runs per config folder. A second one finds the socket of the f
 
 The app has no Dock icon. You control it from the menu bar item.
 
+The app icon is the session pet on a ledge. It shows in Finder, in the permission lists of System Settings, in Login Items and on timer notifications. `Resources/AppIcon.icns` holds it, and `make app` copies that file into the bundle. To change the drawing, edit `scripts/make-icon.swift`, run `swift scripts/make-icon.swift` from the repository root and commit the new `.icns` file. `swift scripts/make-icon.swift --png <folder>` writes each size as a PNG, with an enlarged copy of the small sizes, so that you can look at them first.
+
 The panel needs a second display, which can be the Edge or any other display. The app never puts the panel on the main display. On a Mac with only one display, the simulator window takes its place and shows the same grid at half size. The simulator is a panel at the normal window level, and a tap in it doesn't activate the app, so the app in front keeps focus just as it does with the real panel.
 
 `make app` signs the app with an ad-hoc signature. To use a different identity, set `CODESIGN_IDENTITY`. See [Signature and permissions](#signature-and-permissions).

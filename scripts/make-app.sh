@@ -16,6 +16,8 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin_dir/LedgeShell" "$app/Contents/MacOS/Ledge"
 cp "$bin_dir/ledgectl" "$app/Contents/MacOS/ledgectl"
 cp Resources/Info.plist "$app/Contents/Info.plist"
+# scripts/make-icon.swift draws this file. The build only copies it.
+cp Resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
 if [[ -n "${LEDGE_VERSION:-}" ]]; then
     # The build number is the same as the version, because each release has one build only.
     # The app shows a bundle with equal values as a release, and any other bundle as a source build (AppVersion).
