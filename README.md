@@ -95,6 +95,7 @@ To report a vulnerability, follow the [security policy](SECURITY.md). Please don
 
 - The Homebrew cask removes the `com.apple.quarantine` flag from `Ledge.app` at install time, because the app is self-signed and not notarized. Gatekeeper then never checks the app. The release zip and the cask's SHA-256 come from this repository's GitHub releases.
 - Release builds are built and signed on GitHub Actions, in a protected `release` environment that needs the owner's approval. The signing key is stored as a secret of that environment, never in the repository. See [Make a release](guides/setup.md#make-a-release).
+- Each release after 0.2.0 has a build attestation: a signed record, kept by GitHub, that the zip was built by this repository's release workflow from the tagged commit. To check a download, run `gh release download v<version> --repo alanjose10/ledge --pattern 'Ledge-*.zip'` and then `gh attestation verify Ledge-<version>.zip --repo alanjose10/ledge`. The attestation shows where the zip came from. It doesn't replace Apple's notarization, and Gatekeeper doesn't read it.
 - `LEDGE_HOME` comes from the environment of the process that starts the app. That process is trusted, as the layout file is, and no socket request can change it.
 - The app has no network port. `ledgectl` talks to the app through a Unix socket, `ledge.sock`, in the config folder.
 - The socket has mode `0600` and the config folder has mode `0700`, so only your user can connect.

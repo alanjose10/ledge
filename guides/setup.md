@@ -180,13 +180,14 @@ Delete the temporary `.p12` copy and its base64 text after you add the secrets. 
 7. Approve the job of the environment `release` when GitHub asks.
 8. Check the result with `brew update` and `brew upgrade --cask ledge`.
 
-The workflow has three jobs:
+The workflow has four jobs:
 
 - **Build and sign** runs on a macOS runner with Xcode 27.2. It stops if the tag is not `vMAJOR.MINOR.PATCH`, if the release is a pre-release or a draft, or if the tag commit is not on `main`. It runs the test suite, and a failed test or a compiler warning stops the release. It imports the `.p12` into a temporary keychain with a random password, and it deletes the `.p12` file immediately. It stops if the keychain does not hold exactly the identity `B8116DD6DEB778486F9730F49E993F4AA48602F5`. Then it runs `scripts/release.sh` and writes `SHA256SUMS`. At the end, it deletes the temporary keychain, also after a failure.
+- **Attest the zip** has no secrets and runs no code of the repo. It checks `SHA256SUMS` and makes a build attestation for `Ledge-<version>.zip`: a record, signed through Sigstore and kept by GitHub, that says this workflow made the zip from the commit of the tag. It is the only job that can get an OIDC token. The upload waits for this job, so no release zip is public without its record. To check a zip, run `gh attestation verify Ledge-<version>.zip --repo alanjose10/ledge`.
 - **Upload to the release** has no secrets. It checks `SHA256SUMS` and uploads `Ledge-<version>.zip` and `SHA256SUMS` to the release. If an asset with the same name exists, the upload fails. It then downloads the zip from the release and compares its SHA-256.
 - **Update the Homebrew tap** copies the cask to `Casks/ledge.rb` in `alanjose10/homebrew-ledge`, and pushes the commit `Update Ledge to <version>` to `main`. It uses the deploy key, and it accepts only the GitHub SSH host keys in the workflow. If the cask does not change, the job stops without a commit.
 
-If a job fails after the upload, delete the assets of the release on GitHub. Then run the workflow again from the **Actions** tab, or delete the release and the tag and publish it again.
+If **Attest the zip** fails, nothing is uploaded yet, so run the failed job again from the **Actions** tab. If a job fails after the upload, delete the assets of the release on GitHub. Then run the workflow again from the **Actions** tab, or delete the release and the tag and publish it again.
 
 The cask template is `packaging/Casks/ledge.rb`. `brew uninstall` and `brew upgrade` send **Quit** to each app with the bundle identifier `io.github.alanjose10.Ledge`. This includes a source build that runs from `build/Ledge.app`.
 
