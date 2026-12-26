@@ -97,6 +97,7 @@ Ledge uses a local Unix socket. Weather and GitHub tiles contact their providers
 - The socket accepts at most 64 connections at the same time. The app closes any new connection above that number at once.
 - The app closes a connection that sends no complete request for 30 seconds, so idle connections can't keep `ledgectl` out. A connection with a subscription, as `ledgectl state watch` has, sends nothing after its request and has no such limit.
 - At most 32 connections can hold a subscription at the same time, so the other 32 places stay free for requests. The next subscribe request gets the error `too_large`.
+- One connection can hold at most 16 subscriptions. Another subscribe request on that connection gets the error `too_large`, and the connection stays open. `ledgectl state watch` uses one subscription.
 - The socket can only run the `page` action. It refuses every other kind, including `open-layout`, `timer` and `level`, with the error `forbidden`.
   A `level` action from a script could wear out the memory of the Edge.
 - `shell` and `keystroke` actions only come from `layout.json`. A process that can write `layout.json` can already run code as your user.

@@ -63,6 +63,9 @@ private func stop(_ writer: SocketWriter) {
 
 private let megabyte = 1_048_576
 
+/// A test holds it only through a weak reference, so it is free when no block holds it.
+private final class HeldObject: Sendable {}
+
 @Suite struct SocketWriterTests {
     // Checks issue 28: lines for a reader that does not read never hold the queue of the writer.
     @Test func queueStaysFreeWhileTheReaderDoesNotRead() throws {
@@ -149,9 +152,13 @@ private let megabyte = 1_048_576
         writer.setFailureHandler { failures.add($0) }
         defer { stop(writer) }
 
+        // A child process that another suite starts at this moment holds a copy of the reader end until its exec,
+        // and a write is then accepted. The test sends lines until one fails.
         pair.closeReader()
-        writer.send(Data("one\n".utf8))
-        #expect(waitUntilBlocking { !failures.all.isEmpty })
+        #expect(waitUntilBlocking {
+            writer.send(Data("one\n".utf8))
+            return !failures.all.isEmpty
+        })
         writer.send(Data("two\n".utf8))
         queue.sync {}
         #expect(failures.all == [.system(EPIPE)])
@@ -182,5 +189,63 @@ private let megabyte = 1_048_576
         let received = pair.read(3 * megabyte)
         #expect(received.count < 2_000_000)
         #expect(received.allSatisfy { $0 == 0x61 })
+    }
+
+    // Checks that a writer after a cancel drops an end block: it does not run the block and does not keep it.
+    @Test func endBlockAfterACancelIsDropped() throws {
+        let pair = try SocketPair()
+        let queue = DispatchQueue(label: "SocketWriterTests")
+        let writer = SocketWriter(
+            descriptor: pair.writerEnd, queue: queue, maxPendingBytes: megabyte, now: { .now }, onStall: {})
+        stop(writer)
+
+        // The end block holds the only strong reference to an object.
+        let ran = Counter()
+        weak var held: HeldObject?
+        do {
+            let object = HeldObject()
+            held = object
+            writer.afterPendingLines {
+                withExtendedLifetime(object) { ran.increment() }
+            }
+        }
+
+        // The writer still exists, and the object is free.
+        #expect(waitUntilBlocking { held == nil })
+        #expect(ran.value == 0)
+        withExtendedLifetime(writer) {}
+    }
+
+    // Checks that a writer after a write failure drops an end block, also before a cancel.
+    @Test func endBlockAfterAFailureIsDropped() throws {
+        let pair = try SocketPair()
+        let queue = DispatchQueue(label: "SocketWriterTests")
+        let failures = FailureLog()
+        let writer = SocketWriter(descriptor: pair.writerEnd, queue: queue, maxPendingBytes: megabyte, now: { .now }, onStall: {})
+        writer.setFailureHandler { failures.add($0) }
+        defer { stop(writer) }
+
+        // The reader went away, so a line fails. A child process that another suite starts at this moment holds
+        // a copy of the reader end until its exec, and a write is then accepted. The test sends lines until one fails.
+        pair.closeReader()
+        #expect(waitUntilBlocking {
+            writer.send(Data("one\n".utf8))
+            return failures.all == [.system(EPIPE)]
+        })
+
+        // The end block holds the only strong reference to an object.
+        let ran = Counter()
+        weak var held: HeldObject?
+        do {
+            let object = HeldObject()
+            held = object
+            writer.afterPendingLines {
+                withExtendedLifetime(object) { ran.increment() }
+            }
+        }
+
+        // No cancel came, and the object is free.
+        #expect(waitUntilBlocking { held == nil })
+        #expect(ran.value == 0)
     }
 }

@@ -93,6 +93,9 @@ final class SocketWriter: @unchecked Sendable {
     /// Runs `body` on the queue after the last byte of the lines that are queued now. A failure or a cancel drops it.
     func afterPendingLines(_ body: @escaping @Sendable () -> Void) {
         queue.async {
+            // The owner holds the writer, and `body` can hold the owner. After a stop no code clears the block,
+            // so a block that is kept then keeps the owner in memory.
+            guard !self.stopped else { return }
             self.afterLines = body
             if !self.sourceWaits { self.flush() }
         }

@@ -19,6 +19,9 @@ public final class SocketServer: @unchecked Sendable {
     /// The most connections that hold a subscription at the same time. A subscriber has no idle limit,
     /// so without this limit the subscribers could take each place and keep all requests out.
     public static let maxSubscribers = 32
+    /// The most subscriptions of one connection. Each subscription adds a stream and a task, and each publish
+    /// examines each stream. A connection with a subscription has no idle limit, so only this limit bounds them.
+    public static let maxSubscriptionsPerConnection = 16
     /// A connection with no subscription closes after this time with no complete request.
     /// A Claude Code hook ends after 400 ms, so the limit never closes its connection.
     public static let idleTimeout: Duration = .seconds(30)
@@ -496,6 +499,11 @@ private final class Connection: @unchecked Sendable {
                     case .success(let envelope):
                         guard case .subscribe(let pattern) = envelope.request else {
                             sendReply(await handler.handle(envelope.request), id: envelope.id)
+                            continue
+                        }
+                        // Only this task changes the count, so no other subscribe can come between the check and the add.
+                        guard state.withLock({ $0.subscriptions }) < SocketServer.maxSubscriptionsPerConnection else {
+                            sendReply(.failure(ProtocolError(code: .tooLarge, message: "too many subscriptions")), id: envelope.id)
                             continue
                         }
                         guard takeSubscriberPlace() else {
