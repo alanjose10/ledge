@@ -1,6 +1,6 @@
 # Usage limits and costs
 
-[← Ledge](../README.md) · [Usage widget](#usage-widget) · [Claude and Codex side by side](#claude-and-codex-side-by-side) · [Claude Code plan usage](#claude-code-plan-usage) · [Claude account usage, with the limit of one model](#claude-account-usage-with-the-limit-of-one-model) · [Facts and bars in the usage widget](#facts-and-bars-in-the-usage-widget)
+[← Ledge](../README.md) · [Usage widget](#usage-widget) · [Claude and Codex side by side](#claude-and-codex-side-by-side) · [Claude Code plan usage](#claude-code-plan-usage) · [Facts and bars in the usage widget](#facts-and-bars-in-the-usage-widget)
 
 ## Usage widget
 
@@ -33,7 +33,7 @@ Use a 6×9 tile for stacked providers or an 8×5 or larger tile for two columns.
 
 Run `python3 examples/provider-usage.py` with Python 3.9 or later to publish once. Set `LEDGE_DRY_RUN=1` to print the JSON without a publish. The example does not install a background job. Refresh it before the 15-minute topic expiry.
 
-- The script reads `usage.claude` from Ledge. Keep one of the Claude feeds below active. The account feed can supply Fable. The check time is the time of the combined report, not the time of the last Claude request.
+- The script reads `usage.claude` from Ledge, so keep the Claude feed below active. That feed has no limit for a single model, and the tile then shows a dash for it. A feed of your own can add one: a window whose label contains `Fable` shows as the Fable limit. The check time is the time of the combined report, not the time of the last Claude request.
 - The installed Codex CLI requests account limits from OpenAI through `account/rateLimits/read`. The script uses the CLI's existing account. It never sends Claude or T3 data to OpenAI.
 - The script reads the latest daily summary from `$T3CODE_HOME/userdata/usage-summary-cache-v1.json` (default home `~/.t3`). This internal format can change. Open Usage in T3 to refresh the source. The footer shows the summary date and local scan time. Totals cover that calendar day up to the scan, not a rolling 24 hours.
 - The tile shows up to three models per provider. Fable and Astra take priority, then estimated API cost. These estimates are not subscription charges. The normal socket and state rules apply to the published percentages, reset times, model names, counts and costs. See [State](../README.md#state).
@@ -57,26 +57,6 @@ Then add the widget to the layout:
 ```
 
 The numbers only change while a Claude Code session is active, because that's the only time the status line runs. Claude Code gives no separate number for a single model.
-
-## Claude account usage, with the limit of one model
-
-`examples/claude-account-usage.py` gets every limit on your account, including a limit for a single model, and doesn't need an active session. It publishes to the same topic, `usage.claude`, so use only one of the two scripts. It needs Python 3.9 or later and `curl`.
-
-This script reads the Claude Code sign-in token from the macOS keychain and sends it to `api.anthropic.com`. That endpoint is undocumented and can change without notice. The token goes to no other host, and never into a file or onto a command line. The script never renews the token. When the token has expired, the script keeps the limits from its last run, and the title says `Usage (old limits)`.
-
-The script also reads the Claude Code session logs on this Mac to count today's tokens. From each record it takes only the token counts, the model name, the time and two identifiers. Nothing from the logs leaves the Mac.
-
-Run it on a timer, for example every 5 minutes from a launchd agent, with `LEDGECTL` set to the path of `ledgectl`.
-
-Besides the limits, the script publishes:
-
-- A window named `Today`, with the usage since midnight as a share of one seventh of the week. At 100% you've used one day's share.
-- `Burn`, the usage of the last hour, in percent of the week per hour. The text below it compares that with the rate that would last until the weekly reset: `Low`, `On track`, `High` or `Too high`. It needs 10 minutes of samples.
-- `Tokens`, all of today's tokens in the session logs, including cache reads.
-- `API value`, what those tokens would cost at the API prices of 2026-12-10, which are kept as a table in the script. This isn't a charge on a subscription plan. `Today, in part` means that some model had no price in the table.
-- `7 days`, one bar for each of the last 7 days in percent of the week, with a line at one seventh. The script only knows about the days on which it ran.
-
-The script keeps its history in the topic `usage.claude-state`.
 
 ## Facts and bars in the usage widget
 
