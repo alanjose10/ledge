@@ -97,4 +97,16 @@ You're welcome to use one. [AGENTS.md](AGENTS.md) holds the rules for agents tha
 
 ## Report a bug
 
-Open an issue with your macOS version, how you installed Ledge, what you did and what you saw. The output of `ledgectl layout problems` and the relevant log lines help. Remove private content such as calendar titles before you paste a log.
+[Open an issue](https://github.com/alanjose10/ledge/issues/new/choose) and choose the bug report form. It asks for:
+
+- the Ledge version, from the Ledge menu or from `brew list --cask --versions ledge`
+- your macOS version, and whether the Mac is Apple silicon or Intel
+- how you installed Ledge, with Homebrew or from source
+- the display, which is the Edge, the simulator window or another second display
+- what you did, what you expected and what you saw
+- the output of `ledgectl layout problems`
+- the relevant log lines, from the `/usr/bin/log` command in [Run it locally](#run-it-locally)
+
+Remove private content such as event titles, tokens and layout commands before you paste.
+
+For an idea, use the feature request form on the same page. Don't open an issue for a vulnerability. Follow the [security policy](SECURITY.md) instead.

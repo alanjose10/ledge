@@ -1,6 +1,10 @@
 # Ledge
 
-Ledge turns the Corsair Xeneon Edge into a touch dashboard for macOS. See your next meeting, check which pull requests need a review or adjust the volume without leaving the active app.
+[![Test](https://github.com/alanjose10/ledge/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/alanjose10/ledge/actions/workflows/test.yml) [![Latest release](https://img.shields.io/github/v/release/alanjose10/ledge)](https://github.com/alanjose10/ledge/releases/latest) [![License: MIT](https://img.shields.io/github/license/alanjose10/ledge)](LICENSE)
+
+Ledge is a menu bar app for macOS that turns the Corsair Xeneon Edge into a touch dashboard. See your next meeting, check which pull requests need a review or adjust the volume without leaving the active app.
+
+It's made for developers who use Claude Code or Codex. A [session inbox](guides/sessions.md#session-inbox) lists the sessions that need you, and a [usage tile](guides/usage.md#claude-and-codex-side-by-side) can show your Claude and Codex limits. You choose the tiles and arrange them in one JSON file.
 
 ![Ledge on the 2560×720 Edge with a session inbox, GitHub reviews, Claude and Codex usage, app shortcuts, compact sliders, a seven-day calendar and YouTube Music](assets/page-main.png)
 
@@ -8,7 +12,11 @@ Ledge turns the Corsair Xeneon Edge into a touch dashboard for macOS. See your n
 
 ## Quick start
 
-Ledge needs macOS 15 or later.
+You need:
+
+- macOS 15 or later.
+- A Corsair Xeneon Edge. Without an Edge, Ledge opens a simulator window that shows the same grid at half size, so you can try it with a mouse.
+- An Apple silicon Mac for the Homebrew cask. On an Intel Mac, build from source.
 
 ### Install with Homebrew
 
@@ -19,7 +27,7 @@ open -a Ledge
 
 Homebrew asks once whether to trust the tap. Answer `y`.
 
-This puts `Ledge.app` in `/Applications` and links `ledgectl` into `/opt/homebrew/bin`, so it's on your `PATH`. The cask needs an Apple silicon Mac. On an Intel Mac, build from source.
+This puts `Ledge.app` in `/Applications` and links `ledgectl` into `/opt/homebrew/bin`, so it's on your `PATH`.
 
 Ledge is self-signed and isn't notarized by Apple, so Gatekeeper would block a downloaded copy. Before the cask moves the app into place, it runs `xattr -dr com.apple.quarantine` on `Ledge.app`. That removes the quarantine flag from the app, so macOS opens it without the "can't be checked for malicious software" prompt and doesn't scan it with Gatekeeper. Only install it if you trust this repository. Every release has the same signing certificate, so Input Monitoring and Accessibility stay granted after `brew upgrade`.
 
@@ -37,7 +45,7 @@ open build/Ledge.app
 ### First run
 
 1. Choose **Display** from the grid menu to select a secondary display. With one display, Ledge opens a half-size simulator.
-2. Grant **Input Monitoring** for touch on the Edge. Reopen the menu after you grant access.
+2. Grant **Input Monitoring** for touch on the Edge. Reopen the menu after you grant access. Touch also needs a USB-C cable that carries data from the Edge to the Mac, because DisplayPort or HDMI alone carries no touch.
 3. Tap **Open Layout File** to [add your first tile](#make-it-yours). Save the file to see your changes.
 4. Tap a tile to use it. Swipe left or right to change pages. Use **Unlock Edge** to keep the dashboard on just one Space.
 
@@ -49,15 +57,11 @@ Ledge creates `~/.config/ledge/layout.json` on first launch. You start with one 
 
 Add a tile to the `widgets` array or copy the [two-page example](guides/layout.md#two-page-example). Ledge reloads the layout on save and keeps your file on upgrade. The [layout in the screenshot](assets/readme-layout.json) uses sample data and a signed-out YouTube Music page.
 
-If your layout still uses `claude.sessions`, change its type to [`core.attention`](guides/sessions.md#session-inbox) for the session inbox. Keep its frame and your Claude hooks. The [session pet](guides/sessions.md#session-pet) still uses the same hooks.
-
-If you use an [older layout](guides/layout.md#upgrade-an-older-layout), remove the old Clock (`core.clock`), Text, Progress, Now Playing and any media actions. App shortcuts for Music and audio in web tiles still work. Scripts can show custom data in a [Status List](guides/automation.md#topic-widgets).
-
 Each page has **32 columns × 9 rows**. A frame gives `[x, y, width, height]` in cells from the top left. See [widget sizes and actions](guides/layout.md#widget-sizes) before you add a tile.
 
-The [world clock](guides/widgets.md#world-clock) shows India, California, Chicago and Hong Kong by default. A symbol beside each location shows the time of day. Use a 4×3 tile or larger. Set `zones` to choose up to six locations, each with a `timeZone` and an optional `label`. The tile has no actions, needs no permissions and sends no data off your Mac.
+For a first tile, try a [world clock](guides/widgets.md#world-clock) or a [timer](guides/widgets.md#timer). The world clock needs 4×3 cells or more, and shows India, California, Chicago and Hong Kong until you set your own `zones`. The timer needs 2×2 cells or more. Tap it to start the countdown. Ledge asks for notification permission the first time you start a timer.
 
-Hold a [2×2 timer](guides/widgets.md#timer) for half a second to choose a duration or reset it. Tap the tile to start the countdown. Ledge asks for notification permission the first time you start a timer. Timer data stays on your Mac.
+If your layout comes from an older version of Ledge, see [Upgrade an older layout](guides/layout.md#upgrade-an-older-layout).
 
 To check the connection and the layout, run these commands in a terminal while Ledge is open. With a source build, run `make install` first and use `~/.local/bin/ledgectl` if `~/.local/bin` isn't on your `PATH`.
 
@@ -84,6 +88,8 @@ Treat `layout.json` as code. Buttons can run shell commands and send keystrokes.
 
 Ledge uses a local Unix socket. Weather and GitHub tiles contact their providers. Web tiles load the sites you choose.
 
+To report a vulnerability, follow the [security policy](SECURITY.md). Please don't open a public issue for it.
+
 <details>
 <summary>Socket access, trusted actions, network requests and keyboard input</summary>
 
@@ -104,7 +110,7 @@ Ledge uses a local Unix socket. Weather and GitHub tiles contact their providers
 - The `core.`, `claude.`, `weather.` and `timer.` prefixes are reserved for the app, and the socket can't publish to them or delete from them. Only the `claude-hook` operation writes `claude.` topics. The one exception is that the socket can delete a session row, `claude.session.<id>`.
 - The app never edits the Claude Code settings. Only eight fields of a hook payload, the terminal and the tmux session name go to the app.
   See [What leaves the hook](guides/sessions.md#what-leaves-the-hook).
-- Ledge no longer checks Chrome tabs, requests Automation access to Chrome or sends media keys. No socket request, state value or web page can start an app.
+- Ledge doesn't check Chrome tabs, doesn't request Automation access to Chrome and doesn't send media keys. No socket request, state value or web page can start an app.
 - The socket can't read or write the private topics, which are `core.github`, `core.attention`, `calendar` and every topic under `calendar.`. They aren't in `state.json`.
 - The brightness service only writes VCP code `0x10`, and only to the Edge. It checks the EDID of the monitor before the first write.
   It loads three private `IOAVService` functions of IOKit at run time. If a macOS update removes one of them, the Edge brightness isn't available, but the app still runs.
@@ -148,6 +154,10 @@ The app keeps a store of topics, each with a JSON value, and widgets show those 
 - If the app is killed or the Mac loses power in the middle of a save, the temporary file can stay behind. At start, the app deletes every regular file in the config folder with such a name, so don't give a file of your own a name like that. It touches no other file: `state.json.bad` and a copy such as `state.json.backup` stay.
 
 </details>
+
+## Help and feedback
+
+If a tile or the layout doesn't work, run `ledgectl layout problems` and look for a warning in the menu bar item. To report a bug or ask for a feature, [open an issue](https://github.com/alanjose10/ledge/issues/new/choose). The bug form lists what to include.
 
 ## Development
 

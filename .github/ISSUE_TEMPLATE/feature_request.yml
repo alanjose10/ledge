@@ -1,0 +1,50 @@
+name: Feature request
+description: Suggest a tile, an action or another change to Ledge.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ledge is a personal project with one maintainer, so an answer can take a while, and not every idea gets built.
+
+        If you only want to show your own data, check first whether a script can do it. A script can publish to a [Status List](https://github.com/alanjose10/ledge/blob/main/guides/automation.md#topic-widgets) with `ledgectl`.
+
+        Remove private data before you paste anything: event titles, calendar names, tokens, and the commands and URLs in your layout.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to do?
+      description: Describe the task or the problem, not only the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What should Ledge do?
+      description: For a tile, say what it shows, what a tap does, which permissions it needs and what data leaves the Mac.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What do you use now?
+      description: A script, another tile, another app, or nothing.
+    validations:
+      required: false
+  - type: dropdown
+    id: display
+    attributes:
+      label: Display
+      options:
+        - Corsair Xeneon Edge
+        - Simulator window
+        - Another second display
+    validations:
+      required: false
+  - type: checkboxes
+    id: contribution
+    attributes:
+      label: Contribution
+      options:
+        - label: I can open a pull request for this.
+          required: false
