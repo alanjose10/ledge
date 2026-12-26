@@ -26,6 +26,11 @@ public final class StateService: Sendable {
         self.writeDelay = writeDelay
         fileURL = directory.appending(path: "state.json", directoryHint: .notDirectory)
         badFileURL = directory.appending(path: "state.json.bad", directoryHint: .notDirectory)
+        // A kill or a power loss in the middle of a save leaves a temporary file, and no later save removes it.
+        let leftovers = PrivateFile.removeLeftovers(of: fileURL)
+        if leftovers > 0 {
+            LedgeLog.state.info("Removed \(leftovers, privacy: .public) temporary files of a save that did not end")
+        }
         let saved = Self.load(fileURL, badFileURL: badFileURL)
         let current = saved.filter { $0.topic.name != "core.now-playing" }
         store = StateStore(initial: current)
@@ -111,8 +116,8 @@ public final class StateService: Sendable {
         let data = try LedgeJSON.encoder().encode(entries)
         try FileManager.default.createDirectory(
             at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        try data.write(to: fileURL, options: .atomic)
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fileURL.path(percentEncoded: false))
+        // Not `Data.write(options: .atomic)`: it gives the file the mode of the umask, wider than 0600, at first.
+        try PrivateFile.write(data, to: fileURL)
     }
 
     // MARK: - Expiry

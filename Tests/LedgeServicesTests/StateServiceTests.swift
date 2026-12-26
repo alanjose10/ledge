@@ -1,4 +1,6 @@
+import Darwin
 import Foundation
+import Synchronization
 import Testing
 import LedgeCore
 @testable import LedgeServices
@@ -55,6 +57,10 @@ private final class Folder {
         return try? LedgeJSON.decoder().decode([StateEntry].self, from: data)
     }
 
+    func names() -> [String] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: url.path(percentEncoded: false))) ?? []).sorted()
+    }
+
     func exists(_ file: URL) -> Bool {
         FileManager.default.fileExists(atPath: file.path(percentEncoded: false))
     }
@@ -62,6 +68,36 @@ private final class Folder {
     func mode(of file: URL) throws -> Int {
         let attributes = try FileManager.default.attributesOfItem(atPath: file.path(percentEncoded: false))
         return (attributes[.posixPermissions] as? NSNumber)?.intValue ?? -1
+    }
+}
+
+/// Reads the mode of one path in a loop on a thread of its own, and keeps each permission bit that it sees.
+private final class ModeWatch: Sendable {
+    private let stopped = Atomic(false)
+    private let bits = Atomic<UInt32>(0)
+    private let running = DispatchSemaphore(value: 0)
+    private let ended = DispatchSemaphore(value: 0)
+
+    /// Returns after the first read, so no write can come before the watch.
+    init(path: String) {
+        Thread.detachNewThread { [self] in
+            var isFirst = true
+            while !stopped.load(ordering: .relaxed) {
+                var info = stat()
+                if lstat(path, &info) == 0 { bits.bitwiseOr(UInt32(info.st_mode & 0o777), ordering: .relaxed) }
+                if isFirst { running.signal() }
+                isFirst = false
+            }
+            ended.signal()
+        }
+        _ = running.wait(timeout: .now() + 2)
+    }
+
+    /// Stops the thread and gives all the permission bits that the path had at a read.
+    func stop() -> Int {
+        stopped.store(true, ordering: .relaxed)
+        _ = ended.wait(timeout: .now() + 2)
+        return Int(bits.load(ordering: .relaxed))
     }
 }
 
@@ -118,6 +154,22 @@ private final class Folder {
         #expect(folder.savedEntries()?.map(\.topic) == [topic("a.x")])
         #expect(try folder.mode(of: folder.stateFile) == 0o600)
         await service.stop()
+    }
+
+    // Checks that a reader never sees the first state file with a mode wider than 0600.
+    @Test func firstWriteIsNeverWiderThan0600() async throws {
+        var seen = 0
+        // Each round makes the file for the first time, while a thread reads its mode without a pause.
+        for round in 0..<25 {
+            let folder = try Folder()
+            let service = folder.makeService()
+            try await service.store.publish(topic("a.x"), .number(Double(round)))
+            let watch = ModeWatch(path: folder.stateFile.path(percentEncoded: false))
+            await service.stop()
+            seen |= watch.stop()
+            #expect(folder.savedEntries()?.count == 1)
+        }
+        #expect(seen == 0o600, "The file had the mode bits \(String(seen, radix: 8)).")
     }
 
     // Checks that a new service restores the file.
@@ -322,5 +374,34 @@ private final class Folder {
         let text = try String(contentsOf: folder.stateFile, encoding: .utf8)
         #expect(!text.contains("calendar"))
         #expect(folder.savedEntries()?.map(\.topic) == [topic("a")])
+    }
+
+    // Checks that a new service removes the temporary file of a save that a kill stopped, and keeps each other file.
+    @Test func leftoverOfAStoppedSaveIsRemoved() async throws {
+        let folder = try Folder()
+        let entry = StateEntry(topic: topic("a.x"), value: .string("kept"), updatedAt: Date(timeIntervalSince1970: 1_700_000_000))
+        try folder.write([entry])
+        // A kill between the temporary file and the rename leaves this file, with state in it.
+        let newer = StateEntry(topic: topic("a.x"), value: .string("newer"), updatedAt: Date(timeIntervalSince1970: 1_700_000_100))
+        let leftover = try PrivateFile.makeTemporary(try LedgeJSON.encoder().encode([newer]), for: folder.stateFile)
+        // The file of an older bad state, a copy that a person made, and the layout.
+        try Data("{ older".utf8).write(to: folder.badFile)
+        try Data("[]".utf8).write(to: folder.url.appending(path: "state.json.backup", directoryHint: .notDirectory))
+        try Data("{}".utf8).write(to: folder.url.appending(path: "layout.json", directoryHint: .notDirectory))
+        #expect(folder.names().count == 5)
+
+        // The service has the entry of the state file, and only the leftover is gone.
+        let service = folder.makeService()
+        #expect(await service.store.snapshot() == [entry])
+        #expect(!FileManager.default.fileExists(atPath: leftover))
+        #expect(folder.names() == ["layout.json", "state.json", "state.json.backup", "state.json.bad"])
+        #expect(try String(contentsOf: folder.badFile, encoding: .utf8) == "{ older")
+
+        // A save after that leaves no temporary file.
+        await service.start()
+        try await service.store.publish(topic("a.y"), .number(1))
+        await service.stop()
+        #expect(folder.savedEntries()?.count == 2)
+        #expect(folder.names() == ["layout.json", "state.json", "state.json.backup", "state.json.bad"])
     }
 }

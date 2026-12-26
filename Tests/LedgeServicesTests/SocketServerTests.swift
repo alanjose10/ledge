@@ -4,12 +4,22 @@ import Testing
 import LedgeCore
 @testable import LedgeServices
 
-private func makeServer(_ path: String) -> SocketServer {
+private func makeHandler() -> LedgeRequestHandler {
     let pages = RecordingPages()
     let runner = ActionRunner(workspace: RecordingWorkspace(), keys: FakeKeys(), commands: FakeCommands(), pages: { pages })
     let store = StateStore()
-    return SocketServer(
-        path: path, handler: LedgeRequestHandler(store: store, runner: runner, reload: {}, claude: ClaudeSessionService(store: store)))
+    return LedgeRequestHandler(store: store, runner: runner, reload: {}, claude: ClaudeSessionService(store: store))
+}
+
+private func makeServer(_ path: String) -> SocketServer {
+    SocketServer(path: path, handler: makeHandler())
+}
+
+/// A server that reads the time from `clock`, so a test moves the time and then calls `closeExpiredConnections`.
+/// The server also makes this check after each accept. A test calls it one time before it moves the time,
+/// so that no check of an accept is still in work.
+private func makeServer(_ path: String, clock: TestClock) -> SocketServer {
+    SocketServer(path: path, handler: makeHandler(), now: { clock.now })
 }
 
 /// Takes 10 ms for each request, so a client can send requests much faster than the server serves them.
@@ -29,6 +39,73 @@ private func pingLines(_ count: Int) -> Data {
     var data = Data()
     for index in 0..<count { data.append(WireCodec.encode(.ping, id: .number(Double(index)))) }
     return data
+}
+
+/// Counts the subscribe calls, and passes each call to `base`.
+private struct CountingHandler: RequestHandling {
+    let subscribeCalls = Counter()
+    let base: any RequestHandling
+
+    func handle(_ request: Request) async -> Reply { await base.handle(request) }
+
+    func subscribe(pattern: String) async -> Result<AsyncStream<StateChange>, ProtocolError> {
+        subscribeCalls.increment()
+        return await base.subscribe(pattern: pattern)
+    }
+}
+
+/// A test holds it only through a weak reference, so it is free when no copy of the handler is left.
+private final class HandlerToken: Sendable {}
+
+/// Holds a token, and passes each call to `base`.
+private struct TokenHandler: RequestHandling {
+    let token: HandlerToken
+    let base: any RequestHandling
+
+    func handle(_ request: Request) async -> Reply { await base.handle(request) }
+
+    func subscribe(pattern: String) async -> Result<AsyncStream<StateChange>, ProtocolError> {
+        await base.subscribe(pattern: pattern)
+    }
+}
+
+/// Owns a server. Each connection object holds a copy of the handler, and the handler holds a token,
+/// so the token is free only when the server and each of its connection objects are free.
+///
+/// A test never holds the server itself: a strong reference in the test keeps the handler too.
+private final class ServerLife {
+    private var server: SocketServer?
+    private weak var token: HandlerToken?
+
+    var connectionCount: Int { server?.connectionCount ?? -1 }
+    var stalledConnectionCount: Int { server?.stalledConnectionCount ?? -1 }
+
+    func closeExpiredConnections() -> Int { server?.closeExpiredConnections() ?? -1 }
+
+    init(
+        path: String, base: any RequestHandling = makeHandler(), clock: TestClock? = nil,
+        writeTimeout: Duration = SocketServer.writeTimeout
+    ) throws {
+        let token = HandlerToken()
+        self.token = token
+        let handler = TokenHandler(token: token, base: base)
+        let server = if let clock {
+            SocketServer(path: path, handler: handler, writeTimeout: writeTimeout, now: { clock.now })
+        } else {
+            SocketServer(path: path, handler: handler, writeTimeout: writeTimeout)
+        }
+        self.server = server
+        try server.start()
+    }
+
+    deinit { server?.stop() }
+
+    /// Stops the server and drops it. Returns true when no object holds the handler after at most 2 s.
+    func stopAndWaitUntilFree() -> Bool {
+        server?.stop()
+        server = nil
+        return waitUntilBlocking { token == nil }
+    }
 }
 
 private func removeFolder(_ folder: String) {
@@ -429,5 +506,539 @@ private func json(_ text: String) throws -> JSONValue {
         let stopStart = Date()
         server.stop()
         #expect(Date().timeIntervalSince(stopStart) < 2)
+    }
+
+    // Checks the idle limit: a connection with no complete request closes at 30 s, and not before.
+    @Test func idleConnectionClosesAtTheTimeout() throws {
+        let folder = try makeTemporaryDirectory()
+        defer { removeFolder(folder) }
+        let path = folder + "/ledge.sock"
+        let clock = TestClock()
+        let server = makeServer(path, clock: clock)
+        defer { server.stop() }
+        try server.start()
+        #expect(SocketServer.idleTimeout == .seconds(30))
+
+        // Client A sends nothing; client B sends half a line.
+        let idle = try RawSocket(path: path)
+        let half = try RawSocket(path: path)
+        #expect(half.send(Data(#"{"op":"pi"#.utf8)))
+        #expect(waitUntilBlocking { server.connectionCount == 2 })
+        #expect(server.closeExpiredConnections() == 0)
+
+        // 1 ms before the limit, the server closes nothing.
+        clock.advance(by: .seconds(30) - .milliseconds(1))
+        #expect(server.closeExpiredConnections() == 0)
+
+        // At the limit, the server closes the two connections.
+        clock.advance(by: .milliseconds(1))
+        #expect(server.closeExpiredConnections() == 2)
+        #expect(idle.readLine() == .closed)
+        #expect(half.readLine() == .closed)
+    }
+
+    // Checks that a complete request starts the idle time again.
+    @Test func requestRestartsTheIdleTime() throws {
+        let folder = try makeTemporaryDirectory()
+        defer { removeFolder(folder) }
+        let path = folder + "/ledge.sock"
+        let clock = TestClock()
+        let server = makeServer(path, clock: clock)
+        defer { server.stop() }
+        try server.start()
+
+        // The client sends a ping 29 s after the connect.
+        let raw = try RawSocket(path: path)
+        #expect(waitUntilBlocking { server.connectionCount == 1 })
+        #expect(server.closeExpiredConnections() == 0)
+        clock.advance(by: .seconds(29))
+        #expect(raw.send(WireCodec.encode(.ping, id: .number(1))))
+        #expect(raw.readMessage() == .reply(id: .number(1), .version(1)))
+
+        // 58 s after the connect, and 29 s after the ping, the connection is still open.
+        clock.advance(by: .seconds(29))
+        #expect(server.closeExpiredConnections() == 0)
+
+        // The server can finish the request a moment after the reply, so each round adds 30 s with no request.
+        var closed = 0
+        _ = waitUntilBlocking {
+            clock.advance(by: .seconds(30))
+            closed += server.closeExpiredConnections()
+            return closed > 0
+        }
+        #expect(closed == 1)
+        #expect(raw.readLine() == .closed)
+    }
+
+    // Checks that the idle limit does not close a subscriber, which sends nothing after its request.
+    @Test func subscriberHasNoIdleLimit() throws {
+        let folder = try makeTemporaryDirectory()
+        defer { removeFolder(folder) }
+        let path = folder + "/ledge.sock"
+        let clock = TestClock()
+        let server = makeServer(path, clock: clock)
+        defer { server.stop() }
+        try server.start()
+
+        // Client A subscribes. Client B sends nothing, so its close shows that the check ran.
+        let subscriber = try SocketClient(path: path, timeout: 2)
+        try subscriber.send(.subscribe(pattern: "a.*"), id: .number(1))
+        #expect(try subscriber.readMessage() == .reply(id: .number(1), .ok))
+        let idle = try RawSocket(path: path)
+        #expect(waitUntilBlocking { server.connectionCount == 2 })
+        #expect(server.closeExpiredConnections() == 0)
+
+        // One hour later, the server closes only client B.
+        clock.advance(by: .seconds(3600))
+        #expect(server.closeExpiredConnections() == 1)
+        #expect(idle.readLine() == .closed)
+
+        // Client A still gets an event.
+        #expect(try SocketClient(path: path, timeout: 2).request(.publish(topic: "a.x", value: .number(5), ttl: nil)) == .ok)
+        guard case .event(.set(let entry)) = try subscriber.readMessage() else {
+            Issue.record("the subscriber got no event")
+            return
+        }
+        #expect(entry.topic.name == "a.x")
+    }
+
+    // Checks issue 28: 64 idle connections keep a new client out only until the idle limit.
+    @Test func idleConnectionsFreeTheirPlaces() throws {
+        let folder = try makeTemporaryDirectory()
+        defer { removeFolder(folder) }
+        let path = folder + "/ledge.sock"
+        let clock = TestClock()
+        let server = makeServer(path, clock: clock)
+        defer { server.stop() }
+        try server.start()
+
+        // 64 connections send nothing, so the server closes connection 65 at once.
+        var open: [RawSocket] = []
+        for _ in 0..<64 { open.append(try RawSocket(path: path)) }
+        #expect(waitUntilBlocking { server.connectionCount == 64 })
+        let extra = try RawSocket(path: path)
+        #expect(extra.readLine() == .closed)
+        #expect(server.closeExpiredConnections() == 0)
+
+        // At the idle limit the server closes all 64, and a new client gets a ping reply.
+        clock.advance(by: .seconds(30))
+        #expect(server.closeExpiredConnections() == 64)
+        var reply: Reply?
+        _ = waitUntilBlocking(poll: .milliseconds(20)) {
+            reply = try? SocketClient(path: path, timeout: 1).request(.ping)
+            return reply != nil
+        }
+        #expect(reply == .version(1))
+        #expect(open.count == 64)
+    }
+
+    // Checks the subscriber limit: 32 connections can subscribe, so 32 places stay for requests.
+    @Test func subscriberLimit() throws {
+        let folder = try makeTemporaryDirectory()
+        defer { removeFolder(folder) }
+        let path = folder + "/ledge.sock"
+        let server = makeServer(path)
+        defer { server.stop() }
+        try server.start()
+        #expect(SocketServer.maxSubscribers == 32)
+
+        // 32 connections subscribe.
+        var subscribers: [SocketClient] = []
+        for _ in 0..<32 {
+            let client = try SocketClient(path: path, timeout: 2)
+            #expect(try client.request(.subscribe(pattern: "*")) == .ok)
+            subscribers.append(client)
+        }
+
+        // Connection 33 gets an error for its subscribe, and still gets a ping reply.
+        let extra = try SocketClient(path: path, timeout: 2)
+        #expect(try extra.request(.subscribe(pattern: "*"))
+            == .failure(ProtocolError(code: .tooLarge, message: "too many subscribers")))
+        #expect(try extra.request(.ping) == .version(1))
+
+        // A second subscription on a connection that has one needs no new place.
+        #expect(try subscribers[0].request(.subscribe(pattern: "a.*")) == .ok)
+
+        // After one subscriber closes, connection 33 can subscribe.
+        subscribers.removeFirst().close()
+        var reply: Reply?
+        _ = waitUntilBlocking(poll: .milliseconds(20)) {
+            reply = try? extra.request(.subscribe(pattern: "*"))
+            return reply == .ok
+        }
+        #expect(reply == .ok)
+    }
+
+    // Checks that a subscribe that fails keeps no place, and gives no way around the idle limit.
+    @Test func failedSubscribeKeepsNoPlace() throws {
+        let folder = try makeTemporaryDirectory()
+        defer { removeFolder(folder) }
+        let path = folder + "/ledge.sock"
+        let clock = TestClock()
+        let server = makeServer(path, clock: clock)
+        defer { server.stop() }
+        try server.start()
+
+        // 33 connections each send a subscribe with a bad pattern. Each one gets the error of the pattern.
+        var clients: [SocketClient] = []
+        for _ in 0..<33 {
+            let client = try SocketClient(path: path, timeout: 2)
+            #expect(failureCode(try client.request(.subscribe(pattern: "Bad Pattern"))) == .invalidTopic)
+            clients.append(client)
+        }
+
+        // A subscriber still gets a place.
+        let subscriber = try SocketClient(path: path, timeout: 2)
+        #expect(try subscriber.request(.subscribe(pattern: "*")) == .ok)
+        #expect(server.closeExpiredConnections() == 0)
+
+        // The idle limit closes the 33 connections and not the subscriber. Each round adds 30 s.
+        var closed = 0
+        _ = waitUntilBlocking {
+            clock.advance(by: .seconds(30))
+            closed += server.closeExpiredConnections()
+            return closed >= 33
+        }
+        #expect(closed == 33)
+        #expect(clients.count == 33)
+    }
+
+    // Checks that the timer of the server closes an idle connection, with no call from the test.
+    @Test func timerClosesIdleConnection() throws {
+        let folder = try makeTemporaryDirectory()
+        defer { removeFolder(folder) }
+        let path = folder + "/ledge.sock"
+        let server = SocketServer(path: path, handler: makeHandler(), idleTimeout: .milliseconds(50))
+        defer { server.stop() }
+        try server.start()
+
+        // The read of the client has a limit of 2 s, far above the idle limit of 50 ms.
+        let idle = try RawSocket(path: path)
+        #expect(idle.readLine() == .closed)
+    }
+
+    // Checks issue 28: a subscriber that does not read delays no other subscriber, and closes at the write limit.
+    @Test func stalledSubscriberClosesAtTheWriteTimeout() throws {
+        let folder = try makeTemporaryDirectory()
+        defer { removeFolder(folder) }
+        let path = folder + "/ledge.sock"
+        let clock = TestClock()
+        let server = makeServer(path, clock: clock)
+        defer { server.stop() }
+        try server.start()
+        #expect(SocketServer.writeTimeout == .seconds(5))
+
+        // Client A subscribes to all topics and then never reads. Client B subscribes and reads.
+        let stalled = try RawSocket(path: path)
+        #expect(stalled.send(WireCodec.encode(.subscribe(pattern: "*"), id: .number(1))))
+        #expect(stalled.readMessage() == .reply(id: .number(1), .ok))
+        let reader = try SocketClient(path: path, timeout: 2)
+        #expect(try reader.request(.subscribe(pattern: "*")) == .ok)
+
+        // Client C publishes 2 MB, far more than the socket buffers hold. Client B gets each event in order.
+        let publisher = try SocketClient(path: path, timeout: 2)
+        let value = JSONValue.string(String(repeating: "v", count: 100_000))
+        for index in 0..<20 {
+            #expect(try publisher.request(.publish(topic: "stall.t\(index)", value: value, ttl: nil)) == .ok)
+            guard case .event(.set(let entry)) = try reader.readMessage() else {
+                Issue.record("client B got no event \(index)")
+                return
+            }
+            #expect(entry.topic.name == "stall.t\(index)")
+        }
+        #expect(waitUntilBlocking { server.stalledConnectionCount == 1 })
+        #expect(server.closeExpiredConnections() == 0)
+
+        // 1 ms before the write limit, the server closes nothing.
+        clock.advance(by: .seconds(5) - .milliseconds(1))
+        #expect(server.closeExpiredConnections() == 0)
+
+        // At the limit, the server closes only client A.
+        clock.advance(by: .milliseconds(1))
+        #expect(server.closeExpiredConnections() == 1)
+        #expect(waitUntilBlocking { server.connectionCount == 2 })
+        #expect(server.stalledConnectionCount == 0)
+
+        // Client B still gets an event.
+        #expect(try publisher.request(.publish(topic: "after", value: .number(1), ttl: nil)) == .ok)
+        guard case .event(.set(let entry)) = try reader.readMessage() else {
+            Issue.record("client B got no event after the close of client A")
+            return
+        }
+        #expect(entry.topic.name == "after")
+    }
+
+    // Checks that the timer of the server closes a subscriber that does not read, with no call from the test.
+    @Test func timerClosesStalledSubscriber() throws {
+        let folder = try makeTemporaryDirectory()
+        defer { removeFolder(folder) }
+        let path = folder + "/ledge.sock"
+        let server = SocketServer(path: path, handler: makeHandler(), writeTimeout: .milliseconds(50))
+        defer { server.stop() }
+        try server.start()
+
+        // Client A subscribes to all topics and then never reads.
+        let stalled = try RawSocket(path: path)
+        #expect(stalled.send(WireCodec.encode(.subscribe(pattern: "*"), id: .number(1))))
+        #expect(stalled.readMessage() == .reply(id: .number(1), .ok))
+
+        // Client B publishes 2 MB. The server closes client A in less than 2 s, far below the old limit of 5 s.
+        let publisher = try SocketClient(path: path, timeout: 2)
+        let value = JSONValue.string(String(repeating: "v", count: 100_000))
+        for index in 0..<20 {
+            #expect(try publisher.request(.publish(topic: "stall.t\(index)", value: value, ttl: nil)) == .ok)
+        }
+        #expect(waitUntilBlocking { server.connectionCount == 1 })
+        #expect(try publisher.request(.ping) == .version(1))
+    }
+
+    // Checks that a server with no connection frees its handler, so the next tests can see a connection that stays.
+    @Test func stoppedServerFreesItsHandler() throws {
+        let folder = try makeTemporaryDirectory()
+        defer { removeFolder(folder) }
+        let path = folder + "/ledge.sock"
+        let life = try ServerLife(path: path)
+
+        // One client gets a reply and closes after it, so the server closes the connection itself.
+        let client = try SocketClient(path: path, timeout: 2)
+        #expect(try client.request(.ping) == .version(1))
+        client.close()
+        #expect(waitUntilBlocking { life.connectionCount == 0 })
+        #expect(life.stopAndWaitUntilFree())
+    }
+
+    // Checks that a connection that the idle limit closes does not stay in memory.
+    @Test func idleCloseFreesTheConnection() throws {
+        let folder = try makeTemporaryDirectory()
+        defer { removeFolder(folder) }
+        let path = folder + "/ledge.sock"
+        let clock = TestClock()
+        let life = try ServerLife(path: path, clock: clock)
+
+        // Client A sends nothing; client B sends half a line.
+        let idle = try RawSocket(path: path)
+        let half = try RawSocket(path: path)
+        #expect(half.send(Data(#"{"op":"pi"#.utf8)))
+        #expect(waitUntilBlocking { life.connectionCount == 2 })
+        #expect(life.closeExpiredConnections() == 0)
+
+        // The idle limit closes the two connections, and the server takes them out of its table.
+        clock.advance(by: .seconds(30))
+        #expect(life.closeExpiredConnections() == 2)
+        #expect(idle.readLine() == .closed)
+        #expect(half.readLine() == .closed)
+        #expect(waitUntilBlocking { life.connectionCount == 0 })
+
+        // After the stop, no connection object holds the handler.
+        #expect(life.stopAndWaitUntilFree())
+    }
+
+    // Checks that a connection does not stay in memory when its client sends many requests and closes with no read.
+    @Test func closeWithNoReadFreesTheConnection() throws {
+        let folder = try makeTemporaryDirectory()
+        defer { removeFolder(folder) }
+        let path = folder + "/ledge.sock"
+        // The first reply comes 10 ms after the close of the client, so its write fails while requests still wait.
+        let life = try ServerLife(path: path, base: SlowHandler())
+
+        // 16 clients each write 50 ping lines and close at once.
+        for _ in 0..<16 {
+            let raw = try RawSocket(path: path)
+            #expect(raw.send(pingLines(50)))
+            raw.close()
+        }
+        #expect(waitUntilBlocking { life.connectionCount == 0 })
+
+        // After the stop, no connection object holds the handler.
+        #expect(life.stopAndWaitUntilFree())
+    }
+
+    // Checks that a subscriber connection does not stay in memory when its client closes while events come.
+    @Test func subscriberCloseDuringEventsFreesTheConnection() throws {
+        let folder = try makeTemporaryDirectory()
+        defer { removeFolder(folder) }
+        let path = folder + "/ledge.sock"
+        let life = try ServerLife(path: path)
+
+        // 200 topics of 4 KB: a new subscriber to all topics gets 800 KB of events, far more than the socket holds.
+        let publisher = try SocketClient(path: path, timeout: 2)
+        let value = JSONValue.string(String(repeating: "v", count: 4096))
+        for index in 0..<200 {
+            #expect(try publisher.request(.publish(topic: "load.t\(index)", value: value, ttl: nil)) == .ok)
+        }
+
+        // 8 clients each subscribe, read only the reply and close while the server still sends the events.
+        for _ in 0..<8 {
+            let raw = try RawSocket(path: path)
+            #expect(raw.send(WireCodec.encode(.subscribe(pattern: "*"), id: .number(1))))
+            #expect(raw.readMessage() == .reply(id: .number(1), .ok))
+            raw.close()
+        }
+        publisher.close()
+        #expect(waitUntilBlocking { life.connectionCount == 0 })
+
+        // After the stop, no connection object holds the handler.
+        #expect(life.stopAndWaitUntilFree())
+    }
+
+    // Checks that a subscriber connection that the write limit closes does not stay in memory.
+    @Test func writeLimitCloseFreesTheConnection() throws {
+        let folder = try makeTemporaryDirectory()
+        defer { removeFolder(folder) }
+        let path = folder + "/ledge.sock"
+        let clock = TestClock()
+        let life = try ServerLife(path: path, clock: clock)
+
+        // Client A subscribes to all topics and then never reads. Client B publishes 2 MB.
+        let stalled = try RawSocket(path: path)
+        #expect(stalled.send(WireCodec.encode(.subscribe(pattern: "*"), id: .number(1))))
+        #expect(stalled.readMessage() == .reply(id: .number(1), .ok))
+        let publisher = try SocketClient(path: path, timeout: 2)
+        let value = JSONValue.string(String(repeating: "v", count: 100_000))
+        for index in 0..<20 {
+            #expect(try publisher.request(.publish(topic: "stall.t\(index)", value: value, ttl: nil)) == .ok)
+        }
+        #expect(waitUntilBlocking { life.stalledConnectionCount == 1 })
+        #expect(life.closeExpiredConnections() == 0)
+
+        // The write limit closes client A. Client B closes itself.
+        clock.advance(by: .seconds(5))
+        #expect(life.closeExpiredConnections() == 1)
+        publisher.close()
+        #expect(waitUntilBlocking { life.connectionCount == 0 })
+
+        // After the stop, no connection object holds the handler.
+        #expect(life.stopAndWaitUntilFree())
+    }
+
+    // Checks that a subscriber connection that the limit of the pending bytes closes does not stay in memory.
+    @Test func pendingBytesCloseFreesTheConnection() throws {
+        let folder = try makeTemporaryDirectory()
+        defer { removeFolder(folder) }
+        let path = folder + "/ledge.sock"
+        // The clock does not move, so the write limit closes nothing.
+        let life = try ServerLife(path: path, clock: TestClock())
+
+        // Client A subscribes to all topics and then never reads.
+        let stalled = try RawSocket(path: path)
+        #expect(stalled.send(WireCodec.encode(.subscribe(pattern: "*"), id: .number(1))))
+        #expect(stalled.readMessage() == .reply(id: .number(1), .ok))
+
+        // Client B publishes 9 MB, above the limit of 8 MB for one connection. The server closes client A.
+        let publisher = try SocketClient(path: path, timeout: 2)
+        let value = JSONValue.string(String(repeating: "v", count: 100_000))
+        for index in 0..<90 {
+            #expect(try publisher.request(.publish(topic: "stall.t\(index % 10)", value: value, ttl: nil)) == .ok)
+        }
+        #expect(waitUntilBlocking { life.connectionCount == 1 })
+        publisher.close()
+        #expect(waitUntilBlocking { life.connectionCount == 0 })
+
+        // After the stop, no connection object holds the handler.
+        #expect(life.stopAndWaitUntilFree())
+    }
+
+    // Checks that the connections that are open at a stop do not stay in memory.
+    @Test func stopFreesOpenConnections() throws {
+        let folder = try makeTemporaryDirectory()
+        defer { removeFolder(folder) }
+        let path = folder + "/ledge.sock"
+        let life = try ServerLife(path: path)
+
+        // Client A sends nothing. Client B has a subscription and one event.
+        let idle = try RawSocket(path: path)
+        let subscriber = try SocketClient(path: path, timeout: 2)
+        #expect(try subscriber.request(.subscribe(pattern: "*")) == .ok)
+        #expect(try SocketClient(path: path, timeout: 2).request(.publish(topic: "a.x", value: .number(5), ttl: nil)) == .ok)
+        guard case .event(.set) = try subscriber.readMessage() else {
+            Issue.record("the subscriber got no event")
+            return
+        }
+        #expect(waitUntilBlocking { life.connectionCount == 2 })
+
+        // The stop closes the two connections, and no connection object holds the handler.
+        #expect(life.stopAndWaitUntilFree())
+        #expect(idle.readLine() == .closed)
+    }
+
+    // Checks the subscription limit of one connection: subscribe 16 passes, each later one fails and makes no stream.
+    @Test func subscriptionLimitOfOneConnection() throws {
+        let folder = try makeTemporaryDirectory()
+        defer { removeFolder(folder) }
+        let path = folder + "/ledge.sock"
+        let handler = CountingHandler(base: makeHandler())
+        let server = SocketServer(path: path, handler: handler)
+        defer { server.stop() }
+        try server.start()
+        #expect(SocketServer.maxSubscriptionsPerConnection == 16)
+        let tooMany = Reply.failure(ProtocolError(code: .tooLarge, message: "too many subscriptions"))
+
+        // Subscribe 1 to 16 on one connection each get ok.
+        let client = try SocketClient(path: path, timeout: 2)
+        for _ in 0..<16 {
+            #expect(try client.request(.subscribe(pattern: "a.*")) == .ok)
+        }
+
+        // Subscribe 17 fails. 200 more lines in one write fail too, each with its id.
+        #expect(try client.request(.subscribe(pattern: "a.*")) == tooMany)
+        let raw = try RawSocket(path: path)
+        var lines = Data()
+        for index in 0..<216 { lines.append(WireCodec.encode(.subscribe(pattern: "none.*"), id: .number(Double(index)))) }
+        #expect(raw.send(lines))
+        for index in 0..<216 {
+            let message = raw.readMessage()
+            guard message == .reply(id: .number(Double(index)), index < 16 ? .ok : tooMany) else {
+                Issue.record("reply \(index) is wrong: \(String(describing: message))")
+                return
+            }
+        }
+
+        // The handler got 16 calls for each connection, so a refused subscribe makes no stream.
+        #expect(handler.subscribeCalls.value == 32)
+
+        // The two connections still work: each one answers a ping, and the first gets one event for each subscription.
+        #expect(raw.send(WireCodec.encode(.ping, id: .number(7))))
+        #expect(raw.readMessage() == .reply(id: .number(7), .version(1)))
+        #expect(try client.request(.ping) == .version(1))
+        #expect(try SocketClient(path: path, timeout: 2).request(.publish(topic: "a.x", value: .number(5), ttl: nil)) == .ok)
+        for index in 0..<16 {
+            guard case .event(.set(let entry)) = try client.readMessage() else {
+                Issue.record("the client got no event \(index)")
+                return
+            }
+            #expect(entry.topic.name == "a.x")
+        }
+    }
+
+    // Checks that a refused subscribe takes no subscriber place and gives none back.
+    @Test func refusedSubscribeChangesNoPlace() throws {
+        let folder = try makeTemporaryDirectory()
+        defer { removeFolder(folder) }
+        let path = folder + "/ledge.sock"
+        let server = makeServer(path)
+        defer { server.stop() }
+        try server.start()
+
+        // Connection 1 holds 16 subscriptions, and 5 more subscribe requests fail.
+        let full = try SocketClient(path: path, timeout: 2)
+        for _ in 0..<16 { #expect(try full.request(.subscribe(pattern: "a.*")) == .ok) }
+        for _ in 0..<5 {
+            #expect(try full.request(.subscribe(pattern: "a.*"))
+                == .failure(ProtocolError(code: .tooLarge, message: "too many subscriptions")))
+        }
+
+        // Connections 2 to 32 can subscribe, so connection 1 holds one place only.
+        var subscribers: [SocketClient] = []
+        for _ in 0..<31 {
+            let client = try SocketClient(path: path, timeout: 2)
+            #expect(try client.request(.subscribe(pattern: "*")) == .ok)
+            subscribers.append(client)
+        }
+
+        // Connection 33 gets the error of the subscriber limit, so connection 1 still holds its place.
+        let extra = try SocketClient(path: path, timeout: 2)
+        #expect(try extra.request(.subscribe(pattern: "*"))
+            == .failure(ProtocolError(code: .tooLarge, message: "too many subscribers")))
+        #expect(subscribers.count == 31)
     }
 }

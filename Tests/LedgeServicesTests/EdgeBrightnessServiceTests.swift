@@ -10,6 +10,8 @@ private final class FakeDDC: DDCConnecting, DDCTransport, @unchecked Sendable {
         case connect
         case write(time: TimeInterval, bytes: [UInt8])
         case read(count: Int)
+        /// A read of the EDID header.
+        case probe
     }
 
     private struct State {
@@ -18,6 +20,8 @@ private final class FakeDDC: DDCConnecting, DDCTransport, @unchecked Sendable {
         var replies: [[UInt8]] = []
         var sleeps: [Duration] = []
         var connects = true
+        var alive = true
+        var screen: EdgeDisplay? = edgeScreen
         var gateOpen = true
         var gateWaiters: [CheckedContinuation<Void, Never>] = []
     }
@@ -37,6 +41,10 @@ private final class FakeDDC: DDCConnecting, DDCTransport, @unchecked Sendable {
         events.compactMap { if case .write(_, let bytes) = $0 { bytes } else { nil } }
     }
     var gateWaiting: Int { state.withLock { $0.gateWaiters.count } }
+    var screen: EdgeDisplay? { state.withLock { $0.screen } }
+    func setScreen(_ screen: EdgeDisplay?) { state.withLock { $0.screen = screen } }
+    /// The transport stops its answers, as after an unplug of the Edge. The next connect gives a live one.
+    func killTransport() { state.withLock { $0.alive = false } }
     func now() -> TimeInterval { state.withLock { $0.now } }
     func advance(_ seconds: TimeInterval) { state.withLock { $0.now += seconds } }
     func addReplies(_ replies: [[UInt8]]) { state.withLock { $0.replies += replies } }
@@ -73,22 +81,32 @@ private final class FakeDDC: DDCConnecting, DDCTransport, @unchecked Sendable {
     func connect(ids: DisplayIDs) -> (any DDCTransport)? {
         state.withLock {
             $0.events.append(.connect)
-            return $0.connects ? self : nil
+            guard $0.connects else { return nil }
+            $0.alive = true
+            return self
         }
     }
 
     func write(address: UInt32, offset: UInt32, bytes: [UInt8]) -> Int32 {
-        state.withLock { $0.events.append(.write(time: $0.now, bytes: bytes)) }
-        return 0
+        state.withLock {
+            $0.events.append(.write(time: $0.now, bytes: bytes))
+            return $0.alive ? 0 : Self.failure
+        }
     }
 
     func read(address: UInt32, offset: UInt32, count: Int) -> (result: Int32, bytes: [UInt8]) {
         state.withLock {
+            if address == DDCPacket.edidAddress {
+                $0.events.append(.probe)
+                return $0.alive ? (0, edgeEDIDHeader) : (Self.failure, [])
+            }
             $0.events.append(.read(count: count))
-            guard !$0.replies.isEmpty else { return (Int32(bitPattern: 0xE00002BC), []) }
+            guard $0.alive, !$0.replies.isEmpty else { return (Self.failure, []) }
             return (0, $0.replies.removeFirst())
         }
     }
+
+    private static let failure = Int32(bitPattern: 0xE00002BC)
 }
 
 /// A reply of the Edge to a get of VCP 0x10.
@@ -102,19 +120,49 @@ private let badReply: [UInt8] = [0x6E, 0x80, 0xBE]
 private let topic = LevelControl.edgeBrightness.topic
 private let getPacket = DDCPacket.get(vcp: DDCPacket.brightness)!
 private func setPacket(_ value: Int) -> [UInt8] { DDCPacket.set(vcp: DDCPacket.brightness, value: value)! }
-private let edge = DisplayIDs(vendor: 0x0E58, product: 0xED00)
+private let edgeScreen = EdgeDisplay(displayID: 4, ids: DisplayIDs(vendor: 0x0E58, product: 0xED00))
+/// The first 12 bytes of the EDID of the Edge: the fixed header, the vendor and the product.
+private let edgeEDIDHeader: [UInt8] = [0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x0E, 0x58, 0x00, 0xED]
 
 private func makeService(
-    _ fake: FakeDDC, store: StateStore = StateStore(), ids: DisplayIDs? = edge
+    _ fake: FakeDDC, store: StateStore = StateStore(), screen: EdgeDisplay? = edgeScreen
 ) -> EdgeBrightnessService {
-    EdgeBrightnessService(
-        store: store, connector: fake, ids: { ids }, sleep: { await fake.sleep($0) }, now: { fake.now() })
+    fake.setScreen(screen)
+    return EdgeBrightnessService(
+        store: store, connector: fake, edge: { fake.screen }, sleep: { await fake.sleep($0) }, now: { fake.now() })
+}
+
+private func names(_ events: [FakeDDC.Event]) -> [String] {
+    events.map { event in
+        switch event {
+        case .connect: "connect"
+        case .write: "write"
+        case .read: "read"
+        case .probe: "probe"
+        }
+    }
 }
 
 private func published(_ store: StateStore) async -> JSONValue? { await store.get(topic)?.value }
 
 private func level(_ current: Int, of max: Int) -> JSONValue {
     LevelTopicValue.edgeBrightness(VCPReading(current: current, max: max))
+}
+
+/// The values of the brightness topic during `body`, in order. The first one is the value before `body`.
+private func values(of store: StateStore, during body: () async -> Void) async -> [JSONValue] {
+    let stream = await store.subscribe(.exact(topic))
+    await body()
+    // The marker is in the stream before the loop starts, so the loop always ends.
+    let marker = JSONValue.string("end")
+    try? await store.publish(topic, marker)
+    var seen: [JSONValue] = []
+    for await change in stream {
+        guard case .set(let entry) = change else { continue }
+        if entry.value == marker { break }
+        seen.append(entry.value)
+    }
+    return seen
 }
 
 private func cause(of body: () async throws -> Void) async -> String? {
@@ -166,7 +214,7 @@ private func cause(of body: () async throws -> Void) async -> String? {
     @Test func noScreenNoAnswer() async {
         let store = StateStore()
         let fake = FakeDDC(replies: [reply(current: 95, max: 100)])
-        let service = makeService(fake, store: store, ids: nil)
+        let service = makeService(fake, store: store, screen: nil)
         await service.start()
         #expect(await published(store) == LevelTopicValue.noAnswer)
         #expect(fake.events.isEmpty)
@@ -301,23 +349,112 @@ private func cause(of body: () async throws -> Void) async -> String? {
         #expect(fake.writes == [getPacket])
     }
 
-    // Checks that a display change connects again before the next get.
-    @Test func displayChangeReconnects() async {
+    // Checks that a change of a different display keeps the connection and sends no DDC command to the Edge.
+    @Test func otherDisplayChangeKeepsConnection() async {
         let fake = FakeDDC(replies: [reply(current: 95, max: 100), reply(current: 60, max: 100)])
         let store = StateStore()
         let service = makeService(fake, store: store)
         await service.start()
+        let seen = await values(of: store) {
+            await service.displayChanged()
+            await service.displayChanged()
+        }
+        #expect(names(fake.events) == ["connect", "write", "read", "probe", "probe"])
+        #expect(fake.writes == [getPacket])
+        #expect(seen == [level(95, of: 100)])
+    }
+
+    // Checks that an Edge with a different display ID gets a new connection before the next get.
+    @Test func newDisplayIDReconnects() async {
+        let fake = FakeDDC(replies: [reply(current: 95, max: 100), reply(current: 60, max: 100)])
+        let store = StateStore()
+        let service = makeService(fake, store: store)
+        await service.start()
+        fake.setScreen(EdgeDisplay(displayID: 5, ids: edgeScreen.ids))
+        await service.displayChanged()
+        #expect(names(fake.events) == ["connect", "write", "read", "connect", "write", "read"])
+        #expect(await published(store) == level(60, of: 100))
+        // The new display ID is now the known one, so the next change keeps the connection.
         await service.displayChanged()
         #expect(fake.events.filter { $0 == .connect }.count == 2)
-        let events = fake.events.map { event -> String in
-            switch event {
-            case .connect: "connect"
-            case .write: "write"
-            case .read: "read"
-            }
-        }
-        #expect(events == ["connect", "write", "read", "connect", "write", "read"])
+    }
+
+    // Checks that an Edge that is gone publishes no-answer with no connect, and that a set then fails.
+    @Test func edgeGoneDropsConnection() async {
+        let fake = FakeDDC(replies: [reply(current: 95, max: 100), reply(current: 60, max: 100)])
+        let store = StateStore()
+        let service = makeService(fake, store: store)
+        await service.start()
+        fake.setScreen(nil)
+        await service.displayChanged()
+        #expect(await published(store) == LevelTopicValue.noAnswer)
+        #expect(names(fake.events) == ["connect", "write", "read"])
+        #expect(await cause { try await service.perform(.set(value: 0.5, final: true)) } == "no answer")
+    }
+
+    // Checks that an Edge that comes back with the same display ID gets a new connection and publishes its level.
+    @Test func edgeBackReconnects() async {
+        let fake = FakeDDC(replies: [reply(current: 95, max: 100), reply(current: 60, max: 100)])
+        let store = StateStore()
+        let service = makeService(fake, store: store)
+        await service.start()
+        fake.setScreen(nil)
+        await service.displayChanged()
+        fake.setScreen(edgeScreen)
+        await service.displayChanged()
+        #expect(names(fake.events) == ["connect", "write", "read", "connect", "write", "read"])
         #expect(await published(store) == level(60, of: 100))
+    }
+
+    // Checks an unplug and a plug between two changes: the display ID is the same, but the old connection is dead.
+    // The service connects again, and the topic never shows no-answer.
+    @Test func deadConnectionReconnects() async {
+        let fake = FakeDDC(replies: [reply(current: 95, max: 100), reply(current: 60, max: 100)])
+        let store = StateStore()
+        let service = makeService(fake, store: store)
+        await service.start()
+        fake.killTransport()
+        let seen = await values(of: store) { await service.displayChanged() }
+        #expect(names(fake.events) == ["connect", "write", "read", "probe", "connect", "write", "read"])
+        #expect(seen == [level(95, of: 100), level(60, of: 100)])
+    }
+
+    // Checks that a change after a failed read connects again, although the Edge is the same.
+    @Test func changeAfterFailureReconnects() async {
+        let fake = FakeDDC(replies: [reply(current: 95, max: 100), badReply, badReply, badReply])
+        let store = StateStore()
+        let service = makeService(fake, store: store)
+        await service.start()
+        await service.refresh()
+        #expect(await published(store) == LevelTopicValue.noAnswer)
+        let failedCount = fake.events.count
+        fake.addReplies([reply(current: 70, max: 100)])
+        await service.displayChanged()
+        #expect(names(Array(fake.events.dropFirst(failedCount))) == ["connect", "write", "read"])
+        #expect(await published(store) == level(70, of: 100))
+    }
+
+    // Checks that a wake with a live connection reads the level again and does not connect again.
+    @Test func wakeReadsAgain() async {
+        let fake = FakeDDC(replies: [reply(current: 95, max: 100), reply(current: 40, max: 100)])
+        let store = StateStore()
+        let service = makeService(fake, store: store)
+        await service.start()
+        await service.didWake()
+        #expect(names(fake.events) == ["connect", "write", "read", "probe", "write", "read"])
+        #expect(await published(store) == level(40, of: 100))
+    }
+
+    // Checks that a wake with a dead connection connects again at once, with no change of the screens.
+    @Test func wakeWithDeadConnectionReconnects() async {
+        let fake = FakeDDC(replies: [reply(current: 95, max: 100), reply(current: 40, max: 100)])
+        let store = StateStore()
+        let service = makeService(fake, store: store)
+        await service.start()
+        fake.killTransport()
+        let seen = await values(of: store) { await service.didWake() }
+        #expect(names(fake.events) == ["connect", "write", "read", "probe", "connect", "write", "read"])
+        #expect(seen == [level(95, of: 100), level(40, of: 100)])
     }
 
     // Checks that a refresh with a live connection reads again and does not connect again.

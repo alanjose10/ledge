@@ -50,7 +50,7 @@ private final class FakeFetcher: WeatherFetching {
     }
 }
 
-private let london = WeatherCity(key: "london-gb", city: "London", country: "GB")
+private let london = WeatherCity(key: "london-gb", city: "London", country: "GB")!
 
 private func queryItems(_ url: URL) -> [String] {
     URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.map(\.name) ?? []
@@ -261,7 +261,7 @@ private final class GatedFetcher: WeatherFetching {
 
     // Checks that the city name in the value is cut with the text bound.
     @Test func longCityNameIsCut() async throws {
-        let long = WeatherCity(key: "x", city: String(repeating: "a", count: 500), country: nil)
+        let long = try #require(WeatherCity(key: "x", city: String(repeating: "a", count: 500), country: nil))
         let store = StateStore()
         let service = makeService(store, FakeFetcher())
         await service.apply(cities: [long])

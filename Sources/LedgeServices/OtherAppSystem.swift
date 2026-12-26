@@ -111,7 +111,12 @@ public struct PrivateEventPoster: OtherAppPosting {
         return unsafeBitCast(symbol, to: SetWindowLocation.self)
     }()
 
-    public init() {}
+    private let uptime: @Sendable () -> TimeInterval
+
+    /// `uptime` gives the seconds since the system start.
+    public init(uptime: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
+        self.uptime = uptime
+    }
 
     public var isAvailable: Bool {
         Self.setWindowLocation != nil && CGPreflightPostEventAccess()
@@ -119,18 +124,25 @@ public struct PrivateEventPoster: OtherAppPosting {
 
     public func post(_ event: OtherAppEvent) -> Bool {
         guard let setWindowLocation = Self.setWindowLocation,
-              let windowNumberField = Self.windowNumberField,
-              let cgEvent = Self.make(event),
+              let cgEvent = Self.cgEvent(for: event, uptime: uptime()),
               // `postToPid` does not report an app that quit.
               NSRunningApplication(processIdentifier: event.pid) != nil
         else { return false }
+        setWindowLocation(cgEvent, event.windowLocation)
+        cgEvent.postToPid(event.pid)
+        return true
+    }
+
+    /// The event that `post` sends, with each value but the private window location. It posts nothing.
+    static func cgEvent(for event: OtherAppEvent, uptime: TimeInterval) -> CGEvent? {
+        guard let windowNumberField, let cgEvent = make(event) else { return nil }
+        // A new `CGEvent` has the timestamp 0. With 0 on the momentum events, WebKit never snaps a rubber band back.
+        cgEvent.timestamp = ScrollEventValues.timestamp(uptime: uptime)
         let number = Int64(event.windowNumber)
         cgEvent.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: number)
         cgEvent.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: number)
         cgEvent.setIntegerValueField(windowNumberField, value: number)
-        setWindowLocation(cgEvent, event.windowLocation)
-        cgEvent.postToPid(event.pid)
-        return true
+        return cgEvent
     }
 
     private static func make(_ event: OtherAppEvent) -> CGEvent? {

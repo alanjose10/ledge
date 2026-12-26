@@ -93,7 +93,11 @@ Ledge uses a local Unix socket. Weather and GitHub tiles contact their providers
 - The app has no network port. `ledgectl` talks to the app through a Unix socket, `ledge.sock`, in the config folder.
 - The socket has mode `0600` and the config folder has mode `0700`, so only your user can connect.
 - If the config folder is a symlink or isn't a folder, the app doesn't use it. The app then runs with no socket and no `state.json`, and the menu bar item shows the error.
+  It also takes no instance lock in that state. It uses no file of the config folder, so a second copy of the app can start, but the two can't damage each other's data.
 - The socket accepts at most 64 connections at the same time. The app closes any new connection above that number at once.
+- The app closes a connection that sends no complete request for 30 seconds, so idle connections can't keep `ledgectl` out. A connection with a subscription, as `ledgectl state watch` has, sends nothing after its request and has no such limit.
+- At most 32 connections can hold a subscription at the same time, so the other 32 places stay free for requests. The next subscribe request gets the error `too_large`.
+- One connection can hold at most 16 subscriptions. Another subscribe request on that connection gets the error `too_large`, and the connection stays open. `ledgectl state watch` uses one subscription.
 - The socket can only run the `page` action. It refuses every other kind, including `open-layout`, `timer` and `level`, with the error `forbidden`.
   A `level` action from a script could wear out the memory of the Edge.
 - `shell` and `keystroke` actions only come from `layout.json`. A process that can write `layout.json` can already run code as your user.
@@ -139,8 +143,9 @@ The app keeps a store of topics, each with a JSON value, and widgets show those 
   `ledgectl state get`, `list` and `watch` can still read `weather.` and `timer.` topics.
 - The topics `core.github`, `core.attention`, `calendar` and every topic under `calendar.` are private. The app keeps the events of your calendars in `calendar.today`. A private topic lives only in memory and never goes into `state.json`.
   `ledgectl` can't get, watch, write or delete a private topic, and gets the error `forbidden` if it tries. `state list` and a broad `state watch` pattern skip private topics.
-- The app saves the store, minus private topics, to `state.json` in the config folder. The file has mode `0600`. The app writes it at most 1 s after a change, and when it quits.
+- The app saves the store, minus private topics, to `state.json` in the config folder. The file has mode `0600`. The app writes it at most 1 s after a change, and when it quits. Each save goes to a temporary file first, named `state.json.tmp.` plus six letters or digits, and the app then renames that file to `state.json`.
 - At start, the app loads `state.json` and drops expired values and any old `core.now-playing` title. If the file isn't valid, the app renames it to `state.json.bad` and starts with an empty store. A file with more than 34 levels (the list, the entry and 32 levels of value) isn't valid.
+- If the app is killed or the Mac loses power in the middle of a save, the temporary file can stay behind. At start, the app deletes every regular file in the config folder with such a name, so don't give a file of your own a name like that. It touches no other file: `state.json.bad` and a copy such as `state.json.backup` stay.
 
 </details>
 

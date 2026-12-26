@@ -166,7 +166,7 @@ To change the locations or their order, set `config.zones`. This list replaces t
   - The app uses the public CoreAudio API.
 - Edge brightness:
   - The app sets the brightness of the Edge over DDC/CI, with VCP code `0x10`.
-  - The tile shows the value that the Edge reports, including after a change with the buttons on the Edge. It reads the value again on wake, on a display change and when the page shows.
+  - The tile shows the value that the Edge reports, including after a change with the buttons on the Edge. It reads the value again on wake, when the page shows, and when the Edge comes back or becomes a different display. A change to another display, such as a new resolution, doesn't make the app connect to the Edge again.
   - If the Edge doesn't answer, the tile shows `Edge does not answer`, and a drag does nothing.
   - During a drag, the app sends at most one value every 50 ms.
 - A `core.button` can make the same change with a `level` action in `action` or `holdAction`. See [Actions](layout.md#actions).
