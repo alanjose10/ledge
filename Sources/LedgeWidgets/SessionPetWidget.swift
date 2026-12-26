@@ -1,7 +1,7 @@
 import LedgeCore
 import SwiftUI
 
-/// A small pixel animal that shows the state of all Claude Code sessions at a glance (README, "Session pet").
+/// A small pixel animal that shows the state of all Claude Code sessions at a glance (`guides/sessions.md`, "Session pet").
 public enum SessionPetWidget: BuiltInWidget {
     public static let type = "claude.pet"
     public static let displayName = "Session pet"

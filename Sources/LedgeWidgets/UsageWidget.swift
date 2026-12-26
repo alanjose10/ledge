@@ -1,7 +1,7 @@
 import LedgeCore
 import SwiftUI
 
-/// The used part of one or more limits, each with its reset time and its pace (README, "Usage widget").
+/// The used part of one or more limits, each with its reset time and its pace (`guides/usage.md`, "Usage widget").
 public enum UsageWidget: BuiltInWidget {
     public static let type = "core.usage"
     public static let displayName = "Usage"
