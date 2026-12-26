@@ -23,6 +23,7 @@ Choose a second display in the **Display** menu. Run these checks on the Edge. A
 - [ ] The panel doesn't show in Mission Control.
 - [ ] The app doesn't show in Cmd-Tab.
 - [ ] Open the menu bar item. The line just above **Quit Ledge** shows the version in gray: `Ledge 0.2.0 (source build)` for a `make app` build, or `Ledge` and the tag version for a release. A click on it does nothing, and `ledgectl version` prints the same line.
+- [ ] Look at `Ledge.app` in Finder and at **Ledge** in **System Settings > Privacy & Security > Input Monitoring**. Both show the pet on a ledge, not the generic app icon. A timer notification shows the same icon.
 - [ ] The panel stays when a full-screen app is on another display.
 - [ ] The panel comes back after sleep and wake.
 - [ ] The panel comes back after you unplug the display and plug it in again.
