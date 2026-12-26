@@ -117,11 +117,11 @@ A mistake in the file never stops the app.
 
 Ledge keeps your layout file on upgrade. Run `ledgectl layout problems` to find old tiles.
 
-- Remove `core.clock`, `core.text` and `core.progress` tiles. Each reports `unknown-type`. Other tiles still work. Ledge keeps the values of custom topics.
+- Remove the old Clock (`core.clock`), Text (`core.text`) and Progress (`core.progress`) tiles. Each reports `unknown-type`. Other tiles still work. Ledge keeps the values of custom topics.
 - To show local times, add a [world clock](widgets.md#world-clock). The new tile takes a list of zones and needs at least three rows.
 - To display custom data, use [Status List](automation.md#topic-widgets) with a frame of at least 6×4. Publish an `items` array with a label and optional detail for each row. A change to the widget type alone will not convert the data.
-- Remove `core.now-playing` tiles and `media` actions. Check `action`, `holdAction` and each step in `multi`. Ledge marks the affected button as invalid and skips all its steps. The `ledgectl media` command is no longer available.
-- Replace `claude.sessions` with [`core.attention`](sessions.md#session-inbox) to keep session details. Keep the same frame and Claude hooks.
+- Remove Now Playing (`core.now-playing`) tiles and `media` actions. Check `action`, `holdAction` and each step in `multi`. Ledge marks the affected button as invalid and skips all its steps. The `ledgectl media` command is no longer available. App shortcuts for Music and audio in web tiles still work.
+- Replace `claude.sessions` with [`core.attention`](sessions.md#session-inbox) to keep session details. Keep the same frame and Claude hooks. The [session pet](sessions.md#session-pet) still uses the same hooks.
 
 To replace just one page, copy the `widgets` array from the [default layout](../Sources/LedgeCore/DefaultLayout.swift) into that page. Check for duplicate widget IDs across pages.
 

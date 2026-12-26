@@ -1,0 +1,99 @@
+name: Bug report
+description: Report something in Ledge or ledgectl that doesn't work as the docs say.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ledge is a personal project with one maintainer, so an answer can take a while.
+
+        Remove private data before you paste anything: event titles, calendar names, tokens, and the commands and URLs in your layout.
+
+        Don't report a vulnerability here. Use the [private report form](https://github.com/alanjose10/ledge/security/advisories/new) instead.
+  - type: input
+    id: ledge-version
+    attributes:
+      label: Ledge version
+      description: From the Ledge menu, or from `brew list --cask --versions ledge`. For a source build, give the commit from `git rev-parse --short HEAD`.
+      placeholder: "0.2.0"
+    validations:
+      required: true
+  - type: input
+    id: macos-version
+    attributes:
+      label: macOS version
+      description: From **System Settings > General > About**, or from `sw_vers -productVersion`.
+      placeholder: "15.5"
+    validations:
+      required: true
+  - type: dropdown
+    id: mac
+    attributes:
+      label: Mac
+      options:
+        - Apple silicon
+        - Intel
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How did you install Ledge?
+      options:
+        - Homebrew cask
+        - Built from source
+    validations:
+      required: true
+  - type: dropdown
+    id: display
+    attributes:
+      label: Display
+      description: Where the dashboard shows when the problem happens.
+      options:
+        - Corsair Xeneon Edge
+        - Simulator window
+        - Another second display
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      description: What you did, one step per line. If a tile is part of the problem, add its entry from `layout.json` with private values removed.
+      placeholder: |
+        1. Add a timer tile with the frame [4, 5, 2, 2].
+        2. Tap the tile.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result
+      description: What you saw. A photo or a screenshot helps for a problem you can see.
+    validations:
+      required: true
+  - type: textarea
+    id: layout-problems
+    attributes:
+      label: Output of `ledgectl layout problems`
+      description: Run it while Ledge is open. It prints nothing for a valid layout, so write "no output" in that case.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log lines
+      description: |
+        Start this command in a terminal, repeat the steps, then paste the lines from that time. Use the full path, because zsh has its own `log` builtin.
+
+        `/usr/bin/log stream --info --predicate 'subsystem == "io.github.alanjose10.Ledge"'`
+      render: text
+    validations:
+      required: false
