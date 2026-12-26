@@ -38,6 +38,15 @@ func watch(_ client: SocketClient) -> CLIOutput {
     }
 }
 
+/// The version line of the app bundle that holds this binary.
+func versionLine() -> String {
+    // `Bundle.main` takes the folder of the link as the bundle when the binary runs through a symlink,
+    // as it does with Homebrew and with `make install`. The real path of the binary gives the bundle.
+    let executable = Bundle.main.executableURL?.resolvingSymlinksInPath().path(percentEncoded: false)
+    let bundle = executable.flatMap(AppVersion.bundlePath(ofExecutable:)).flatMap(Bundle.init(path:))
+    return AppVersion.line(info: bundle?.infoDictionary)
+}
+
 func run() -> CLIOutput {
     let command: CLICommand
     switch CLICommand.parse(Array(CommandLine.arguments.dropFirst())) {
@@ -45,7 +54,7 @@ func run() -> CLIOutput {
     case .success(let parsed): command = parsed
     }
     let request: Request
-    switch command.step(readStdin: { FileHandle.standardInput.readDataToEndOfFile() }) {
+    switch command.step(readStdin: { FileHandle.standardInput.readDataToEndOfFile() }, versionLine: versionLine) {
     case .finish(let output): return output
     case .send(let next): request = next
     }

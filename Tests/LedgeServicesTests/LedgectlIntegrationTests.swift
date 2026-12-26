@@ -33,12 +33,15 @@ private final class Ledgectl: @unchecked Sendable {
     private let stdoutURL: URL
     private let stderrURL: URL
 
+    /// The binary that `swift build` made, next to the test bundle.
+    static let builtBinary = Bundle(for: Token.self).bundleURL.deletingLastPathComponent().appendingPathComponent("ledgectl")
+
     /// The environment holds `LEDGE_SOCKET`, if not nil, and `extraEnvironment` only.
+    /// `binary` is a copy of the built binary or a link to it. Without it, the built binary runs.
     init(
         _ arguments: [String], socket: String?, folder: String, input: Input = .none,
-        extraEnvironment: [String: String] = [:]
+        extraEnvironment: [String: String] = [:], binary: URL = Ledgectl.builtBinary
     ) throws {
-        let binary = Bundle(for: Token.self).bundleURL.deletingLastPathComponent().appendingPathComponent("ledgectl")
         guard FileManager.default.isExecutableFile(atPath: binary.path(percentEncoded: false)) else {
             throw LedgectlError(description: "ledgectl is not at \(binary.path(percentEncoded: false)); run swift build first")
         }
@@ -301,6 +304,59 @@ private final class Fixture {
         #expect(result.status == 2)
         #expect(result.stderr == "ledgectl: the app does not run\n")
         #expect(Date().timeIntervalSince(start) < 1)
+    }
+
+    // Checks that version needs no app and no socket: the built binary has no bundle, so it prints the fixed line.
+    @Test func versionWithNoBundle() throws {
+        let folder = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+
+        for form in ["version", "--version"] {
+            let result = try Ledgectl([form], socket: nil, folder: folder).wait()
+            #expect(result.status == 0)
+            #expect(result.stdout == "Ledge (unknown version)\n")
+            #expect(result.stderr.isEmpty)
+        }
+    }
+
+    // Checks the version of a binary in an app bundle, also through the links that Homebrew and `make install` make.
+    @Test func versionOfABundleThroughLinks() throws {
+        let folder = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        let files = FileManager.default
+        let contents = folder + "/apps/Ledge.app/Contents"
+        let binary = contents + "/MacOS/ledgectl"
+        try files.createDirectory(atPath: contents + "/MacOS", withIntermediateDirectories: true)
+        try files.createDirectory(atPath: folder + "/bin", withIntermediateDirectories: true)
+        try files.copyItem(atPath: Ledgectl.builtBinary.path(percentEncoded: false), toPath: binary)
+        // An absolute link, a relative link, and a link to a link.
+        try files.createSymbolicLink(atPath: folder + "/bin/ledgectl", withDestinationPath: binary)
+        try files.createSymbolicLink(
+            atPath: folder + "/bin/relative", withDestinationPath: "../apps/Ledge.app/Contents/MacOS/ledgectl")
+        try files.createSymbolicLink(atPath: folder + "/bin/chain", withDestinationPath: "ledgectl")
+        let paths = [binary, folder + "/bin/ledgectl", folder + "/bin/relative", folder + "/bin/chain"]
+
+        func write(version: String, build: String) throws {
+            let info = ["CFBundleShortVersionString": version, "CFBundleVersion": build]
+            let data = try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+            try data.write(to: URL(filePath: contents + "/Info.plist"))
+        }
+
+        // A release bundle: the build number is the version.
+        try write(version: "3.4.5", build: "3.4.5")
+        for path in paths {
+            let result = try Ledgectl(["version"], socket: nil, folder: folder, binary: URL(filePath: path)).wait()
+            #expect(result.status == 0, "\(path)")
+            #expect(result.stdout == "Ledge 3.4.5\n", "\(path)")
+            #expect(result.stderr.isEmpty, "\(path)")
+        }
+
+        // A source build: the build number of Resources/Info.plist.
+        try write(version: "3.4.5", build: "1")
+        for path in paths {
+            let result = try Ledgectl(["version"], socket: nil, folder: folder, binary: URL(filePath: path)).wait()
+            #expect(result.stdout == "Ledge 3.4.5 (source build)\n", "\(path)")
+        }
     }
 
     // Checks the page command.

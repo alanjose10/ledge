@@ -18,6 +18,7 @@ cp "$bin_dir/ledgectl" "$app/Contents/MacOS/ledgectl"
 cp Resources/Info.plist "$app/Contents/Info.plist"
 if [[ -n "${LEDGE_VERSION:-}" ]]; then
     # The build number is the same as the version, because each release has one build only.
+    # The app shows a bundle with equal values as a release, and any other bundle as a source build (AppVersion).
     /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $LEDGE_VERSION" "$app/Contents/Info.plist"
     /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $LEDGE_VERSION" "$app/Contents/Info.plist"
 fi

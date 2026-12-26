@@ -22,8 +22,11 @@ ledgectl page Work                                    # shows the page "Work"
 ledgectl page next                                    # shows the next page (or "previous")
 ledgectl reload                                       # loads layout.json again
 ledgectl layout problems                              # prints each problem of the layout
+ledgectl version                                      # prints the version, for example "Ledge 0.2.0"
 ledgectl help                                         # prints the usage
 ```
+
+`ledgectl version` (or `--version`) prints the same line as the bottom of the [menu](dashboard.md#the-menu-bar-item), such as `Ledge 0.2.0` for a release or `Ledge 0.1.0 (source build)` for a build from source. It reads the `Info.plist` of the app bundle that holds it, also through the Homebrew link or the `make install` link, so it works when the app doesn't run. A `ledgectl` that isn't in an app bundle, such as `.build/debug/ledgectl`, prints `Ledge (unknown version)`.
 
 `ledgectl claude-hook` with no other argument is the hook command for Claude Code, so don't run it yourself. See [Claude Code hooks](sessions.md#claude-code-hooks).
 
