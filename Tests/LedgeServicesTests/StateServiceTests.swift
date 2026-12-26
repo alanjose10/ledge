@@ -57,6 +57,10 @@ private final class Folder {
         return try? LedgeJSON.decoder().decode([StateEntry].self, from: data)
     }
 
+    func names() -> [String] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: url.path(percentEncoded: false))) ?? []).sorted()
+    }
+
     func exists(_ file: URL) -> Bool {
         FileManager.default.fileExists(atPath: file.path(percentEncoded: false))
     }
@@ -370,5 +374,34 @@ private final class ModeWatch: Sendable {
         let text = try String(contentsOf: folder.stateFile, encoding: .utf8)
         #expect(!text.contains("calendar"))
         #expect(folder.savedEntries()?.map(\.topic) == [topic("a")])
+    }
+
+    // Checks that a new service removes the temporary file of a save that a kill stopped, and keeps each other file.
+    @Test func leftoverOfAStoppedSaveIsRemoved() async throws {
+        let folder = try Folder()
+        let entry = StateEntry(topic: topic("a.x"), value: .string("kept"), updatedAt: Date(timeIntervalSince1970: 1_700_000_000))
+        try folder.write([entry])
+        // A kill between the temporary file and the rename leaves this file, with state in it.
+        let newer = StateEntry(topic: topic("a.x"), value: .string("newer"), updatedAt: Date(timeIntervalSince1970: 1_700_000_100))
+        let leftover = try PrivateFile.makeTemporary(try LedgeJSON.encoder().encode([newer]), for: folder.stateFile)
+        // The file of an older bad state, a copy that a person made, and the layout.
+        try Data("{ older".utf8).write(to: folder.badFile)
+        try Data("[]".utf8).write(to: folder.url.appending(path: "state.json.backup", directoryHint: .notDirectory))
+        try Data("{}".utf8).write(to: folder.url.appending(path: "layout.json", directoryHint: .notDirectory))
+        #expect(folder.names().count == 5)
+
+        // The service has the entry of the state file, and only the leftover is gone.
+        let service = folder.makeService()
+        #expect(await service.store.snapshot() == [entry])
+        #expect(!FileManager.default.fileExists(atPath: leftover))
+        #expect(folder.names() == ["layout.json", "state.json", "state.json.backup", "state.json.bad"])
+        #expect(try String(contentsOf: folder.badFile, encoding: .utf8) == "{ older")
+
+        // A save after that leaves no temporary file.
+        await service.start()
+        try await service.store.publish(topic("a.y"), .number(1))
+        await service.stop()
+        #expect(folder.savedEntries()?.count == 2)
+        #expect(folder.names() == ["layout.json", "state.json", "state.json.backup", "state.json.bad"])
     }
 }

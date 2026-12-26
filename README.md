@@ -143,8 +143,9 @@ The app keeps a store of topics, each with a JSON value, and widgets show those 
   `ledgectl state get`, `list` and `watch` can still read `weather.` and `timer.` topics.
 - The topics `core.github`, `core.attention`, `calendar` and every topic under `calendar.` are private. The app keeps the events of your calendars in `calendar.today`. A private topic lives only in memory and never goes into `state.json`.
   `ledgectl` can't get, watch, write or delete a private topic, and gets the error `forbidden` if it tries. `state list` and a broad `state watch` pattern skip private topics.
-- The app saves the store, minus private topics, to `state.json` in the config folder. The file has mode `0600`. The app writes it at most 1 s after a change, and when it quits.
+- The app saves the store, minus private topics, to `state.json` in the config folder. The file has mode `0600`. The app writes it at most 1 s after a change, and when it quits. Each save goes to a temporary file first, named `state.json.tmp.` plus six letters or digits, and the app then renames that file to `state.json`.
 - At start, the app loads `state.json` and drops expired values and any old `core.now-playing` title. If the file isn't valid, the app renames it to `state.json.bad` and starts with an empty store. A file with more than 34 levels (the list, the entry and 32 levels of value) isn't valid.
+- If the app is killed or the Mac loses power in the middle of a save, the temporary file can stay behind. At start, the app deletes every regular file in the config folder with such a name, so don't give a file of your own a name like that. It touches no other file: `state.json.bad` and a copy such as `state.json.backup` stay.
 
 </details>
 

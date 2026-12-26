@@ -26,6 +26,11 @@ public final class StateService: Sendable {
         self.writeDelay = writeDelay
         fileURL = directory.appending(path: "state.json", directoryHint: .notDirectory)
         badFileURL = directory.appending(path: "state.json.bad", directoryHint: .notDirectory)
+        // A kill or a power loss in the middle of a save leaves a temporary file, and no later save removes it.
+        let leftovers = PrivateFile.removeLeftovers(of: fileURL)
+        if leftovers > 0 {
+            LedgeLog.state.info("Removed \(leftovers, privacy: .public) temporary files of a save that did not end")
+        }
         let saved = Self.load(fileURL, badFileURL: badFileURL)
         let current = saved.filter { $0.topic.name != "core.now-playing" }
         store = StateStore(initial: current)

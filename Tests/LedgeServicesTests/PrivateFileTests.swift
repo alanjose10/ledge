@@ -79,4 +79,74 @@ private func names(in folder: String) -> [String] {
             try PrivateFile.write(Data("new".utf8), to: URL(filePath: folder + "/none/state.json", directoryHint: .notDirectory))
         }
     }
+
+    // Checks that the cleanup removes the file that a stop in the middle of a write leaves, and keeps the target.
+    @Test func cleanupRemovesTheLeftoverOfAWrite() throws {
+        let folder = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        let target = URL(filePath: folder + "/state.json", directoryHint: .notDirectory)
+        try PrivateFile.write(Data("[2]".utf8), to: target)
+
+        // A stop between the temporary file and the rename leaves this file.
+        let leftover = try PrivateFile.makeTemporary(Data("[1]".utf8), for: target)
+        let name = URL(filePath: leftover).lastPathComponent
+        #expect(name.hasPrefix("state.json.tmp."))
+        #expect(name.utf8.count == "state.json.tmp.".utf8.count + 6)
+        #expect(names(in: folder) == ["state.json", name])
+
+        #expect(PrivateFile.removeLeftovers(of: target) == 1)
+        #expect(names(in: folder) == ["state.json"])
+        #expect(try Data(contentsOf: target) == Data("[2]".utf8))
+        #expect(PrivateFile.removeLeftovers(of: target) == 0)
+    }
+
+    // Checks the exact name of a leftover: the name of the target, ".tmp." and six ASCII letters or digits.
+    @Test func cleanupKeepsEachOtherName() throws {
+        let folder = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        let target = URL(filePath: folder + "/state.json", directoryHint: .notDirectory)
+        // Files of the app, a copy that a person can keep, and names that are near to the name of a leftover.
+        let kept = [
+            "instance.lock", "layout.json", "layout.json.tmp.Ab12Cd", "ledge.sock", "state.json", "state.json.Ab12Cd",
+            "state.json.backup", "state.json.bad", "state.json.tmp", "state.json.tmp.", "state.json.tmp.Ab12C",
+            "state.json.tmp.Ab12Cde", "state.json.tmp.Ab12C-", "state.json.tmp.Ab12C\u{E9}", "state.json.tmp.Ab12Cd.txt",
+            "state.json.tmp-Ab12Cd", "xstate.json.tmp.Ab12Cd"
+        ].sorted()
+        let leftovers = ["state.json.tmp.000000", "state.json.tmp.Ab12Cd", "state.json.tmp.zzzzzz"]
+        for name in kept + leftovers {
+            #expect(FileManager.default.createFile(atPath: folder + "/" + name, contents: Data(name.utf8)))
+        }
+
+        #expect(PrivateFile.removeLeftovers(of: target) == 3)
+        #expect(names(in: folder) == kept)
+        for name in kept {
+            #expect(try Data(contentsOf: URL(filePath: folder + "/" + name)) == Data(name.utf8))
+        }
+    }
+
+    // Checks that the cleanup removes a regular file only: a folder, a symlink, the target of the link and a pipe stay.
+    @Test func cleanupKeepsFoldersAndSymlinks() throws {
+        let folder = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        let target = URL(filePath: folder + "/state.json", directoryHint: .notDirectory)
+        try FileManager.default.createDirectory(atPath: folder + "/state.json.tmp.Folder", withIntermediateDirectories: false)
+        #expect(FileManager.default.createFile(atPath: folder + "/state.json.tmp.Folder/inside", contents: Data("in".utf8)))
+        #expect(FileManager.default.createFile(atPath: folder + "/other", contents: Data("keep".utf8)))
+        #expect(symlink(folder + "/other", folder + "/state.json.tmp.Link01") == 0)
+        #expect(mkfifo(folder + "/state.json.tmp.Pipe01", 0o600) == 0)
+        let before = names(in: folder)
+
+        #expect(PrivateFile.removeLeftovers(of: target) == 0)
+        #expect(names(in: folder) == before)
+        #expect(before.count == 4)
+        #expect(try Data(contentsOf: URL(filePath: folder + "/other")) == Data("keep".utf8))
+        #expect(try Data(contentsOf: URL(filePath: folder + "/state.json.tmp.Folder/inside")) == Data("in".utf8))
+    }
+
+    // Checks that the cleanup of a folder that does not exist removes nothing, with no crash.
+    @Test func cleanupOfAMissingFolder() throws {
+        let folder = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        #expect(PrivateFile.removeLeftovers(of: URL(filePath: folder + "/none/state.json", directoryHint: .notDirectory)) == 0)
+    }
 }
