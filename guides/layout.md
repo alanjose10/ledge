@@ -42,6 +42,8 @@ The icon `app` shows the icon of the app that an `open-app` action opens. For an
 
 A button can also have an optional `holdAction`, which is an action just like `action`. See [Touch](dashboard.md#touch) for how a hold works.
 
+VoiceOver reads a button by its `label`, with the badge as its value. A button with no `label` gets a name from its `action` instead, such as "Open Mail" for an `open-app` action, "Open github.com" for a web address or "Press Shift-Command-4" for a `keystroke`. A `shell` button is only "Run shell command", so give it a `label`. The default VoiceOver action runs `action`, and the `holdAction` is in the actions menu.
+
 ```json
 { "id": "mail", "type": "core.button", "frame": [10, 0, 2, 2],
   "config": { "icon": "envelope", "label": "Mail",

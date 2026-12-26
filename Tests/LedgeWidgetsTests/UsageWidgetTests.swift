@@ -157,22 +157,58 @@ import LedgeCore
         #expect(odd?.mark == nil)
     }
 
-    // Checks that only a tile of 8 or more columns and at most 6 rows puts the windows side by side.
+    // Checks that one or two windows go side by side only from 8 columns, and only up to 6 rows.
     @Test func windowsSideBySideBySize() {
-        #expect(UsageWidget.windowsSideBySide(GridSize(columns: 8, rows: 4)))
-        #expect(UsageWidget.windowsSideBySide(GridSize(columns: 8, rows: 6)))
-        #expect(!UsageWidget.windowsSideBySide(GridSize(columns: 7, rows: 4)))
-        #expect(!UsageWidget.windowsSideBySide(GridSize(columns: 8, rows: 7)))
+        for windows in [1, 2] {
+            #expect(UsageWidget.windowsSideBySide(GridSize(columns: 8, rows: 4), windows: windows))
+            #expect(UsageWidget.windowsSideBySide(GridSize(columns: 8, rows: 6), windows: windows))
+            #expect(!UsageWidget.windowsSideBySide(GridSize(columns: 7, rows: 4), windows: windows))
+            #expect(!UsageWidget.windowsSideBySide(GridSize(columns: 8, rows: 7), windows: windows))
+        }
+    }
+
+    // Checks that each window side by side gets 4 columns or more, so three windows need 12 columns and four need 16.
+    @Test func windowsSideBySideNeedColumnsForEachWindow() {
+        #expect(!UsageWidget.windowsSideBySide(GridSize(columns: 8, rows: 4), windows: 3))
+        #expect(!UsageWidget.windowsSideBySide(GridSize(columns: 11, rows: 4), windows: 3))
+        #expect(UsageWidget.windowsSideBySide(GridSize(columns: 12, rows: 4), windows: 3))
+        #expect(UsageWidget.windowsSideBySide(GridSize(columns: 12, rows: 6), windows: 3))
+        #expect(!UsageWidget.windowsSideBySide(GridSize(columns: 12, rows: 7), windows: 3))
+        #expect(!UsageWidget.windowsSideBySide(GridSize(columns: 15, rows: 4), windows: 4))
+        #expect(UsageWidget.windowsSideBySide(GridSize(columns: 16, rows: 4), windows: 4))
+        #expect(UsageWidget.windowsSideBySide(GridSize(columns: 32, rows: 6), windows: UsageWidget.maxWindows))
+    }
+
+    // Checks that a window count out of range gives no crash: it counts as 1 window or as the largest count.
+    @Test func windowsSideBySideWithCountOutOfRange() {
+        for windows in [0, -1, Int.min] {
+            #expect(!UsageWidget.windowsSideBySide(GridSize(columns: 7, rows: 4), windows: windows))
+            #expect(UsageWidget.windowsSideBySide(GridSize(columns: 8, rows: 4), windows: windows))
+        }
+        for windows in [UsageWidget.maxWindows + 1, Int.max] {
+            #expect(!UsageWidget.windowsSideBySide(GridSize(columns: 15, rows: 4), windows: windows))
+            #expect(UsageWidget.windowsSideBySide(GridSize(columns: 16, rows: 4), windows: windows))
+        }
     }
 
     // Checks the facts and the bars: from 5 rows with the windows side by side, else from 7 rows.
     @Test func factsBySize() {
-        #expect(!UsageWidget.showsFacts(GridSize(columns: 12, rows: 4)))
-        #expect(UsageWidget.showsFacts(GridSize(columns: 8, rows: 5)))
-        #expect(!UsageWidget.showsFacts(GridSize(columns: 6, rows: 5)))
-        #expect(!UsageWidget.showsFacts(GridSize(columns: 6, rows: 6)))
-        #expect(UsageWidget.showsFacts(GridSize(columns: 6, rows: 7)))
-        #expect(UsageWidget.showsFacts(GridSize(columns: 4, rows: 9)))
+        #expect(!UsageWidget.showsFacts(GridSize(columns: 12, rows: 4), windows: 2))
+        #expect(UsageWidget.showsFacts(GridSize(columns: 8, rows: 5), windows: 2))
+        #expect(!UsageWidget.showsFacts(GridSize(columns: 6, rows: 5), windows: 2))
+        #expect(!UsageWidget.showsFacts(GridSize(columns: 6, rows: 6), windows: 2))
+        #expect(UsageWidget.showsFacts(GridSize(columns: 6, rows: 7), windows: 2))
+        #expect(UsageWidget.showsFacts(GridSize(columns: 4, rows: 9), windows: 2))
+    }
+
+    // Checks that windows in a column leave no height for the facts below 7 rows, also in a wide tile.
+    @Test func factsNeedWindowsSideBySide() {
+        #expect(!UsageWidget.showsFacts(GridSize(columns: 8, rows: 5), windows: 3))
+        #expect(!UsageWidget.showsFacts(GridSize(columns: 11, rows: 6), windows: 3))
+        #expect(UsageWidget.showsFacts(GridSize(columns: 12, rows: 5), windows: 3))
+        #expect(UsageWidget.showsFacts(GridSize(columns: 8, rows: 7), windows: 3))
+        #expect(!UsageWidget.showsFacts(GridSize(columns: 15, rows: 6), windows: 4))
+        #expect(UsageWidget.showsFacts(GridSize(columns: 16, rows: 5), windows: 4))
     }
 
     // Checks that the top of the bar area leaves room above the mark and never is 0.

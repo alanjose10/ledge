@@ -207,6 +207,12 @@ public enum ButtonWidget: BuiltInWidget {
 @MainActor protocol AppIconProviding: AnyObject {
     /// nil when no app with this bundle identifier is installed.
     func icon(bundleID: String) -> NSImage?
+    /// The name of the app for VoiceOver. nil when no app with this bundle identifier is installed.
+    func name(bundleID: String) -> String?
+}
+
+extension AppIconProviding {
+    func name(bundleID: String) -> String? { nil }
 }
 
 /// Reads image files for `iconFile`. A file that is absent, too large or not an image gives no icon.
@@ -234,6 +240,7 @@ public enum ButtonWidget: BuiltInWidget {
 
     // Only found icons go in the cache, so an app that you install later gets its icon.
     private var cache: [String: NSImage] = [:]
+    private var names: [String: String] = [:]
 
     func icon(bundleID: String) -> NSImage? {
         if let image = cache[bundleID] { return image }
@@ -241,6 +248,14 @@ public enum ButtonWidget: BuiltInWidget {
         let image = NSWorkspace.shared.icon(forFile: url.path)
         cache[bundleID] = image
         return image
+    }
+
+    func name(bundleID: String) -> String? {
+        if let name = names[bundleID] { return name }
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return nil }
+        let name = url.deletingPathExtension().lastPathComponent
+        names[bundleID] = name
+        return name
     }
 }
 
@@ -305,9 +320,26 @@ private struct ButtonTile: View {
                         .allowsHitTesting(false)
                 }
             }
+            // The press tracker is not a `Button`, so the tile gives VoiceOver its role, name and actions itself.
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: TileSpeech.buttonName(
+                label: appearance.label, action: config.action, appName: appName(config.action))))
+            .accessibilityValue(Text(verbatim: TileSpeech.buttonValue(badge: appearance.badge) ?? ""))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { tap() }
+            .accessibilityActions {
+                if let holdAction = config.holdAction {
+                    Button(TileSpeech.actionName(holdAction, appName: appName(holdAction))) { run(holdAction) }
+                }
+            }
             .task {
                 await observer?.run()
             }
+    }
+
+    private func appName(_ action: Action) -> String? {
+        guard case .openApp(let bundleID?, _) = action else { return nil }
+        return apps.name(bundleID: bundleID)
     }
 
     /// A square tile keeps a 1:1 shape. A wide tile fills all of its cells.

@@ -44,6 +44,10 @@ Decide which information must stay visible. For example, the calendar keeps the 
 - Use `PlaceholderText` for a short status. Distinguish an empty result from a lack of access.
 - Reserve `highlight` for the current item or an important change. Keep other rows quiet.
 - Give each control an accessible name and role. Use `PressStyle` for a button inside a tile.
+- A tile or row that a tap operates needs three things for VoiceOver: the button trait, a label, and an action that runs the same code as the tap. A SwiftUI `Button` gives all three. A tile that uses `PressTracker` or another gesture must add them itself, as one element. See the [button](Sources/LedgeWidgets/ButtonWidget.swift) and the [timer](Sources/LedgeWidgets/TimerWidget.swift).
+- Give a hold a named accessibility action, because VoiceOver can't hold a tile.
+- Build the spoken text in a pure function such as [TileSpeech](Sources/LedgeCore/TileSpeech.swift), and test it there. Cut text that comes from a layout or a topic.
+- Don't make a tile focusable to do this. An accessibility action needs no keyboard focus.
 - Keep passive information free of button cues. Preserve the [dashboard focus rules](AGENTS.md#project).
 
 ### Drag controls

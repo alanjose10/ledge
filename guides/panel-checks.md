@@ -1,6 +1,6 @@
 # Manual panel checklist
 
-[← Ledge](../README.md) · [Pull requests, sessions and usage](#pull-requests-sessions-and-usage) · [Panel and pages](#panel-and-pages) · [Weather, calendar and timers](#weather-calendar-and-timers) · [Touch and pointer input](#touch-and-pointer-input) · [Web tiles and windows](#web-tiles-and-windows) · [Keyboard input](#keyboard-input) · [Unlock Edge](#unlock-edge) · [Momentum](#momentum) · [Sliders](#sliders) · [Dashboard switch](#dashboard-switch) · [Touch in other apps](#touch-in-other-apps)
+[← Ledge](../README.md) · [Pull requests, sessions and usage](#pull-requests-sessions-and-usage) · [Panel and pages](#panel-and-pages) · [Weather, calendar and timers](#weather-calendar-and-timers) · [Touch and pointer input](#touch-and-pointer-input) · [Web tiles and windows](#web-tiles-and-windows) · [Keyboard input](#keyboard-input) · [Unlock Edge](#unlock-edge) · [Momentum](#momentum) · [Sliders](#sliders) · [VoiceOver](#voiceover) · [Dashboard switch](#dashboard-switch) · [Touch in other apps](#touch-in-other-apps)
 
 Choose a second display in the **Display** menu. Run these checks on the Edge. Automated tests do not cover these panel behaviors.
 
@@ -230,6 +230,21 @@ Enable **Displays have separate Spaces** and use two Spaces on the Edge.
 - [ ] Drag from 0% to 100% on both axes. Check that the handle grows and stays visible at each end. Check the icon and percentage on both the fill and the track. The percentage must stay clear of the handle.
 - [ ] VoiceOver reads the `label` and percentage. It also announces when the volume is muted.
 - [ ] No dashboard window becomes key or main during a slider drag, and a `keystroke` button still sends its keys to the front app.
+
+## VoiceOver
+
+Turn VoiceOver on with ⌘F5, and move the VoiceOver cursor onto the dashboard. One way is to let the VoiceOver cursor follow the mouse pointer. VO-Space runs the default action, and VO-⌘-Space opens the actions menu.
+
+- [ ] VoiceOver reads a button with a `label` as that label and "button", as one element. With a badge, it reads the badge as the value.
+- [ ] VoiceOver reads a button with no `label` by its action: "Open" and the app name for `open-app`, "Open" and the host for a web address, and the full key names for a `keystroke`, such as "Press Shift-Command-4". It reads a `shell` button as "Run shell command" and never reads the command.
+- [ ] The default action on a button runs its `action`, the same as a tap. A `keystroke` button sends its keys to the front app.
+- [ ] A button with a `holdAction` shows it in the actions menu, named by what it does, and the choice runs it. A button without a `holdAction` shows no extra action.
+- [ ] VoiceOver reads a timer as its label, its state and the time left, such as "Focus, Ready, 25 minutes" and "Focus, Running, 4 minutes 30 seconds left", and as a button. Check a 2×2 timer and a larger one. Each is one element.
+- [ ] The time that VoiceOver reads matches the time on the tile. While the timer runs, VoiceOver doesn't speak every second by itself.
+- [ ] The default action on a timer starts, pauses, resumes and resets it, the same as a tap. The hint says what the next tap does.
+- [ ] The actions menu of a 2×2 timer has **Choose duration or reset**, which opens the timer menu. In that menu, VoiceOver reads each duration, the selected one, **Reset** and "Close timer menu", and it can't reach the tiles behind the menu.
+- [ ] The actions menu of a larger timer has **Reset**, which resets the timer at once.
+- [ ] No dashboard window becomes key or main during these checks. The Tab key never moves the focus onto a tile, and typed keys still go to the front app.
 
 ## Dashboard switch
 
