@@ -70,7 +70,7 @@ These come from the design, and a change that breaks one won't be merged:
 
 ## Tests
 
-There is no CI for pull requests, so the tests you run are the only ones that run.
+GitHub Actions runs `swift test` on every pull request and treats a compiler warning as an error. Run the tests yourself first, because it's faster than waiting for a failed check.
 
 - Run the full `swift test` before you open a pull request, and again after you merge `main` into your branch. It must pass with zero compiler warnings.
 - Use Swift Testing (`@Test`, `#expect`, `@Suite`), not XCTest.

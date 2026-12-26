@@ -1,7 +1,8 @@
 import Foundation
 
-/// The default limit of a wait in a test.
-let waitLimit: Duration = .seconds(2)
+/// The default limit of a wait in a test. A wait that succeeds returns at once, so only a failure takes this long.
+/// A CI runner with a few cores is much slower than a desk Mac, so the limit is generous.
+let waitLimit: Duration = .seconds(10)
 
 /// Checks `condition` each `poll` until it is true or `timeout` ends. Returns the last result.
 /// It runs on the actor of the caller, so a `@MainActor` test can pass a condition that reads main-actor state.
