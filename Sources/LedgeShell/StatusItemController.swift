@@ -20,6 +20,7 @@ import LedgeWidgets
     private let isSimulatorShown: @MainActor () -> Bool
     /// Set when a register call threw. The item then stays unavailable until the next start.
     private var loginItemFailed = false
+    private let versionLine = AppVersion.line(info: Bundle.main.infoDictionary)
 
     /// Nil until the app makes the store. The layout items are disabled until then.
     var layoutStore: LayoutStore?
@@ -192,6 +193,10 @@ import LedgeWidgets
         menu.addItem(login)
 
         menu.addItem(.separator())
+        // Not at the top: the disabled lines there are the errors, and the version must not look like one.
+        let version = NSMenuItem(title: versionLine, action: nil, keyEquivalent: "")
+        version.isEnabled = false
+        menu.addItem(version)
         let quit = NSMenuItem(
             title: "Quit Ledge", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         quit.target = NSApp

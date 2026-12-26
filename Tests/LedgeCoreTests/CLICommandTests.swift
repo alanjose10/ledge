@@ -38,6 +38,36 @@ private func entry(_ name: String, _ value: JSONValue) -> StateEntry {
         #expect(parsed([]) == .help)
     }
 
+    // Checks the two forms of the version command, and that it takes no argument.
+    @Test func parsesVersion() {
+        #expect(parsed(["version"]) == .version)
+        #expect(parsed(["--version"]) == .version)
+        #expect(isUsageError(["version", "x"]))
+        #expect(isUsageError(["--version", "x"]))
+        #expect(CLICommand.usage.contains("ledgectl version | --version"))
+    }
+
+    // Checks that version prints the given line, and ends with no request and no read of stdin.
+    @Test func versionFinishesWithTheLine() {
+        var didReadStdin = false
+        let step = CLICommand.version.step(readStdin: { didReadStdin = true; return Data() }, versionLine: { "Ledge 0.2.0" })
+        #expect(step == .finish(CLIOutput(stdout: ["Ledge 0.2.0"], stderr: [], status: 0)))
+        #expect(!didReadStdin)
+    }
+
+    // Checks that no other command asks for the version line, so only version reads the bundle.
+    @Test func otherCommandsDoNotAskForTheVersion() {
+        let commands: [CLICommand] = [
+            .ping, .help, .reload, .layoutProblems, .stateGet("a.b"), .page(.next), .claudeHook, .claudeHookIgnored,
+            .publish(topic: "a.b", value: .literal("1"), ttl: nil),
+        ]
+        var didAsk = false
+        for command in commands {
+            _ = command.step(readStdin: { Data() }, versionLine: { didAsk = true; return "" })
+        }
+        #expect(!didAsk)
+    }
+
     // The CLI no longer accepts or advertises the media commands.
     @Test func retiredMediaCLI() {
         for command in ["toggle", "next", "previous"] {

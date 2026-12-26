@@ -171,7 +171,7 @@ Delete the temporary `.p12` copy and its base64 text after you add the secrets. 
 
 ### Publish a release
 
-1. Optional: update the version in `Resources/Info.plist`, then commit the change and push it to `main`. The tag sets the version of the release bundle. A source build shows the version in `Resources/Info.plist`.
+1. Optional: update the version in `Resources/Info.plist`, then commit the change and push it to `main`. The tag sets the version of the release bundle. A source build shows the version in `Resources/Info.plist`, followed by `(source build)`, in the menu and in `ledgectl version`. The release build sets `CFBundleVersion` to the version too, and the app takes equal values as the sign of a release, so keep `CFBundleVersion` in `Resources/Info.plist` different from the version.
 2. Optional: do a dry run on your Mac. See [Do a local dry run](#do-a-local-dry-run).
 3. On GitHub, open **Releases > Draft a new release**.
 4. Type a new tag `vMAJOR.MINOR.PATCH`, for example `v0.2.0`, and select `main` as the target.

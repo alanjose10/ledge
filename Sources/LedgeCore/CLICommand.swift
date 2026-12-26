@@ -17,6 +17,7 @@ public enum CLICommand: Sendable, Equatable {
     case reload
     case layoutProblems
     case help
+    case version
     /// `ledgectl` handles these two in `main.swift` before the parse, so that every form ends silently.
     case claudeHook, claudeHookIgnored
 
@@ -34,6 +35,7 @@ public enum CLICommand: Sendable, Equatable {
           ledgectl reload
           ledgectl layout problems
           ledgectl claude-hook
+          ledgectl version | --version
           ledgectl help | --help | -h
 
         claude-hook reads one Claude Code hook payload on stdin and sends it to the app.
@@ -41,6 +43,7 @@ public enum CLICommand: Sendable, Equatable {
         The Claude Code plugin in claude-plugin/ runs claude-hook for each hook event.
         layout problems prints one line for each problem: widget id, page index and code.
         It exits with 0 when the layout has no problems, and with 1 when it has problems.
+        version prints the version of the app bundle that holds ledgectl. It does not need the app.
         """
 
     /// Parses the arguments without the program name. Options come after the command words.
@@ -50,6 +53,8 @@ public enum CLICommand: Sendable, Equatable {
         switch word {
         case "help", "--help", "-h":
             return none(rest, .help)
+        case "version", "--version":
+            return none(rest, .version)
         case "ping":
             return none(rest, .ping)
         case "reload":
@@ -195,10 +200,15 @@ extension CLICommand {
     }
 
     /// The request to send. `publish` reads and checks its value here, before any connection.
-    public func step(readStdin: () -> Data) -> CLIStep {
+    /// Only `version` calls `versionLine`, so no other command reads the bundle.
+    public func step(
+        readStdin: () -> Data, versionLine: () -> String = { AppVersion.line(version: nil, build: nil) }
+    ) -> CLIStep {
         switch self {
         case .help:
             return .finish(CLIOutput(stdout: [CLICommand.usage], stderr: [], status: 0))
+        case .version:
+            return .finish(CLIOutput(stdout: [versionLine()], stderr: [], status: 0))
         case .ping:
             return .send(.ping)
         case .publish(let topic, let source, let ttl):
