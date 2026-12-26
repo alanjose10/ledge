@@ -817,8 +817,6 @@ Touch and display:
   the display list while its screen is off, and macOS then moves the windows and the Spaces.
 - **Sideways scroll in web tiles:** a sideways drag on a web tile scrolls its content, for
   example a carousel. Today a sideways swipe always changes the page. Parked on 2026-12-12.
-- **Long mouse click:** decide whether the mouse gets the touch hold rule of
-  `m4-touch.md`.
 - **Interactive page slide (page slide M2):** the pages follow the finger, the mouse or the
   trackpad during a swipe. At the release, the page goes on or springs back. It uses the
   offsets of the page slide M1 (`page-slide.md`). Open: a rubber-band stop or a wrap at the
@@ -842,7 +840,7 @@ Not planned:
 - **Edit mode:** `layout.json` stays the one way to edit the layout.
 - **Widgets of other apps (WidgetKit):** macOS has no public way for an app to show them.
 
-A handoff document for each milestone goes in `../plans/handoff-m<N>.md`.
+A handoff document goes under `handoffs/ledge/` at the top level of this branch, as `AGENTS.md` says. Handoffs from before that rule are in `handoffs/`.
 
 ## 15. Left to the builder
 
@@ -857,7 +855,6 @@ A handoff document for each milestone goes in `../plans/handoff-m<N>.md`.
 ## 16. Open questions
 
 - The effect of iCUE (§11.2, question 7). iCUE is not installed on the owner's Mac.
-- The product name. "Ledge" is a placeholder in paths and in the bundle identifier.
 
 ## 17. Decision log
 
@@ -928,3 +925,4 @@ A handoff document for each milestone goes in `../plans/handoff-m<N>.md`.
   because it needs the app to be active.
 - 2026-12-12: Milestone 6 is built. §6.5, §9.1 to §9.3, §10.11, §11.1, §12, §13 and §14 now show the sliders, momentum, **Touch Other Apps** and **Dashboard**. The deviations are in `../plans/m6-deviations.md`.
 - 2026-12-14: The page slide M1 is built (`page-slide.md`, PR #14). The owner deferred M2, the interactive slide, to §14.1.
+- 2026-12-26: Three stale statements are corrected (issue #35). The product name is no longer an open question in §16, because the decision of 2026-12-13 gave the app the name Ledge. The item "Long mouse click" leaves §14.1: `PressTracker` uses a `DragGesture`, which a mouse press also drives, so a mouse hold follows the touch hold rule of `m4-touch.md`. §14 now names `handoffs/ledge/` as the place for handoffs.
