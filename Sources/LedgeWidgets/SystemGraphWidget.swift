@@ -2,7 +2,7 @@ import Darwin
 import LedgeCore
 import SwiftUI
 
-/// The CPU load and the memory in use of this Mac, as two moving lines (README, "System graph").
+/// The CPU load and the memory in use of this Mac, as two moving lines (`guides/widgets.md`, "System graph").
 public enum SystemGraphWidget: BuiltInWidget {
     public static let type = "core.system-graph"
     public static let displayName = "System graph"

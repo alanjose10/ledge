@@ -26,7 +26,7 @@ The menu bar item shows a grid symbol. It shows a warning symbol instead when th
 - **Experimental: Touch Other Apps** sends taps and scrolls on the Edge to the app under your finger. It's off by default. See [Touch in other apps](#touch-in-other-apps).
 - **Show Simulator** shows or hides the simulator window.
 - **Start at Login** starts the app when you log in. See [Start at login](#start-at-login).
-- The version line, for example **Ledge 0.2.0**, sits just above **Quit Ledge**. You can't choose it; it's there so that you can name the version in a bug report. A build from source adds a mark, as in **Ledge 0.1.0 (source build)**, and a binary that isn't in an app bundle shows **Ledge (unknown version)**. `ledgectl version` prints the same line.
+- The version line, for example **Ledge 0.2.0**, sits just above **Quit Ledge**. You can't choose it; it's there so that you can name the version in a bug report. A build from source adds a mark, as in **Ledge 0.2.0 (source build)**, and a binary that isn't in an app bundle shows **Ledge (unknown version)**. `ledgectl version` prints the same line.
 - **Quit Ledge** stops the app.
 
 ## Dashboard On/Off
