@@ -1,9 +1,10 @@
-# Builds, signs and publishes a release of Ledge, then updates the Homebrew tap.
+# Builds, signs, attests and publishes a release of Ledge, then updates the Homebrew tap.
 # The owner publishes a release v<MAJOR>.<MINOR>.<PATCH> on main in the GitHub UI. That starts this workflow.
 # Rules:
 # - The signing key is a secret of the environment "release" only. The tap deploy key is a secret of the environment "tap" only.
 # - Only "release" has a required reviewer, so that each release needs one approval.
 # - Each job gets only the permissions that it needs.
+# - Only the job "attest" can get an OIDC token. It has no secret and it runs no code of the repo.
 # - Each run script gets untrusted values through env, never through a template expression.
 name: Release
 
@@ -154,9 +155,38 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  attest:
+    name: Attest the zip
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write # The attestation needs an OIDC token to get its Sigstore certificate.
+      attestations: write # The attestation goes to the attestations API of this repo.
+    steps:
+      - name: Download the release files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: dist
+
+      - name: Check the checksums
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum --check --strict SHA256SUMS
+
+      # The record says that this workflow made the zip from the commit of the tag.
+      # A user checks a download with: gh attestation verify <zip> --repo <this repo>
+      - name: Attest the build provenance of the zip
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/Ledge-${{ needs.build.outputs.version }}.zip
+
+  # The upload comes after the attestation, so that no release zip is public without its record.
   publish:
     name: Upload to the release
-    needs: build
+    needs: [build, attest]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
